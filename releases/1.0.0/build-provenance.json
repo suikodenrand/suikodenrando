@@ -1,0 +1,20 @@
+{
+  "product": "Stars of Destiny HD Remaster",
+  "version": "1.0.0",
+  "binarySourceCommit": "88469608c74025b9121090abc8ecb5c0690e29a4",
+  "publicationBaseCommit": "18c0f9a8ae117a8bcddbc189e3a024745a6d6977",
+  "tagScope": "Release records. Generated source archives contain the previously public base source and these records; the 1.0.0 build source is not in this tag.",
+  "assets": [
+    {
+      "name": "Stars-of-Destiny-1.0.0-Setup.exe",
+      "bytes": 96733974,
+      "sha256": "4e398b43d6af62a5d6e90a9914390a52a025894ebd0fc0a05e502385b9156aeb"
+    },
+    {
+      "name": "Stars-of-Destiny-1.0.0-Mod-Only-Windows.zip",
+      "bytes": 101582283,
+      "sha256": "491154f8b1705f01c2238c584ed013f8f4d64a8114df889887c1d9d90270cad3"
+    }
+  ],
+  "manualLoader": "BepInEx 6 Unity IL2CPP Windows x64 build 697 (5362580)"
+}

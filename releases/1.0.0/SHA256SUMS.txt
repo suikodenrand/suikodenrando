@@ -1,0 +1,2 @@
+4e398b43d6af62a5d6e90a9914390a52a025894ebd0fc0a05e502385b9156aeb  Stars-of-Destiny-1.0.0-Setup.exe
+491154f8b1705f01c2238c584ed013f8f4d64a8114df889887c1d9d90270cad3  Stars-of-Destiny-1.0.0-Mod-Only-Windows.zip
