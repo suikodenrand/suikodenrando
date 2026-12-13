@@ -22,7 +22,9 @@ class RestoreTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.game = Path(temp.name)
+        # Windows PowerShell expands 8.3 aliases in TEMP before recording gamePath.
+        # Give the synthetic transaction the same full path as a real installation.
+        self.game = Path(temp.name).resolve(strict=True)
         (self.game / 'Suikoden I and II HD Remaster.exe').write_bytes(b'fixture')
         (self.game / 'GameAssembly.dll').write_bytes(b'game')
         self.receipt = self.game / 'SRR-Backups/FullPreview-fixture'
