@@ -1,4 +1,8 @@
 import unittest
+from collections import Counter
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from restore_inputs import PINS, checked, codec, catalog, loop_flag
 from check_release import ROOT, check
 
 
@@ -29,6 +33,26 @@ class ReleaseChecks(unittest.TestCase):
                     return data.replace(old.encode(), b'9.9.9') if name == path else (ROOT/name).read_bytes()
                 with self.assertRaises(ValueError):
                     check(mutated)
+
+    def test_independent_inputs(self):
+        self.assertEqual(Counter(item['origin'] for item in PINS.values()),
+                         dict(project=10, metadata=1, banks=1, tracker=1))
+        for item in PINS.values():
+            self.assertEqual(set(item), {'origin', 'sha256'})
+            with self.assertRaises(ValueError):
+                checked(b'wrong data', item['sha256'], 'mutation')
+        with TemporaryDirectory() as tmp:
+            game = Path(tmp)
+            (game / 'GameAssembly.dll').write_bytes(b'unsupported')
+            with self.assertRaises(ValueError):
+                codec(game)
+            with self.assertRaises(ValueError):
+                catalog(game)
+            bank = game / 'invalid.awb'
+            self.assertIsNone(loop_flag(bank))
+            bank.write_bytes(bytes(16))
+            with self.assertRaises(ValueError):
+                loop_flag(bank)
 
     def test_tag(self):
         with self.assertRaises(ValueError):

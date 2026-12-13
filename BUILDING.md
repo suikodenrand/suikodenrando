@@ -33,23 +33,33 @@ This is a compatibility pin, not a game download. Do not obtain proprietary asse
 
 NuGet access is needed when the SDK's reference packs, runtime packs or project restore inputs are not already cached. The game-facing host targets .NET 6, shared libraries target .NET Standard 2.1, and the standalone Windows launcher targets .NET 10. A .NET 10 SDK can build these targets after restoring their reference packs.
 
-## Restore the local inputs
+## Prepare the local inputs
 
-This source supplement targets the [original v1.0.1 downloads](https://github.com/suikodenrand/suikodenrando/releases/tag/v1.0.1). The original tag contains earlier code. Use this supplement for the production implementation. See [provenance](releases/1.0.1/SOURCE.md) and [resource inventory](REDISTRIBUTION.md).
+This candidate builds without any previous Stars of Destiny download or installation. The original v1.0.1 tag still contains earlier code. See [provenance](releases/1.0.1/SOURCE.md) and the [resource inventory](REDISTRIBUTION.md).
 
-PowerShell 7, Git for checkout checks and Python 3.12+ are required. Run from the extracted root. Keep paths short on Windows. The first command checks the source alone. For managed builds, use your existing v1.0.1 game folder or a local copy of the hash-pinned mod-only ZIP. No game files are needed for the ZIP method. The restore tool reads two files as data and only writes the 13 pinned outputs, including a local copy of the save codec generated from its source template, to ignored paths. It refuses conflicting files. Preserve these bytes, including the line endings. Neither the external media nor the generated tracker graphics are licensed here for separate distribution.
+**A public checkout and the game alone are insufficient.** The following ten original project files must be available in a separate, flat, private directory. They are omitted pending redistribution review. The names and output digests are recorded in [eng/inputs.json](eng/inputs.json). Keep that directory outside the checkout.
+
+| Project inputs | Origin and use |
+| --- | --- |
+| `s1-donor-stats.json`, `s1-donor-weapons.json`, `S2DonorStats.json`, `S2DonorWeapons.json` | Historical save conversion tables from Launcher.Core. Preserve LF. The game contains underlying values but lacks these prepared exports. |
+| `MusicDescriptions.json`, `MusicSoundtrack.json` | Curated Music Manager metadata. Use the production CRLF bytes. Game bank headers lack these annotations. |
+| `stars-emblem.ico` | Original launcher icon. |
+| `ToranFlightRelief.dat` | Original derived relief used by the unified runtime and tracker. |
+| `10arrows.png`, `item_fanfare.wav` | External production pickup media. |
+
+Use PowerShell 7 and short paths on Windows. Source checks use Python 3.12+ without the game, Pillow or project inputs. For the exact tracker use CPython 3.13.7 with Pillow 11.0.0 and the matching Windows fonts. In the commands below select that interpreter for `python` during input preparation.
 
 ```powershell
 python eng/check_release.py
 $game = Read-Host 'Full path to the supported game folder'
-$zip = Read-Host 'Full path to Stars-of-Destiny-1.0.1-Mod-Only-Windows.zip'
-python eng/restore_inputs.py $zip
-# Alternatively, if this exact version is installed
-# python eng/restore_inputs.py $game
+$project = Read-Host 'Full path to the ten original project files'
+python -B eng/restore_inputs.py --game $game --project $project
 python eng/check_release.py --inputs
 $media = (Resolve-Path artifacts/inputs).Path
 $tracker = Join-Path $media 'StarsOfDestiny-PopTracker.zip'
 ```
+
+The tool reads the supported GameAssembly and global metadata, fills the save codec template locally and builds MusicCatalog.json from 256 BGM bank names and their loop headers. It reads no saves or mod binaries. It regenerates PopTracker 1.4.1 from project rules, Lua, drawing code and the relief in an empty workspace. It checks all 13 production digests before writing ignored outputs and refuses to overwrite conflicting files. Use a fresh checkout if local inputs differ. Never upload these generated files.
 
 ## Build the binaries
 
@@ -59,7 +69,7 @@ Use the wrapper below for production. Both single-file desktop apps use Windows 
 ./packaging/Build-Release.ps1 -GamePath $game -PackageMode Binaries -PublicArrowMediaDirectory $media -PopTrackerPackPath $tracker -OutputDirectory artifacts/binaries
 ```
 
-The script verifies the game, SDK and public pickup media. It builds the unified project with Version=1.0.1 for all four DLLs, publishes the launcher with the embedded tracker and publishes the Dialogue Editor separately. The tracker instructions in [docs/poptracker.md](docs/poptracker.md) cover regeneration with Pillow. Font and image encoder differences can change its bytes. Use restored pack 1.4.1 for production.
+The script verifies the game, SDK and public pickup media. It builds the unified project with Version=1.0.1 for all four DLLs, publishes the launcher with the embedded tracker and publishes the Dialogue Editor separately. The tracker instructions in [docs/poptracker.md](docs/poptracker.md) cover regeneration with Pillow. Font and image encoder differences can change its bytes. The input check rejects any pack that differs from production.
 
 The combined runtime payload consists of these four files from `src/SuikodenRandomizer.Unified/bin/Release`:
 
@@ -80,13 +90,13 @@ The launcher in this checkout offers Shuffle with optional Permanent Death for b
 
 ## Run checks
 
-After restoring the local inputs, run the managed check from a Git checkout with Git, PowerShell 7, the pinned SDK and Python 3.12 or newer. GitHub Actions runs the same command.
+After restoring the local inputs, run the managed check from a Git checkout with Git, PowerShell 7, the pinned SDK and Python 3.12 or newer. The hosted workflow uses `-PublicChecks` for the source checks, resource-independent managed projects and packaging tests. The full command below remains a separate required local release check. It also builds both desktop apps and runs their four test projects.
 
 ```powershell
 pwsh -File eng/Check-Quality.ps1
 ```
 
-This verifies whitespace in new and edited C# files, builds the launcher and Dialogue Editor with the shared .NET analyzer policy, runs the managed test executables and runs the Python packaging tests. These checks use repository fixtures and run on Windows without game files. The formatting check compares the working tree to `HEAD` by default. For committed changes, pass the intended comparison commit with `-BaseRef`, for example `pwsh -File eng/Check-Quality.ps1 -BaseRef origin/main`. Use `-FormatOnly` to check formatting by itself.
+This verifies whitespace in new and edited C# files, builds the launcher and Dialogue Editor with the shared .NET analyzer policy, runs the managed test executables and runs the Python packaging tests. Once the resources are prepared, managed checks use repository fixtures. The formatting check compares the working tree to `HEAD` by default. For committed changes, pass the intended comparison commit with `-BaseRef`, for example `pwsh -File eng/Check-Quality.ps1 -BaseRef origin/main`. Use `-FormatOnly` to check formatting by itself.
 
 The specialist tests for native signatures, real dialogue data or built release DLLs have separate inputs. Use the commands below and the individual test instructions when working on those boundaries. Native gameplay verification uses your own installation.
 

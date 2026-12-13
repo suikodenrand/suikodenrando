@@ -10,7 +10,7 @@ import tempfile
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from restore_inputs import ROOT, PINS, MANUAL
+from restore_inputs import ROOT, PINS
 
 RECORD = 'releases/1.0.1/'
 RELEASE = 'packaging/release/'
@@ -18,6 +18,7 @@ TAG = '5290703f6ddb9d6e492c3b77fa6d15f4f8ddf424'
 BINARY = 'd93809ce672865152ca960cdf7387de328d2163d'
 PACKAGE = '22772cb577a2a181b6f3308350fa23dd971c0c22'
 GAME = 'e093f175eaf3734d293ca0a236c652dd7fcc72ea5fa10d7b21103edf12f11c3a'
+MANUAL = 'f3cbf77ccc965bdd0fb09184c81dd15fe0177504bc8da8bb350a34c84a574d7d'
 DLLS = {'SuikodenRandomizer' + suffix + '.dll' for suffix in ('', '.Core', '.Suikoden2.Core', '.Shared')}
 APPS = ('StarsOfDestiny.Launcher', 'StarsOfDestiny.DialogueEditor')
 
@@ -57,7 +58,7 @@ def check(read, tag=None, *, exact=False):
     require(digest(text(RELEASE+'dependencies.json').encode()) ==
             '40213d96ef7d3e570f2b1312ccae968c575b7fbb20ae429a78723e2d1a0cd402', 'upstream pins')
     require(digest(text('eng/inputs.json').encode()) ==
-            '6e2ffefbcb1356f391c9b2392ff2cba83dc44f1ecefdafd23168b9acd040e511', 'resource inventory')
+            '08f8e53f91a6facc288fb5a9316f27196964cbb57cc76a2e3908c093cf7c018d', 'resource inventory')
     for path, strings in {
         'src/SuikodenRandomizer.Unified/UnifiedPlugin.cs': [f'const string Version = "{v}"'],
         'src/SuikodenRandomizer.Plugin/Runtime/BuildCompatibility.cs': [GAME],
@@ -74,6 +75,7 @@ def check(read, tag=None, *, exact=False):
         'CHANGELOG.md': ['## '+v+'\n'],
         RECORD+'SOURCE.md': [TAG, BINARY, PACKAGE, 'v'+v],
         RECORD+'RELEASE-NOTES.md': [BINARY, PACKAGE],
+        'eng/restore_inputs.py': [GAME, 'abb6489ca1ef1728f9de74f64a64d9c109f5ddd5ba9046226ea964b15b62f964'],
         'tools/poptracker/build.py': ['VERSION = "1.4.1"'],
     }.items():
         for item in strings:
