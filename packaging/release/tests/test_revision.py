@@ -22,8 +22,8 @@ class DistributionRevisionChecks(unittest.TestCase):
         revised = SimpleNamespace(package_revision='r2')
         for suffix in ('Setup.exe', 'Mod-Only-Windows.zip'):
             with self.subTest(suffix=suffix):
-                self.assertEqual('Stars-of-Destiny-0.14.6-' + suffix, release.artifact_name(base, suffix))
-                self.assertEqual('Stars-of-Destiny-0.14.6-r2-' + suffix, release.artifact_name(revised, suffix))
+                self.assertEqual('Stars-of-Destiny-1.0.1-' + suffix, release.artifact_name(base, suffix))
+                self.assertEqual('Stars-of-Destiny-1.0.1-r2-' + suffix, release.artifact_name(revised, suffix))
                 self.assertNotEqual(release.artifact_name(base, suffix), release.artifact_name(revised, suffix))
 
     def test_revisions_reject_unsafe_or_ambiguous_values(self):
@@ -40,16 +40,13 @@ class DistributionRevisionChecks(unittest.TestCase):
                                launcher_source_commit='B' * 40)
         metadata = release.distribution_metadata(args)
         self.assertEqual({'runtime': 'a' * 40, 'launcher': 'b' * 40}, metadata['binarySourceCommits'])
-        self.assertEqual('0.14.6-r2', metadata['distributionVersion'])
+        self.assertEqual('1.0.1-r2', metadata['distributionVersion'])
 
     def test_manual_archive_records_revision_and_keeps_runtime_version(self):
         with tempfile.TemporaryDirectory() as folder:
             base = Path(folder)
-            atb = base / release.ATB
-            atb.write_bytes(b'Fixture only; never loaded')
             args = SimpleNamespace(output=base / 'packages', package_revision='r2',
-                runtime_source_commit='a' * 40, launcher_source_commit='b' * 40,
-                atb_payload=atb.read_bytes(), reviewed_atb_sha256=release.sha(atb))
+                runtime_source_commit='a' * 40, launcher_source_commit='b' * 40)
             args.output.mkdir()
 
             def fixture_common(stage, unused_args, *, setup):
@@ -58,17 +55,17 @@ class DistributionRevisionChecks(unittest.TestCase):
 
             with patch.object(release, 'common', fixture_common):
                 result = release.manual(args)
-            self.assertEqual('Stars-of-Destiny-0.14.6-r2-Mod-Only-Windows.zip', result['name'])
-            self.assertFalse((args.output / 'Stars-of-Destiny-0.14.6-Mod-Only-Windows.zip').exists())
+            self.assertEqual('Stars-of-Destiny-1.0.1-r2-Mod-Only-Windows.zip', result['name'])
+            self.assertFalse((args.output / 'Stars-of-Destiny-1.0.1-Mod-Only-Windows.zip').exists())
             with ZipFile(args.output / result['name']) as archive:
                 manifest = json.loads(archive.read('StarsOfDestiny Manual/payload-manifest.json'))
                 verification = json.loads(archive.read('StarsOfDestiny Manual/Verification.json'))
                 for document in (manifest, verification):
-                    self.assertEqual('0.14.6', document['packageVersion'])
+                    self.assertEqual('1.0.1', document['packageVersion'])
                     self.assertEqual('r2', document['packageRevision'])
-                    self.assertEqual('0.14.6-r2', document['distributionVersion'])
+                    self.assertEqual('1.0.1-r2', document['distributionVersion'])
                     self.assertEqual({'runtime': 'a' * 40, 'launcher': 'b' * 40}, document['binarySourceCommits'])
-                self.assertEqual('1.0.8', manifest['launcherVersion'])
+                self.assertEqual('1.0.1', manifest['launcherVersion'])
             sidecar = args.output / (result['name'] + '.sha256')
             self.assertEqual(result['sha256'] + '  ' + result['name'] + '\n', sidecar.read_text(encoding='ascii'))
 
@@ -89,10 +86,10 @@ class DistributionRevisionChecks(unittest.TestCase):
                     patch.object(release, 'compile_setup', return_value=None):
                 result = release.setup(args)
             manifest = json.loads((Path(result['stage']) / 'payload-manifest.json').read_text(encoding='utf-8'))
-            self.assertEqual('0.14.6', manifest['packageVersion'])
+            self.assertEqual('1.0.1', manifest['packageVersion'])
             self.assertEqual('r2', manifest['packageRevision'])
-            self.assertEqual('0.14.6-r2', manifest['distributionVersion'])
-            self.assertEqual('1.0.8', manifest['launcherVersion'])
+            self.assertEqual('1.0.1-r2', manifest['distributionVersion'])
+            self.assertEqual('1.0.1', manifest['launcherVersion'])
             relative = 'Game Files/StarsOfDestiny Setup/Build information.txt'
             self.assertIn(relative, {entry['path'] for entry in manifest['files']})
             self.assertEqual((release.HERE / 'docs/setup/Build information.txt').read_bytes(),

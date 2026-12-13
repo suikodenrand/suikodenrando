@@ -9,8 +9,10 @@ using System.Diagnostics.CodeAnalysis;
 namespace SuikodenRandomizer.AvatarPlugin;
 
 /// <summary>One projection per native display call chain; no actor or party ID writes.</summary>
-internal static class AvatarPresentation
+internal static partial class AvatarPresentation
 {
+    static partial void PreserveIslandGuide(GSD1.Village_c village, ref bool preserve);
+
     [ThreadStatic] private static int _nameDepth;
     [ThreadStatic] private static int _faceDepth;
     internal static bool ResolvingFaces => _faceDepth > 0;
@@ -44,6 +46,15 @@ internal static class AvatarPresentation
     }
     internal static void EndName(bool entered) { if (entered) _nameDepth--; }
 
+    // The save row already resolved this ID from its own binding. Treat the
+    // native short-name lookup as nested even if another seed is in play.
+    internal static string SavedPartyName(int displayId)
+    {
+        _nameDepth++;
+        try { return GSD1.Fhuman_c.GetCharacterName(displayId, true); }
+        finally { _nameDepth--; }
+    }
+
     internal static bool BeginFaceCharacter(ref ushort characterId)
     {
         if (!TryGetActive(out var runtime)) return false;
@@ -64,6 +75,13 @@ internal static class AvatarPresentation
     }
     internal static void EndFace(bool entered) { if (entered) _faceDepth--; }
 
+    internal static bool BeginOriginalFaces()
+    {
+        if (!TryGetActive(out _)) return false;
+        _faceDepth++;
+        return true;
+    }
+
     internal static void ObserveFaceResult(ushort characterId, short faceId, bool entered)
     {
         if (!entered || _faceDepth != 1 || !TryGetActive(out var runtime)
@@ -73,11 +91,17 @@ internal static class AvatarPresentation
     }
 
     internal static bool TryCreateFieldSprite(GSD1.Village_c village, int canonicalImageId,
-        int direction, ref GSD1.AnimeSPRITE result)
+        int direction, ref GSD1.AnimeSPRITE result, bool loadOriginalActor = false)
     {
         if (!TryGetActive(out var runtime) || !runtime.IsRole(canonicalImageId)) return false;
+        if (canonicalImageId == 19)
+        {
+            bool preserve = false;
+            PreserveIslandGuide(village, ref preserve);
+            if (preserve) return false;
+        }
         int donorId = runtime.MapDisplayId(canonicalImageId);
-        if (donorId == canonicalImageId) return false;
+        if (donorId == canonicalImageId && !loadOriginalActor) return false;
         if (direction < 0 || direction > 3)
         {
             Once(runtime, "field-pose-fallback", "Native field sprite retained for unsupported initial direction/pose.");
@@ -180,6 +204,16 @@ internal static class AvatarFaceCharacterPatch
 {
     [HarmonyPrefix] private static void Prefix(ref ushort __0, out bool __state) => __state = AvatarPresentation.BeginFaceCharacter(ref __0);
     [HarmonyPostfix] private static void Postfix(ushort __0, short __result, bool __state) => AvatarPresentation.ObserveFaceResult(__0, __result, __state);
+    [HarmonyFinalizer]
+    private static Exception? Finalizer(Exception? __exception, bool __state)
+    { AvatarPresentation.EndFace(__state); return __exception; }
+}
+[HarmonyPatch(typeof(GSD1.End_vil_c), "msg_draw", new Type[] { typeof(int) })]
+internal static class AvatarEndingPortraitPatch
+{
+    // The ending draws stock names and biographies from its star table.
+    // Resolve the corresponding faces with the original character data.
+    [HarmonyPrefix] private static void Prefix(out bool __state) => __state = AvatarPresentation.BeginOriginalFaces();
     [HarmonyFinalizer]
     private static Exception? Finalizer(Exception? __exception, bool __state)
     { AvatarPresentation.EndFace(__state); return __exception; }

@@ -4,6 +4,7 @@ using System.Linq;
 
 namespace UnityEngine
 {
+    public static class Time { public static double realtimeSinceStartupAsDouble; }
     public sealed class CanvasGroup { public float alpha = 1; }
     public sealed class Transform
     {
@@ -62,7 +63,10 @@ public static class G_cmd_c
     public static COMMAND_WORK command_work = new();
     public static int LastEquipmentRefresh = -1;
     public static int make_soubi_window(int selected) { LastEquipmentRefresh = selected; return -1; }
+    public static int command_soubi00() => -1;
+    public static int command_soubi01() => -1;
     public static int command_soubi02() => -1;
+    public static int command_soubi03() => -1;
     public static void field_command_exit() { }
     public sealed class COMMAND_WORK
     {
@@ -72,10 +76,30 @@ public static class G_cmd_c
         public readonly List<PLAYER_DATA> player_data = new();
     }
 }
-public sealed class Event_c { public D_azukar_c.UIAzukari? uiAzukari; }
+public sealed class Event_c
+{
+    private static int next;
+    public IntPtr Pointer = new(++next);
+    public D_azukar_c.UIAzukari? uiAzukari;
+}
+namespace Share.UI.Window
+{
+    public enum StorageMenuType { }
+    public enum StorageWindowType { }
+}
+public sealed class KAIWA_BUFFER
+{
+    private static int next;
+    public IntPtr Pointer = new(++next);
+    public int Clears;
+}
+public static class Omise_h
+{
+    public static void TruncKaiwaBuff(ref KAIWA_BUFFER buffer) => buffer.Clears++;
+}
 public sealed class GlobalWork { public Event_c event_c = new(); }
 public sealed class GameWork { public byte[] member_flag = new byte[108]; public SHIRO_DATA shiro_data = new(); }
-public sealed class PadWork { public uint PadRTrig, PadTrig; }
+public sealed class PadWork { public uint PadRTrig, PadTrig, PadData; }
 public static class OldSrcBase
 {
     public static GlobalWork global_work = new();
@@ -85,6 +109,9 @@ public static class OldSrcBase
 public sealed class WindowManager
 {
     public static WindowManager Instance = new();
+    public object storageWindow = new();
+    public int Closes;
+    public void CloseStorageWindowUI(Share.UI.Window.StorageMenuType type, Share.UI.Window.StorageWindowType window) => Closes++;
     public readonly ShareUI.Menu.MainMenu menuWindow = new();
 }
 public static class P_sound_c { public static void Qsd_call(int sound, bool repeat) { } }
@@ -98,17 +125,24 @@ public static class D_azukar_c
         public IntPtr Pointer = new(2);
         public void Terminate() { }
     }
+    public sealed class StoreData { public List<int> message = Enumerable.Range(100, 13).ToList(); }
+    public sealed class StoreWork { public KAIWA_BUFFER kaiwa = new(); public StoreData data = new(); }
+    public static StoreWork a_work = new();
+    public static void azukari_init_kaiwa_machi(KAIWA_BUFFER buffer, int message) { }
+    public static SHIRO_FUNC_DELEGATE? Session;
     public static bool FailNext;
     public static int Opened;
     public static (bool, SHIRO_FUNC_DELEGATE) azukari_demo()
     {
         Opened++;
         OldSrcBase.global_work.event_c.uiAzukari = new();
+        if (Session != null) return (true, Session);
         return (true, () =>
         {
             if (FailNext) { FailNext = false; throw new InvalidOperationException("Injected warehouse error"); }
             OldSrcBase.global_work.event_c.uiAzukari = null;
             return (true, null);
-        });
+        }
+        );
     }
 }

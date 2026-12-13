@@ -29,7 +29,7 @@ internal sealed class EquipmentWarehouse
 
     internal static EquipmentWarehouse? Capture()
     {
-        if (!WarehouseMenu.RocRecruited || GSD1.OldSrcBase.game_work?.shiro_data is not { } castle
+        if (!WarehouseMenu.StorageAvailable || GSD1.OldSrcBase.game_work?.shiro_data is not { } castle
             || castle.azukari_kantei is not { } buckets || buckets.Length <= LastWarehouseId
             || GSD1.G_item_c_data.item_data_table is not { } catalog) return null;
         int total = 0;
@@ -69,7 +69,7 @@ internal sealed class EquipmentWarehouse
 
     internal void Apply(IReadOnlyDictionary<ushort, int> deltas)
     {
-        if (_undo.Count > 0 || !CanApply(deltas) || !WarehouseMenu.RocRecruited
+        if (_undo.Count > 0 || !CanApply(deltas) || !WarehouseMenu.StorageAvailable
             || GSD1.OldSrcBase.game_work?.shiro_data?.Pointer != _castle.Pointer
             || GSD1.D_azukar_c.GetSyohinNum() != _total)
             throw new InvalidOperationException("Warehouse stock changed before Optimize could finish.");

@@ -14,60 +14,80 @@ internal static partial class Program
     private static void Reject<T>(Action action) where T : Exception
     { try { action(); } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
     private static Il2CppStructArray<byte> Bytes(int count, int seed)
-    { var a = new Il2CppStructArray<byte>(count); for (int i=0;i<count;i++) a[i]=(byte)((seed+i)%250); return a; }
+    { var a = new Il2CppStructArray<byte>(count); for (int i = 0; i < count; i++) a[i] = (byte)((seed + i) % 250); return a; }
     private static GAME_WORK Fixture(params byte[] roles)
     {
-        const int count=128;
-        var game=new GAME_WORK { chara_data=new CHARA_DATA {
-            c_kotei_dat=new Il2CppReferenceArray<C_KOTEI_DAT>(count), c_varia_dat=new Il2CppReferenceArray<C_VARIA_DAT>(count),
-            ckd_info=new Il2CppSystem.Collections.Generic.List<Il2CppSystem.Collections.Generic.List<byte>>(),
-            _serialized_ckd_info=new Il2CppSystem.Collections.Generic.List<IMPORT_GAME_DATA.NestDataClass<byte>>(),
-            suki_value=new Il2CppStructArray<sbyte>(count) },
-            party_data=new PARTY_DATA {party_cha_no=Bytes(8,0),party_item=new Il2CppReferenceArray<PARTY_ITEM>(64)}, ovit_data=new OVIT_DATA { bogu_data=new Il2CppReferenceArray<BOGU_DATA>(256) }, c_teg_dat=new C_TEG_DAT {name=new Il2CppStructArray<int>(count)},
-            arms_data=new Il2CppReferenceArray<ARMS_DATA>(count),chara_flag=Enumerable.Range(0,count).Select(i=>(byte)(i%7)).ToArray(),story_flag=new byte[] {3,17,91,128} };
-        for(int index=0;index<64;index++) game.party_data.party_item[index]=new PARTY_ITEM();
-        for(int index=0;index<256;index++) game.ovit_data.bogu_data[index]=new BOGU_DATA {
-            name=index,info=Bytes(2,0),bonus=new Il2CppStructArray<sbyte>(7),atrb=Bytes(4,0),set_status=Bytes(3,0),blk_status=Bytes(3,0),def_val=(sbyte)(index%100),botch=(ushort)(index*10) };
-        foreach(var armor in game.ovit_data.bogu_data) { armor.info[0]=127; armor.info[1]=15; }
-        for(int i=0;i<count;i++) {
-            game.chara_data.c_kotei_dat[i]=new C_KOTEI_DAT {seicyo_type=Bytes(8,i),monsyo_seigen=Bytes(8,i+1),mon_zoku_aisyo=Bytes(8,i+2),mon_kosu_type=Bytes(8,i+3),soubi_henkou=(byte)i,soubi_kanou=37,okori_panic=(byte)(i+2)};
-            var items=new Il2CppReferenceArray<PARTY_ITEM>(3);for(int n=0;n<3;n++)items[n]=new PARTY_ITEM {item_no=(byte)(i+n),use_cnt=(byte)(n+1)};
-            game.chara_data.c_varia_dat[i]=new C_VARIA_DAT {level=(byte)(1+i%70),exp=(ushort)(i*101),now_hp=(ushort)(100+i),max_hp=(ushort)(200+i),mp=Bytes(4,i),para=Bytes(7,i+1),buki_lv=(byte)(1+i%16),buki_mon=(byte)(i%8),mon_eqp=Bytes(3,i+2),bogu_eqp=Bytes(3,i+3),item_eqp=items,todome=(ushort)(i+4)};
-            var row=new Il2CppSystem.Collections.Generic.List<byte>();row.Add((byte)i);row.Add((byte)(new[] {49,50,72,74}.Contains(i)?0x60:i==26?6:0));row.Add((byte)(i+2));
-            if(i==26)game.chara_data.c_varia_dat[i].buki_lv=0; // Original natural-weapon class6 legitimately uses level0.
-            game.chara_data.ckd_info.Add(row);var mirror=new Il2CppSystem.Collections.Generic.List<byte>();mirror.AddRange(row);game.chara_data._serialized_ckd_info.Add(new IMPORT_GAME_DATA.NestDataClass<byte>{data=mirror});
-            game.c_teg_dat.name[i]=10000+i;game.chara_data.suki_value[i]=(sbyte)(i%100);
-            game.arms_data[i]=new ARMS_DATA {name_1=20000+i,name_2=21000+i,name_3=22000+i,info=Bytes(17,i),mon_no=(byte)(i%10)};
+        const int count = 128;
+        var game = new GAME_WORK
+        {
+            chara_data = new CHARA_DATA
+            {
+                c_kotei_dat = new Il2CppReferenceArray<C_KOTEI_DAT>(count),
+                c_varia_dat = new Il2CppReferenceArray<C_VARIA_DAT>(count),
+                ckd_info = new Il2CppSystem.Collections.Generic.List<Il2CppSystem.Collections.Generic.List<byte>>(),
+                _serialized_ckd_info = new Il2CppSystem.Collections.Generic.List<IMPORT_GAME_DATA.NestDataClass<byte>>(),
+                suki_value = new Il2CppStructArray<sbyte>(count)
+            },
+            party_data = new PARTY_DATA { party_cha_no = Bytes(8, 0), party_item = new Il2CppReferenceArray<PARTY_ITEM>(64) },
+            ovit_data = new OVIT_DATA { bogu_data = new Il2CppReferenceArray<BOGU_DATA>(256) },
+            c_teg_dat = new C_TEG_DAT { name = new Il2CppStructArray<int>(count) },
+            arms_data = new Il2CppReferenceArray<ARMS_DATA>(count),
+            chara_flag = Enumerable.Range(0, count).Select(i => (byte)(i % 7)).ToArray(),
+            story_flag = new byte[] { 3, 17, 91, 128 }
+        };
+        for (int index = 0; index < 64; index++) game.party_data.party_item[index] = new PARTY_ITEM();
+        for (int index = 0; index < 256; index++) game.ovit_data.bogu_data[index] = new BOGU_DATA
+        {
+            name = index,
+            info = Bytes(2, 0),
+            bonus = new Il2CppStructArray<sbyte>(7),
+            atrb = Bytes(4, 0),
+            set_status = Bytes(3, 0),
+            blk_status = Bytes(3, 0),
+            def_val = (sbyte)(index % 100),
+            botch = (ushort)(index * 10)
+        };
+        foreach (var armor in game.ovit_data.bogu_data) { armor.info[0] = 127; armor.info[1] = 15; }
+        for (int i = 0; i < count; i++)
+        {
+            game.chara_data.c_kotei_dat[i] = new C_KOTEI_DAT { seicyo_type = Bytes(8, i), monsyo_seigen = Bytes(8, i + 1), mon_zoku_aisyo = Bytes(8, i + 2), mon_kosu_type = Bytes(8, i + 3), soubi_henkou = (byte)i, soubi_kanou = 37, okori_panic = (byte)(i + 2) };
+            var items = new Il2CppReferenceArray<PARTY_ITEM>(3); for (int n = 0; n < 3; n++) items[n] = new PARTY_ITEM { item_no = (byte)(i + n), use_cnt = (byte)(n + 1) };
+            game.chara_data.c_varia_dat[i] = new C_VARIA_DAT { level = (byte)(1 + i % 70), exp = (ushort)(i * 101), now_hp = (ushort)(100 + i), max_hp = (ushort)(200 + i), mp = Bytes(4, i), para = Bytes(7, i + 1), buki_lv = (byte)(1 + i % 16), buki_mon = (byte)(i % 8), mon_eqp = Bytes(3, i + 2), bogu_eqp = Bytes(3, i + 3), item_eqp = items, todome = (ushort)(i + 4) };
+            var row = new Il2CppSystem.Collections.Generic.List<byte>(); row.Add((byte)i); row.Add((byte)(new[] { 49, 50, 72, 74 }.Contains(i) ? 0x60 : i == 26 ? 6 : 0)); row.Add((byte)(i + 2));
+            if (i == 26) game.chara_data.c_varia_dat[i].buki_lv = 0; // Original natural-weapon class6 legitimately uses level0.
+            game.chara_data.ckd_info.Add(row); var mirror = new Il2CppSystem.Collections.Generic.List<byte>(); mirror.AddRange(row); game.chara_data._serialized_ckd_info.Add(new IMPORT_GAME_DATA.NestDataClass<byte> { data = mirror });
+            game.c_teg_dat.name[i] = 10000 + i; game.chara_data.suki_value[i] = (sbyte)(i % 100);
+            game.arms_data[i] = new ARMS_DATA { name_1 = 20000 + i, name_2 = 21000 + i, name_3 = 22000 + i, info = Bytes(17, i), mon_no = (byte)(i % 10) };
         }
-        SetParty(game,roles.Length==0?new byte[]{1,80}:roles);
+        SetParty(game, roles.Length == 0 ? new byte[] { 1, 80 } : roles);
         return game;
     }
     private static void SetParty(GAME_WORK game, params byte[] roles)
-    { for(int i=0;i<8;i++)game.party_data.party_cha_no[i]=i<roles.Length?roles[i]:(byte)0; }
-    private static string Variables(CHARA_DATA d) => JsonSerializer.Serialize(d.c_varia_dat.Select(v=>new {v.level,v.exp,v.now_hp,v.max_hp,mp=v.mp.ToArray(),para=v.para.ToArray(),v.buki_lv,v.buki_mon,runes=v.mon_eqp.ToArray(),armor=v.bogu_eqp.ToArray(),items=v.item_eqp.Select(x=>new{x.item_no,x.use_cnt}).ToArray(),v.todome}));
-    private static string Statics(CHARA_DATA d) => JsonSerializer.Serialize(new {info=d.ckd_info.Select(x=>x.ToArray()).ToArray(),fixedRows=d.c_kotei_dat.Select(x=>new {growth=x.seicyo_type.ToArray(),limit=x.monsyo_seigen.ToArray(),affinity=x.mon_zoku_aisyo.ToArray(),count=x.mon_kosu_type.ToArray(),x.soubi_henkou,x.soubi_kanou,x.okori_panic}).ToArray(),friendship=d.suki_value.ToArray()});
-    private static string Arms(GAME_WORK g)=>JsonSerializer.Serialize(g.arms_data.Select(x=>new{x.name_1,x.name_2,x.name_3,info=x.info.ToArray(),x.mon_no}));
-    private static Gsd2Runtime Start(string mode="Shuffle",params byte[] roles)
+    { for (int i = 0; i < 8; i++) game.party_data.party_cha_no[i] = i < roles.Length ? roles[i] : (byte)0; }
+    private static string Variables(CHARA_DATA d) => JsonSerializer.Serialize(d.c_varia_dat.Select(v => new { v.level, v.exp, v.now_hp, v.max_hp, mp = v.mp.ToArray(), para = v.para.ToArray(), v.buki_lv, v.buki_mon, runes = v.mon_eqp.ToArray(), armor = v.bogu_eqp.ToArray(), items = v.item_eqp.Select(x => new { x.item_no, x.use_cnt }).ToArray(), v.todome }));
+    private static string Statics(CHARA_DATA d) => JsonSerializer.Serialize(new { info = d.ckd_info.Select(x => x.ToArray()).ToArray(), fixedRows = d.c_kotei_dat.Select(x => new { growth = x.seicyo_type.ToArray(), limit = x.monsyo_seigen.ToArray(), affinity = x.mon_zoku_aisyo.ToArray(), count = x.mon_kosu_type.ToArray(), x.soubi_henkou, x.soubi_kanou, x.okori_panic }).ToArray(), friendship = d.suki_value.ToArray() });
+    private static string Arms(GAME_WORK g) => JsonSerializer.Serialize(g.arms_data.Select(x => new { x.name_1, x.name_2, x.name_3, info = x.info.ToArray(), x.mon_no }));
+    private static Gsd2Runtime Start(string mode = "Shuffle", params byte[] roles)
     {
-        Gsd2Plugin.Seed="actual-linked-runtime";Gsd2Plugin.Mode=mode;Gsd2Plugin.Companions="2,3,4,5,6";Gsd2Plugin.IncludeProtagonist=false;Gsd2Plugin.StartPoint="Opening";
-        OldSrcBase.game_work=Fixture(roles);Gsd2Graphics.IsReady=false;
-        var runtime=new Gsd2Runtime();Gsd2Runtime.Current=runtime;runtime.BeginNewGame();runtime.ObserveNativeDataset();runtime.CompleteNativeNewGame();return runtime;
+        Gsd2Plugin.Seed = "actual-linked-runtime"; Gsd2Plugin.Mode = mode; Gsd2Plugin.Companions = "2,3,4,5,6"; Gsd2Plugin.IncludeProtagonist = false; Gsd2Plugin.StartPoint = "Opening";
+        OldSrcBase.game_work = Fixture(roles); Gsd2Graphics.IsReady = false;
+        var runtime = new Gsd2Runtime(); Gsd2Runtime.Current = runtime; runtime.BeginNewGame(); runtime.ObserveNativeDataset(); runtime.CompleteNativeNewGame(); return runtime;
     }
-    private static string BindingFile(string json)=>Path.Combine(BepInEx.Paths.ConfigPath,"SuikodenRandomizer","gsd2-campaigns",Gsd2Runtime.Hash(json)+".json");
+    private static string BindingFile(string json) => Path.Combine(BepInEx.Paths.ConfigPath, "SuikodenRandomizer", "gsd2-campaigns", Gsd2Runtime.Hash(json) + ".json");
     private static Gsd2Runtime PendingCamp()
     {
-        Gsd2Plugin.Seed="actual-linked-camp";Gsd2Plugin.Mode="Shuffle";Gsd2Plugin.IncludeProtagonist=false;Gsd2Plugin.StartPoint=Gsd2CampStart.Point;
-        OldSrcBase.game_work=Fixture(1);Gsd2Graphics.IsReady=false;
-        var runtime=new Gsd2Runtime();Gsd2Runtime.Current=runtime;runtime.BeginNewGame();runtime.ObserveNativeDataset();return runtime;
+        Gsd2Plugin.Seed = "actual-linked-camp"; Gsd2Plugin.Mode = "Shuffle"; Gsd2Plugin.IncludeProtagonist = false; Gsd2Plugin.StartPoint = Gsd2CampStart.Point;
+        OldSrcBase.game_work = Fixture(1); Gsd2Graphics.IsReady = false;
+        var runtime = new Gsd2Runtime(); Gsd2Runtime.Current = runtime; runtime.BeginNewGame(); runtime.ObserveNativeDataset(); return runtime;
     }
     private static void ResetCampCollaborators()
     {
-        Gsd2Plugin.JoiningWeaponLevel="MatchRole";
-        Gsd2Plugin.JoiningEquipment="Donor";
-        Gsd2CampStart.BeforeApply=null;Gsd2CampStart.Applications=0;
-        Gsd2CampNativeGuard.PlayerReady=true;Gsd2CampNativeGuard.RejectFresh=false;Gsd2CampNativeGuard.RejectMap=false;Gsd2CampNativeGuard.RejectPlayer=false;
-        Gsd2CampNativeGuard.FreshChecks=0;Gsd2CampNativeGuard.MapChecks=0;Gsd2CampNativeGuard.PlayerChecks=0;
-        Gsd2RejectedSaveMirrorGuard.EnsureCalls=0;Gsd2RejectedSaveMirrorGuard.RejectEnsure=false;
+        Gsd2Plugin.JoiningWeaponLevel = "MatchRole";
+        Gsd2Plugin.JoiningEquipment = "Donor";
+        Gsd2CampStart.BeforeApply = null; Gsd2CampStart.Applications = 0;
+        Gsd2CampNativeGuard.PlayerReady = true; Gsd2CampNativeGuard.RejectFresh = false; Gsd2CampNativeGuard.RejectMap = false; Gsd2CampNativeGuard.RejectPlayer = false;
+        Gsd2CampNativeGuard.FreshChecks = 0; Gsd2CampNativeGuard.MapChecks = 0; Gsd2CampNativeGuard.PlayerChecks = 0;
+        Gsd2RejectedSaveMirrorGuard.EnsureCalls = 0; Gsd2RejectedSaveMirrorGuard.RejectEnsure = false;
     }
     private static void SnapshotBindingConflicts()
     {
@@ -115,7 +135,8 @@ internal static partial class Program
     private static void Main()
     {
         Directory.CreateDirectory(BepInEx.Paths.ConfigPath);
-        var tests=new(string Name,Action Run)[] {
+        var tests = new (string Name, Action Run)[] {
+            ("S2 equipment and rune adapter retains native gates and fixed character data", CharacterEquipmentLockChecks),
             ("identical S2 saves preserve the original binding across repeat and competing writes", SnapshotBindingConflicts),
             ("shuffled weapon starts follow the native role while donor identity and earned upgrades survive reload",()=> {
                 Gsd2Plugin.Mode="Shuffle";Gsd2Plugin.Seed="role-weapon-regression";Gsd2Plugin.IncludeProtagonist=false;Gsd2Plugin.StartPoint="Opening";
@@ -543,10 +564,10 @@ internal static partial class Program
                 var record=Gsd2FighterRecord.Capture(Fixture().chara_data.c_varia_dat[2]);record.Level=0;Reject<InvalidOperationException>(()=>record.CreateNative());
             })
         };
-        tests=tests.Concat(RiouWeaponChecks()).Concat(EquipmentChecks()).Concat(EquipmentNativeChecks()).ToArray();
-        int failed=0;
-        foreach(var test in tests) { try { ResetCampCollaborators();test.Run();Console.WriteLine("PASS "+test.Name); } catch(Exception exception) { failed++;Console.WriteLine("FAIL "+test.Name+": "+exception.Message); } finally { C_VARIA_DAT.BeforeWeaponWrite=null;PARTY_ITEM.BeforeUseWrite=null;Il2CppStructArray<byte>.BeforeWrite=null;OldSrcBase.RejectGameAccess=false;Gsd2Runtime.SetExecutionOwnership(()=>true,()=>0); } }
-        Console.WriteLine($"{tests.Length-failed}/{tests.Length} actual-linked Suikoden II runtime checks passed.");
-        if(failed!=0)throw new Exception(failed+" linked runtime regressions failed.");
+        tests = tests.Concat(RiouWeaponChecks()).Concat(EquipmentChecks()).Concat(EquipmentNativeChecks()).Concat(StoryRecruitChecks()).ToArray();
+        int failed = 0;
+        foreach (var test in tests) { try { ResetCampCollaborators(); test.Run(); Console.WriteLine("PASS " + test.Name); } catch (Exception exception) { failed++; Console.WriteLine("FAIL " + test.Name + ": " + exception.Message); } finally { C_VARIA_DAT.BeforeWeaponWrite = null; PARTY_ITEM.BeforeUseWrite = null; Il2CppStructArray<byte>.BeforeWrite = null; OldSrcBase.RejectGameAccess = false; Gsd2Runtime.SetExecutionOwnership(() => true, () => 0); } }
+        Console.WriteLine($"{tests.Length - failed}/{tests.Length} actual-linked Suikoden II runtime checks passed.");
+        if (failed != 0) throw new Exception(failed + " linked runtime regressions failed.");
     }
 }

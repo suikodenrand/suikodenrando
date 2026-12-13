@@ -1,16 +1,11 @@
-Stars of Destiny 0.14.6 - Full Windows Release
+Stars of Destiny 1.0.1 - Full Windows Release
 Windows x64 / Steam Suikoden I & II HD Remaster
 
-Gameplay and distribution source: see runtimeSourceCommit in payload-manifest.json.
-Launcher source: package-v0.14.6-r2
-https://github.com/suikodenrand/suikodenrando/tree/package-v0.14.6-r2
-CTB editor source: v0.14.6
-https://github.com/suikodenrand/suikodenrando/tree/v0.14.6
-Battle plugin 0.15.2 supports ATB and the optional CTB 0.5.2 preview.
+The binarySourceCommits entry in payload-manifest.json identifies the
+source revisions used to build the gameplay plug-in and the launcher.
 
-Combined randomizer 0.14.6
-Launcher 1.0.8 with private Windows Desktop .NET 10.0.14 runtime
-Optional Suikoden I ATB Preview 0.15.2, unchecked and installed disabled
+Combined randomizer 1.0.1
+Launcher 1.0.1 with private Windows Desktop .NET 10.0.14 runtime
 Suikoden Fix upstream release 1.5.2b
 BepInEx 6.0.0-be.697 IL2CPP Windows x64 with private .NET 6.0.7 loader runtime
 NSIS 3.11 setup includes Repair and Uninstall.
@@ -24,7 +19,7 @@ still downloads Unity reference libraries and generates interop; it needs
 internet access. Proprietary game files and personal saves are not included.
 
 Fresh defaults: Shuffle, normal opening, English dialogue replacement ON,
-shuffled Unites ON for both games, chests OFF, optional ATB OFF, F6 Hidden.
+shuffled Unites ON for both games, chests OFF, F6 Hidden.
 S1 joining weapons use TirVariance; S2 joining weapons use RiouVariance.
 Both use the protagonist's current weapon level with a seeded -3 to +3
 offset at first join, including a possible exact match. Existing campaigns
@@ -49,5 +44,3 @@ and installed in <game>/StarsOfDestiny Setup/Licenses (sources under Source).
 The unused Install.cmd wrapper and duplicate support/source copies are omitted.
 Restore.cmd, Restore.ps1 and their required Install.ps1 helper remain installed
 in <game>/StarsOfDestiny Setup for transaction recovery.
-
-This is the 0.14.6 release package. See the project release notes for current coverage and limitations.

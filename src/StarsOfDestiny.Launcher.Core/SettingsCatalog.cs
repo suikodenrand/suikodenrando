@@ -4,7 +4,9 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using SuikodenRandomizer.Core;
 using SuikodenRandomizer.Core.Avatars;
+using SuikodenRandomizer.Core.Discovery;
 using SuikodenRandomizer.Core.Suikoden2;
 
 namespace StarsOfDestiny.Launcher.Core;
@@ -14,6 +16,15 @@ public enum SettingKind { Boolean, Seed, Choice, Companions, Integer, Number, Re
 public sealed record SettingDefinition(string Id, string FileName, string Section, string Key,
     string DefaultValue, SettingKind Kind, IReadOnlyList<string>? Choices = null, double Minimum = 0, double Maximum = 100)
 {
+    internal bool TrackerPreference => Section == "Tracker";
+    internal bool OpenWorldPreference => TrackerPreference || Id is EquipmentLockOptions.SettingId or S1ShopEquipmentOptions.SettingId;
+    internal bool CampaignRule => Id is "s1.seed" or "s1.chests" || Section == "OpenWorld";
+    internal bool SevenSealsOnly => Id == "world.ExpandedBossPool";
+    internal bool LiberationOnly => Id is "world.LiberationStart" or "world.LiberationFlight" or "world.PannuYakuta";
+    internal bool SharedWithOpenWorld => FileName == SettingsCatalog.FixFile
+        ? Id is not ("fix.ExperienceMultiplier" or "fix.MoneyMultiplier")
+        : Id is "s1.SharedBattleItems" or "s1.OptimizeEquipment" or "s1.OptimizeSources" or "s1.unites" or "s1.talismanPreview"
+            or "shared.dialogue" or "shared.view";
     public string Game => FileName == SettingsCatalog.S1File ? "S1" : FileName == SettingsCatalog.S2File ? "S2"
         : FileName == SettingsCatalog.AtbFile ? "ATB" : FileName == SettingsCatalog.FixFile ? "Fix" : "Shared";
 }
@@ -25,7 +36,7 @@ public static class SettingsCatalog
     public const string SharedFile = "agilen.starsofdestiny.cfg";
     public const string AtbFile = "agilen.suikoden1.battle-preview.cfg";
     public const string FixFile = "d3xMachina.suikoden_fix.cfg";
-    public static IReadOnlyList<string> FileNames { get; } = Array.AsReadOnly(new[] { S1File, S2File, SharedFile, AtbFile, FixFile });
+    public static IReadOnlyList<string> FileNames { get; } = Array.AsReadOnly(new[] { S1File, S2File, SharedFile, AtbFile, FixFile, EquipmentLockOptions.FileName });
     public static IReadOnlyList<SettingDefinition> All { get; } = Array.AsReadOnly(Build().ToArray());
 
     public static SettingDefinition Find(string id) => All.FirstOrDefault(setting => setting.Id == id)
@@ -34,6 +45,20 @@ public static class SettingsCatalog
         All.FirstOrDefault(setting => setting.FileName.Equals(file, StringComparison.OrdinalIgnoreCase)
             && setting.Section.Equals(section, comparison) && setting.Key.Equals(key, comparison));
 
+    // Ignore the retired setting in existing files and imported presets.
+    public static bool IsRetiredSetting(string file, string section, string key) =>
+        file.Equals(S1File, StringComparison.OrdinalIgnoreCase) &&
+        section.Equals("OpenWorld", StringComparison.OrdinalIgnoreCase) &&
+        key.Equals("VaryEnemyAttacks", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsOpenWorldSetting(string file, string section, string key, bool liberation = false)
+    {
+        var definition = Find(file, section, key, StringComparison.OrdinalIgnoreCase);
+        return definition is null ? file.Equals(FixFile, StringComparison.OrdinalIgnoreCase)
+            : (liberation || !definition.LiberationOnly) && (!liberation || !definition.SevenSealsOnly) &&
+                (definition.CampaignRule || definition.SharedWithOpenWorld);
+    }
+
     // BepInEx 6 build 697 preserves unescaped drive paths and decodes these
     // escapes in other strings. Its own writer escapes quotes but keeps backslashes.
     internal static string DecodeSeed(string raw)
@@ -41,8 +66,15 @@ public static class SettingsCatalog
         if (!raw.Contains('\\') || Regex.IsMatch(raw, @"^""?\w:\\(?!\\)(?!.+\\\\)")) return raw;
         return Regex.Replace(raw, @"\\([0abtnvfr'""\\])", match => match.Value[1] switch
         {
-            '0' => "\0", 'a' => "\a", 'b' => "\b", 't' => "\t", 'n' => "\n",
-            'v' => "\v", 'f' => "\f", 'r' => "\r", var literal => literal.ToString()
+            '0' => "\0",
+            'a' => "\a",
+            'b' => "\b",
+            't' => "\t",
+            'n' => "\n",
+            'v' => "\v",
+            'f' => "\f",
+            'r' => "\r",
+            var literal => literal.ToString()
         });
     }
 
@@ -97,11 +129,15 @@ public static class SettingsCatalog
         }
     }
 
-    public static IReadOnlyList<string> Validate(IReadOnlyDictionary<string, IniDocument> documents)
+    public static IReadOnlyList<string> Validate(IReadOnlyDictionary<string, IniDocument> documents, bool openWorld = false, bool liberation = false)
     {
         var errors = new List<string>();
         foreach (var setting in All)
         {
+            if (setting.FileName == AtbFile && !documents.ContainsKey(AtbFile)) continue;
+            if (setting.LiberationOnly && !liberation) continue;
+            if (openWorld ? !setting.OpenWorldPreference && !setting.CampaignRule && !setting.SharedWithOpenWorld : setting.Section == "OpenWorld" || setting.TrackerPreference)
+                continue;
             if (setting.Kind == SettingKind.Companions && !documents[setting.FileName].Get("Shuffle", "Mode", "Shuffle")
                 .Equals("FixedChosen", StringComparison.OrdinalIgnoreCase)) continue;
             try
@@ -112,14 +148,30 @@ public static class SettingsCatalog
             catch (ArgumentException exception) { errors.Add(setting.Id + ": " + exception.Message); }
             catch (InvalidOperationException exception) { errors.Add(setting.Id + ": " + exception.Message); }
         }
+        if (openWorld)
+        {
+            if (!liberation && errors.Count == 0) ValidateDifficulty("world.", S1File, "OpenWorld");
+            return errors.AsReadOnly();
+        }
+        if (errors.Count == 0)
+        {
+            ValidateDifficulty("s1.story.", S1File, StoryRandomizerRules.Section);
+            ValidateDifficulty("s2.story.", S2File, StoryRandomizerRules.Section);
+        }
         foreach (string file in new[] { S1File, S2File })
         {
             if (documents[file].Get("Shuffle", "Mode", "Shuffle").Equals("FixedChosen", StringComparison.OrdinalIgnoreCase)
                 && string.IsNullOrWhiteSpace(documents[file].Get("Shuffle", "Companions")))
                 errors.Add((file == S1File ? "S1" : "S2") + " fixed roster requires five companions.");
+            string hero = file == S1File ? "Tir" : "Riou";
+            if (Enabled(file, StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey)
+                && (!documents[file].Get("Shuffle", "Mode", "Shuffle").Equals("Shuffle", StringComparison.OrdinalIgnoreCase)
+                    || Enabled(file, "Shuffle", file == S1File ? "IncludeTir" : "IncludeProtagonist")))
+                errors.Add($"Keep a roster with permanent losses requires Shuffle character roles with {hero} in his original role.");
         }
         bool Enabled(string file, string section, string key, bool fallback = false) =>
             bool.TryParse(documents[file].Get(section, key, fallback ? "true" : "false"), out bool enabled) && enabled;
+        if (!documents.ContainsKey(AtbFile)) return errors.AsReadOnly();
         if (Enabled(AtbFile, "Preview", "Enabled")
             && (Enabled(AtbFile, "Preview", "ActiveAtb") || Enabled(AtbFile, "Preview", "OneShotAttack") || Enabled(AtbFile, "CTB", "Enabled"))
             && (Enabled(S1File, "Battle", "ShuffledUnitesPreview") || Enabled(S1File, "Battle", "ShuffledTalismanPreview")))
@@ -127,6 +179,23 @@ public static class SettingsCatalog
         if (Enabled(AtbFile, "CTB", "Enabled") && !Enabled(AtbFile, "Preview", "Enabled"))
             errors.Add("CTB requires the battle preview component. Select Enable battle preview component in Battle & ATB.");
         return errors.AsReadOnly();
+
+        void ValidateDifficulty(string prefix, string file, string section)
+        {
+            foreach (bool boss in new[] { false, true })
+            {
+                try { _ = ReadDifficulty(boss, key => documents[file].Get(section, key, Find(prefix + key).DefaultValue), prefix); }
+                catch (ArgumentOutOfRangeException error)
+                { errors.Add((file == S2File ? "S2 " : "S1 ") + (boss ? "boss" : "ordinary enemy") + " difficulty. " + error.Message); }
+            }
+        }
+    }
+
+    internal static EncounterDifficulty ReadDifficulty(bool boss, Func<string, string> raw, string prefix = "world.")
+    {
+        string Value(string key) => Normalize(Find(prefix + key), raw(key));
+        return EncounterDifficulty.Read(boss, bool.Parse(Value(EncounterDifficulty.AdaptiveKey(boss))),
+            key => int.Parse(Value(key), CultureInfo.InvariantCulture));
     }
 
     private static ArgumentException Invalid(SettingDefinition setting) => new("Invalid value for " + setting.Section + " / " + setting.Key + ".");
@@ -146,13 +215,60 @@ public static class SettingsCatalog
             yield return new(game.Prefix + ".includeHero", game.File, "Shuffle", game.Prefix == "s1" ? "IncludeTir" : "IncludeProtagonist", "false", SettingKind.Boolean);
             yield return new(game.Prefix + ".start", game.File, "Start", "Point", "Opening", SettingKind.Choice,
                 game.Prefix == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" });
+            yield return new(game.Prefix + ".chests", game.File, "Treasure", "ShuffleChests", "false", SettingKind.Boolean);
+            string story = game.Prefix + ".story.";
+            foreach (var (key, _) in StoryRandomizerRules.FeatureKeys)
+                yield return new(story + key, game.File, StoryRandomizerRules.Section, key, "false", SettingKind.Boolean);
+            yield return new(story + StoryRandomizerRules.PermanentLossesKey, game.File, StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey, "false", SettingKind.Boolean);
+            foreach (string key in new[] { "ExperienceMultiplier", "PotchMultiplier" })
+                yield return new(story + key, game.File, StoryRandomizerRules.Section, key, "1", SettingKind.Integer, Minimum: 1, Maximum: 4);
+            foreach (var setting in DifficultySettings(story, game.File, StoryRandomizerRules.Section, story: true)) yield return setting;
         }
         yield return new("s1.treasureEnabled", S1File, "Treasure", "Enabled", "true", SettingKind.Boolean);
         yield return new("s1.talismanPreview", S1File, "Battle", "ShuffledTalismanPreview", "false", SettingKind.Boolean);
         foreach (string key in new[] { "WarehouseMenu", "SharedBattleItems", "OptimizeEquipment", "MatchViktorStarterLevels" })
             yield return new("s1." + key, S1File, "QualityOfLife", key, "true", SettingKind.Boolean);
-        yield return new("s1.chests", S1File, "Treasure", "ShuffleChests", "false", SettingKind.Boolean);
+        yield return new("s1.OptimizeSources", S1File, "Inventory", "OptimizeSources", "PartyAndWarehouse", SettingKind.Choice,
+            new[] { "Personal", "Party", "Warehouse", "PartyAndWarehouse" });
+        // Tracker privacy and auto-start are local preferences, never shared via campaign presets.
+        yield return new("tracker.enabled", S1File, "Tracker", "Enabled", "true", SettingKind.Boolean);
+        yield return new("tracker.autoOpen", S1File, "Tracker", "AutoOpen", "false", SettingKind.Boolean);
+        yield return new("tracker.mode", S1File, "Tracker", "Mode", "standard", SettingKind.Choice, new[] { "standard", "blind", "developer" });
+        yield return new("world.ProgressiveTravel", S1File, "OpenWorld", "ProgressiveTravel", "true", SettingKind.Boolean);
+        yield return new("world.AirshipMap", S1File, "OpenWorld", "AirshipMap", nameof(AirshipMap.Original), SettingKind.Choice,
+            Enum.GetNames<AirshipMap>());
+        yield return new("world.SharpContinuousMap", S1File, "OpenWorld", "SharpContinuousMap", "false", SettingKind.Boolean);
+        yield return new("world.PannuYakuta", S1File, "OpenWorld", "PannuYakuta", "false", SettingKind.Boolean);
+        yield return new("world.LiberationStart", S1File, "OpenWorld", "LiberationStart", "gregminster", SettingKind.Choice,
+            new[] { "gregminster", "toran" });
+        yield return new("world.LiberationFlight", S1File, "OpenWorld", "LiberationFlight", "earned", SettingKind.Choice,
+            new[] { "earned", "start" });
+        var world = OpenWorldOptions.Default;
+        foreach (var (key, enabled) in new[] {
+            (nameof(world.ShuffleItemShops), world.ShuffleItemShops), (nameof(world.ShuffleEquipmentShops), world.ShuffleEquipmentShops),
+            (nameof(world.ShufflePrices), world.ShufflePrices), (nameof(world.ShuffleRecruits), world.ShuffleRecruits),
+            (nameof(world.ShuffleRecruitRunes), world.ShuffleRecruitRunes), (nameof(world.ShuffleRecruitEquipment), world.ShuffleRecruitEquipment),
+            (nameof(world.ShuffleRecruitItems), world.ShuffleRecruitItems), (nameof(world.ShuffleRecruitStats), world.ShuffleRecruitStats),
+            (nameof(world.ShuffleRecruitWeaponLevels), world.ShuffleRecruitWeaponLevels),
+            (nameof(world.MatchRecruitLevelsToTir), world.MatchRecruitLevelsToTir),
+            (nameof(world.ShuffleEnemies), world.ShuffleEnemies), (nameof(world.ShuffleBosses), world.ShuffleBosses),
+            (nameof(world.ShuffleEnemyStats), world.ShuffleEnemyStats), (nameof(world.ShuffleBossStats), world.ShuffleBossStats),
+            (nameof(world.ShuffleEnemyDrops), world.ShuffleEnemyDrops), (nameof(world.ShuffleDropRarity), world.ShuffleDropRarity),
+            (nameof(world.GasparInKaku), world.GasparInKaku) })
+            yield return new("world." + key, S1File, "OpenWorld", key, enabled ? "true" : "false", SettingKind.Boolean);
+        yield return new("world.ExpandedBossPool", S1File, "OpenWorld", nameof(world.ExpandedBossPool), "true", SettingKind.Boolean);
+        yield return new("world.RecruitmentMode", S1File, "OpenWorld", nameof(world.RecruitmentMode), world.RecruitmentMode.ToString(), SettingKind.Choice,
+            Enum.GetNames<OpenWorldRecruitmentMode>());
+        yield return new("world.ExperienceMultiplier", S1File, "OpenWorld", nameof(world.ExperienceMultiplier), world.ExperienceMultiplier.ToString(CultureInfo.InvariantCulture),
+            SettingKind.Integer, Minimum: 1, Maximum: 4);
+        yield return new("world.PotchMultiplier", S1File, "OpenWorld", nameof(world.PotchMultiplier), world.PotchMultiplier.ToString(CultureInfo.InvariantCulture),
+            SettingKind.Integer, Minimum: 1, Maximum: 4);
+        foreach (var setting in DifficultySettings("world.", S1File, "OpenWorld", story: false)) yield return setting;
         yield return new("shared.enabled", SharedFile, "General", "Enabled", "true", SettingKind.Boolean);
+        yield return new(EquipmentLockOptions.SettingId, EquipmentLockOptions.FileName, EquipmentLockOptions.Section,
+            EquipmentLockOptions.Key, EquipmentLockOptions.DefaultEnabled ? "true" : "false", SettingKind.Boolean);
+        yield return new(S1ShopEquipmentOptions.SettingId, EquipmentLockOptions.FileName, EquipmentLockOptions.Section,
+            S1ShopEquipmentOptions.Key, S1ShopEquipmentOptions.DefaultEnabled ? "true" : "false", SettingKind.Boolean);
         yield return new("shared.dialogue", SharedFile, "Dialogue", "ReplaceCharacterMentions", "true", SettingKind.Boolean);
         yield return new("shared.view", SharedFile, "Interface", "ViewMode", "Hidden", SettingKind.Choice, new[] { "Full", "Compact", "Hidden" });
         foreach (string key in new[] { "Enabled", "OneShotAttack", "ActiveAtb", "RepeatTurns", "ReadyCommands", "NativeReadyMenus", "NativeSpdMeters", "ActiveInput", "EnemyDexCharge", "OpeningCharge" })
@@ -190,5 +306,18 @@ public static class SettingsCatalog
             yield return new("fix." + key, FixFile, "Audio", key, "false", SettingKind.Boolean);
         yield return new("fix.EditSave", FixFile, "Advanced", "EditSave", "false", SettingKind.Boolean);
         yield return new("fix.BackupSave", FixFile, "Advanced", "BackupSave", "0", SettingKind.Integer, Minimum: 0, Maximum: 100);
+    }
+
+    private static IEnumerable<SettingDefinition> DifficultySettings(string prefix, string file, string section, bool story)
+    {
+        foreach (bool boss in new[] { false, true })
+        {
+            string adaptive = EncounterDifficulty.AdaptiveKey(boss);
+            var defaults = EncounterDifficulty.Default(boss, story);
+            yield return new(prefix + adaptive, file, section, adaptive, defaults.Adaptive ? "true" : "false", SettingKind.Boolean);
+            foreach (var (key, standard, minimum, maximum) in EncounterDifficulty.Settings(boss, defaults))
+                yield return new(prefix + key, file, section, key, standard.ToString(CultureInfo.InvariantCulture),
+                    SettingKind.Integer, Minimum: minimum, Maximum: maximum);
+        }
     }
 }

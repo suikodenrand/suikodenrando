@@ -14,6 +14,12 @@ namespace SuikodenRandomizer.Suikoden2Plugin;
 
 internal sealed partial class Gsd2Runtime
 {
+    partial void PrepareStoryRecruitRolls(GSD2.GAME_WORK game, GSD2.CHARA_DATA starts, ref Action<int, GSD2.C_VARIA_DAT>? initialize);
+    partial void BeginStoryRules();
+    partial void ResetStoryRules();
+    partial void RestoreStoryRules(string identity);
+    partial void SaveStoryRules(string identity);
+    static partial void RequireNoOrphanedStoryRules(string identity);
     internal static Gsd2Runtime? Current { get; set; }
     internal static Func<bool> ExecutionAllowed { get; private set; } = () => true;
     internal static Func<long> OwnershipEpoch { get; private set; } = () => 0;
@@ -115,6 +121,7 @@ internal sealed partial class Gsd2Runtime
         };
         HasAdmittedCampaignBeforeSuspend = false;
         FaultReason = null; IsNewCampaign = true; _newGamePending = true; _loading = false;
+        BeginStoryRules();
         _baseline = null; _originalNames = null; _originalArms = null; _observedData = IntPtr.Zero;
         ActiveStartPoint = Gsd2Plugin.StartPoint;
         ActiveJoiningWeaponLevel = ReadJoiningWeaponPolicy(Gsd2Plugin.JoiningWeaponLevel, false);
@@ -133,6 +140,7 @@ internal sealed partial class Gsd2Runtime
         HasAdmittedCampaignBeforeSuspend = false;
         _campStart.Cancel(); _campSpawnPending = false; _campMap = IntPtr.Zero; _campInitialSnapshotBound = false;
         if (!_newGamePending && Profile is null && _projected is null) return;
+        ResetStoryRules();
         RestorePublishedTables();
         Profile = null!; _newGamePending = false; _fixed = null; _fighters.Clear(); _canonicalRoles.Clear(); IsNewCampaign = false;
         ActiveJoiningWeaponLevel = "Donor"; _joiningWeaponInitializedDonors.Clear();
@@ -185,6 +193,8 @@ internal sealed partial class Gsd2Runtime
         var starts = Gsd2NativeData.Characters(game.chara_data);
         CaptureOriginalRoleEquipment(starts);
         var next = Gsd2NativeData.Characters(starts);
+        Action<int, GSD2.C_VARIA_DAT>? rollRecruit = null;
+        PrepareStoryRecruitRolls(game, starts, ref rollRecruit);
         var weaponInitializations = new List<(int Donor, string Log)>();
         if (Profile.Mode == "Shuffle")
         {
@@ -192,6 +202,7 @@ internal sealed partial class Gsd2Runtime
                 if (!KeepCanonical(assignment.Key, assignment.Value))
                 {
                     next.c_varia_dat[assignment.Key] = Gsd2NativeData.Variable(starts.c_varia_dat[assignment.Value]);
+                    rollRecruit?.Invoke(assignment.Value, next.c_varia_dat[assignment.Key]);
                     InitializeJoiningWeapon(next.c_varia_dat[assignment.Key], assignment.Key, assignment.Value,
                         starts.c_varia_dat[assignment.Key].buki_lv, weaponInitializations);
                 }
@@ -202,7 +213,15 @@ internal sealed partial class Gsd2Runtime
         else
         {
             foreach (int donor in Profile.HeroIds)
-                _fighters.Add(donor, Gsd2FighterRecord.Capture(starts.c_varia_dat[donor]));
+            {
+                var fighter = starts.c_varia_dat[donor];
+                if (rollRecruit is not null && Gsd2CharacterCatalog.IsNormalCombat(donor))
+                {
+                    fighter = Gsd2NativeData.Variable(fighter);
+                    rollRecruit(donor, fighter);
+                }
+                _fighters.Add(donor, Gsd2FighterRecord.Capture(fighter));
+            }
             for (int role = 1; role <= 83; role++)
                 _canonicalRoles.Add(role, Gsd2FighterRecord.Capture(starts.c_varia_dat[role]));
             ValidateFixedRecords();
@@ -471,21 +490,17 @@ internal sealed partial class Gsd2Runtime
         _baseline = null; _originalNames = null; _originalArms = null; _observedData = IntPtr.Zero;
         IsNewCampaign = false; _newGamePending = false; _loading = true; _partySignature = "";
         Profile = null!; _fixed = null; _fighters.Clear(); _canonicalRoles.Clear();
+        ResetStoryRules();
         ActiveJoiningWeaponLevel = "Donor"; _joiningWeaponInitializedDonors.Clear();
         ResetJoiningEquipment();
-        string identity = Hash(json); string path = BindingPath(identity);
-        if (!File.Exists(path)) { Trace("Unbound Suikoden II save: original behavior retained."); return; }
-        var binding = ReadBinding(path);
-        if (binding.Schema != 1 || binding.Game != "GSD2" || binding.SaveIdentity != identity || binding.Build != global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256 || !binding.Initialized)
-            throw new InvalidDataException("Suikoden II campaign identity/build does not match this save.");
-        Profile = binding.Mode switch
+        if (ReadBoundProfile(json) is not { } snapshot)
         {
-            "Shuffle" => Gsd2AvatarProfile.Create(binding.Seed, binding.IncludeProtagonist),
-            "FixedChosen" => Gsd2AvatarProfile.CreateChosen(binding.Seed, binding.Companions),
-            "FixedRandom" => Gsd2AvatarProfile.CreateRandom(binding.Seed),
-            _ => throw new InvalidDataException("Invalid saved Suikoden II mode.")
-        };
-        if (Profile.Fingerprint != binding.ProfileFingerprint) throw new InvalidDataException("Suikoden II profile fingerprint mismatch.");
+            Trace("Unbound Suikoden II save: original behavior retained.");
+            return;
+        }
+        var (binding, profile) = snapshot;
+        Profile = profile;
+        RestoreStoryRules(binding.SaveIdentity);
         if (binding.StartPoint != "Opening" && binding.StartPoint != Gsd2CampStart.Point) throw new InvalidDataException("Saved Suikoden II starting-point policy is unsupported by this build.");
         ActiveStartPoint = binding.StartPoint;
         ActiveJoiningWeaponLevel = ReadJoiningWeaponPolicy(binding.JoiningWeaponLevel, true);
@@ -576,14 +591,23 @@ internal sealed partial class Gsd2Runtime
         long epoch = _executionEpoch;
         var binding = new Gsd2CampaignBinding
         {
-            Initialized = true, SaveIdentity = Hash(json), Build = global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256,
-            Seed = Profile.Seed, Mode = Profile.Mode, IncludeProtagonist = Profile.IncludesProtagonist,
-            Companions = Profile.CompanionIds.ToArray(), ProfileFingerprint = Profile.Fingerprint, StartPoint = ActiveStartPoint,
-            JoiningWeaponLevel = ActiveJoiningWeaponLevel, JoiningWeaponInitializedDonors = _joiningWeaponInitializedDonors.OrderBy(id => id).ToArray(),
-            JoiningEquipment = ActiveJoiningEquipment, JoiningEquipmentInitializedDonors = _joiningEquipmentInitializedDonors.OrderBy(id => id).ToArray(),
+            Initialized = true,
+            SaveIdentity = Hash(json),
+            Build = global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256,
+            Seed = Profile.Seed,
+            Mode = Profile.Mode,
+            IncludeProtagonist = Profile.IncludesProtagonist,
+            Companions = Profile.CompanionIds.ToArray(),
+            ProfileFingerprint = Profile.Fingerprint,
+            StartPoint = ActiveStartPoint,
+            JoiningWeaponLevel = ActiveJoiningWeaponLevel,
+            JoiningWeaponInitializedDonors = _joiningWeaponInitializedDonors.OrderBy(id => id).ToArray(),
+            JoiningEquipment = ActiveJoiningEquipment,
+            JoiningEquipmentInitializedDonors = _joiningEquipmentInitializedDonors.OrderBy(id => id).ToArray(),
             OriginalRoleEquipment = _originalRoleEquipment.ToDictionary(pair => pair.Key, pair => pair.Value.Copy()),
             PendingJoiningEquipment = _pendingJoiningEquipment.ToDictionary(pair => pair.Key, pair => pair.Value.Copy()),
-            Assignments = _fixed?.Assignments.ToDictionary(pair => pair.Key, pair => pair.Value) ?? new Dictionary<int, int>(), Fighters = _fighters,
+            Assignments = _fixed?.Assignments.ToDictionary(pair => pair.Key, pair => pair.Value) ?? new Dictionary<int, int>(),
+            Fighters = _fighters,
             CanonicalRoles = _canonicalRoles
         };
         string path = BindingPath(binding.SaveIdentity);
@@ -607,7 +631,29 @@ internal sealed partial class Gsd2Runtime
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
+        SaveStoryRules(binding.SaveIdentity);
         return MatchesExecution(epoch);
+    }
+
+    internal static string? ReadSavedSeed(string json) => ReadBoundProfile(json)?.Profile.Seed;
+
+    private static (Gsd2CampaignBinding Binding, Gsd2AvatarProfile Profile)? ReadBoundProfile(string json)
+    {
+        string identity = Hash(json);
+        string path = BindingPath(identity);
+        if (!File.Exists(path)) { RequireNoOrphanedStoryRules(identity); return null; }
+        var binding = ReadBinding(path);
+        if (binding.Schema != 1 || binding.Game != "GSD2" || binding.SaveIdentity != identity || binding.Build != global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256 || !binding.Initialized)
+            throw new InvalidDataException("Suikoden II campaign identity/build does not match this save.");
+        var profile = binding.Mode switch
+        {
+            "Shuffle" => Gsd2AvatarProfile.Create(binding.Seed, binding.IncludeProtagonist),
+            "FixedChosen" => Gsd2AvatarProfile.CreateChosen(binding.Seed, binding.Companions),
+            "FixedRandom" => Gsd2AvatarProfile.CreateRandom(binding.Seed),
+            _ => throw new InvalidDataException("Invalid saved Suikoden II mode.")
+        };
+        if (profile.Fingerprint != binding.ProfileFingerprint) throw new InvalidDataException("Suikoden II profile fingerprint mismatch.");
+        return (binding, profile);
     }
 
     private static Gsd2CampaignBinding ReadBinding(string path)
@@ -689,13 +735,20 @@ internal sealed partial class Gsd2Runtime
     // Do not query predicates, native getters, resident pointers or Unity objects here.
     internal void SuspendExecution()
     {
+        ResetStoryRules();
         if (_executionSuspended) return;
         _executionSuspended = true;
         if (Profile is not null) HasAdmittedCampaignBeforeSuspend = true;
         if (_publishedGame != IntPtr.Zero && _baseline is not null && _projected is not null
             && _originalNames is not null && _originalArms is not null)
-            _suspendedPublications.Add(new SuspendedPublication { Game = _publishedGame,
-                Baseline = _baseline, Projected = _projected, Names = _originalNames, Arms = _originalArms });
+            _suspendedPublications.Add(new SuspendedPublication
+            {
+                Game = _publishedGame,
+                Baseline = _baseline,
+                Projected = _projected,
+                Names = _originalNames,
+                Arms = _originalArms
+            });
         foreach (object? value in new object?[] { _baseline, _projected, _originalNames, _originalArms,
             _beforeSave, _namesBeforeSave, _armsBeforeSave })
             if (value is not null) _retiredNativeState.Add(value);

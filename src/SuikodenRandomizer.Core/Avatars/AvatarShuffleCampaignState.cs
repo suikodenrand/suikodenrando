@@ -66,10 +66,15 @@ public sealed class AvatarShuffleCampaignState
         return new AvatarShuffleSnapshot
         {
             AvatarShuffleVersion = AvatarShuffleSnapshot.CurrentAvatarShuffleVersion,
-            ProfileId = Profile.ProfileId, ProfileFingerprint = Profile.Fingerprint, Seed = Profile.Seed,
-            ShuffleAlgorithm = Profile.ShuffleAlgorithm, StartPolicy = Profile.StartPolicy,
-            ProgressionPolicy = Profile.ProgressionPolicy, SaveIdentity = saveIdentitySha256,
-            GameBuildSha256 = gameBuildSha256, TemplateInitializationCompleted = true,
+            ProfileId = Profile.ProfileId,
+            ProfileFingerprint = Profile.Fingerprint,
+            Seed = Profile.Seed,
+            ShuffleAlgorithm = Profile.ShuffleAlgorithm,
+            StartPolicy = Profile.StartPolicy,
+            ProgressionPolicy = Profile.ProgressionPolicy,
+            SaveIdentity = saveIdentitySha256,
+            GameBuildSha256 = gameBuildSha256,
+            TemplateInitializationCompleted = true,
             Assignments = Profile.RoleIds.Select(id => new AvatarShuffleAssignment { RoleId = id, DonorId = Profile.GetDonor(id) }).ToArray()
         };
     }
@@ -80,8 +85,13 @@ public sealed class AvatarShuffleCampaignState
         if (snapshot is null) throw new ArgumentNullException(nameof(snapshot));
         RequireDigest(expectedSaveIdentitySha256, nameof(expectedSaveIdentitySha256));
         RequireDigest(expectedGameBuildSha256, nameof(expectedGameBuildSha256));
-        AvatarShuffleProfile profile = AvatarShuffleProfile.Create(snapshot.Seed,
-            includeTir: snapshot.ProfileId == AvatarShuffleProfile.IncludeTirProfileId);
+        AvatarShuffleProfile profile = snapshot.ProfileId switch
+        {
+            AvatarShuffleProfile.ToranDiscoveryProfileId => AvatarShuffleProfile.CreateToranDiscovery(snapshot.Seed),
+            AvatarShuffleProfile.OpenWorldProfileId => AvatarShuffleProfile.CreateOpenWorld(snapshot.Seed, true),
+            AvatarShuffleProfile.OpenWorldOriginalProfileId => AvatarShuffleProfile.CreateOpenWorld(snapshot.Seed, false),
+            _ => AvatarShuffleProfile.Create(snapshot.Seed, includeTir: snapshot.ProfileId == AvatarShuffleProfile.IncludeTirProfileId)
+        };
         if (snapshot.AvatarShuffleVersion != AvatarShuffleSnapshot.CurrentAvatarShuffleVersion
             || !snapshot.TemplateInitializationCompleted || snapshot.ProfileId != profile.ProfileId
             || snapshot.ProfileFingerprint != profile.Fingerprint || snapshot.Seed != profile.Seed

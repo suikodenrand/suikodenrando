@@ -8,6 +8,8 @@ param(
     [ValidateSet('Binaries', 'Manual', 'Setup', 'All')][string]$PackageMode = 'Binaries',
     [string]$MakeNsis,
     [string]$DependenciesDirectory,
+    [string]$PopTrackerPackPath,
+    [string]$PublicArrowMediaDirectory,
     [string]$SourceCommit,
     [switch]$DownloadDependencies,
     [switch]$StageOnly
@@ -27,7 +29,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $callerLocation = $ExecutionContext.SessionState.Path
 $game = $callerLocation.GetUnresolvedProviderPathFromPSPath($GamePath)
 if (-not $OutputDirectory) {
-    $buildFolder = if ($PackageMode -in @('Setup', 'All')) { 'artifacts/0.14.6-r3' } else { 'artifacts/0.14.6-r2' }
+    $buildFolder = if ($PackageMode -in @('Setup', 'All')) { 'artifacts/1.0.1' } else { 'artifacts/1.0.1' }
     $OutputDirectory = Join-Path $repo $buildFolder
 }
 $output = $callerLocation.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -37,6 +39,11 @@ if ($output -eq $game -or $output.StartsWith($game.TrimEnd('\','/') + [IO.Path]:
 if (-not $DependenciesDirectory) { $DependenciesDirectory = Join-Path $output 'dependencies' }
 $DependenciesDirectory = $callerLocation.GetUnresolvedProviderPathFromPSPath($DependenciesDirectory)
 if ($MakeNsis) { $MakeNsis = $callerLocation.GetUnresolvedProviderPathFromPSPath($MakeNsis) }
+$tracker = @()
+if ($PopTrackerPackPath) {
+    $pack = (Resolve-Path -LiteralPath $PopTrackerPackPath).ProviderPath
+    $tracker = @("-p:PopTrackerPackPath=$pack")
+}
 if ($PackageMode -in @('Setup', 'All') -and -not $StageOnly -and -not $MakeNsis) {
     throw 'Building the setup needs -MakeNsis, or -StageOnly for staging qualification.'
 }
@@ -54,46 +61,57 @@ function Invoke-Dotnet([string[]]$Arguments) {
     & $Dotnet @Arguments
     if ($LASTEXITCODE -ne 0) { throw "dotnet command failed with exit code $LASTEXITCODE." }
 }
+$media = @()
+$runtimeBin = 'src/SuikodenRandomizer.Unified/bin/Release'
+if ($PublicArrowMediaDirectory) {
+    $approved = (Resolve-Path -LiteralPath $PublicArrowMediaDirectory).ProviderPath
+    $pins = @{
+        '10arrows.png' = 'aecc1dc232bcf5e8814e58a862436cff0bbb533d5f1e750058e0a0134283959c'
+        'item_fanfare.wav' = 'def64b05c21cff6d78ab0c19bcc76f983ad312b1214a0d9af390c4c7d54bfc9d'
+    }
+    foreach ($name in $pins.Keys) {
+        $path = Join-Path $approved $name
+        if ((Get-Sha256 $path) -ne $pins[$name]) { throw "Public pickup resource checksum mismatch: $name" }
+    }
+    $media = @("-p:PublicArrowMediaDirectory=$approved")
+    $runtimeBin += '/public-arrow-pickup'
+} elseif ($PackageMode -ne 'Binaries') {
+    throw 'Supply -PublicArrowMediaDirectory containing both approved pickup resources.'
+}
 $runtime = Join-Path $output 'runtime'
-$atb = Join-Path $output 'atb'
 $launcher = Join-Path $output 'launcher'
-New-Item -ItemType Directory -Path $runtime,$atb,$launcher -Force | Out-Null
+$editor = Join-Path $output 'editor'
+foreach ($publish in @($launcher, $editor)) {
+    if ((Test-Path -LiteralPath $publish) -and (Get-ChildItem -LiteralPath $publish -Force | Select-Object -First 1)) {
+        throw "Choose a fresh build output directory. Stale publish files may be present in $publish."
+    }
+}
+New-Item -ItemType Directory -Path $runtime,$launcher -Force | Out-Null
 Push-Location $repo
 try {
     if ((& $Dotnet --version).Trim() -ne '10.0.403') { throw 'Use the .NET SDK version pinned in global.json: 10.0.403.' }
     $common = @('-c', 'Release', '--disable-build-servers', '-m:1', '-p:BuildInParallel=false', '-p:RestoreDisableParallel=true', '-p:NuGetAudit=false')
     Invoke-Dotnet (@('build', 'src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj',
-        '-p:Version=0.14.6', "-p:GamePath=$game") + $common)
+        '-p:Version=1.0.1', "-p:GamePath=$game") + $media + $common)
     foreach ($name in @('SuikodenRandomizer.dll', 'SuikodenRandomizer.Core.dll', 'SuikodenRandomizer.Suikoden2.Core.dll', 'SuikodenRandomizer.Shared.dll')) {
-        Copy-Item -LiteralPath (Join-Path $repo "src/SuikodenRandomizer.Unified/bin/Release/$name") -Destination (Join-Path $runtime $name)
+        Copy-Item -LiteralPath (Join-Path $repo "$runtimeBin/$name") -Destination (Join-Path $runtime $name)
     }
-    $atbDll = Join-Path $atb 'SuikodenRandomizer.S1BattlePreview.dll'
-    Invoke-Dotnet (@('build', 'src/SuikodenRandomizer.S1BattlePreview/SuikodenRandomizer.S1BattlePreview.csproj', "-p:GamePath=$game") + $common)
-    $builtBattleDll = Join-Path $repo 'src/SuikodenRandomizer.S1BattlePreview/bin/Release/net6.0/SuikodenRandomizer.S1BattlePreview.dll'
-    Copy-Item -LiteralPath $builtBattleDll -Destination $atbDll
-    $reviewedAtbHash = Get-Sha256 $atbDll
-    # The launcher retains its integrity guard. A custom source build explicitly
-    # records the ATB binary produced by this same build instead of the historical
-    # release hash, which varies when deterministic compilation paths differ.
     Invoke-Dotnet (@('publish', 'src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj',
         '-r', 'win-x64', '--self-contained', 'true', '-o', $launcher,
-        '-p:RuntimeFrameworkVersion=10.0.14', "-p:ReviewedAtbSha256=$reviewedAtbHash") + $common)
-    # The editor and launcher use the same self-contained .NET Desktop runtime.
-    Invoke-Dotnet (@('publish', 'src/StarsOfDestiny.CtbEditor/StarsOfDestiny.CtbEditor.csproj',
-        '-r', 'win-x64', '--self-contained', 'true', '-o', (Join-Path $output 'editor'),
+        '-p:RuntimeFrameworkVersion=10.0.14') + $tracker + $common)
+    Invoke-Dotnet (@('publish', 'src/StarsOfDestiny.DialogueEditor/StarsOfDestiny.DialogueEditor.csproj',
+        '-r', 'win-x64', '--self-contained', 'true', '-o', $editor,
         '-p:RuntimeFrameworkVersion=10.0.14') + $common)
-    foreach ($suffix in @('.exe', '.dll', '.deps.json', '.runtimeconfig.json')) {
-        $file = "StarsOfDestiny.CtbEditor$suffix"
-        Copy-Item -LiteralPath (Join-Path $output "editor/$file") -Destination (Join-Path $launcher $file)
-    }
+    $editorExe = 'StarsOfDestiny.DialogueEditor.exe'
+    Copy-Item -LiteralPath (Join-Path $editor $editorExe) -Destination (Join-Path $launcher $editorExe)
     foreach ($name in @('dotnet10-Core-LICENSE.txt', 'dotnet10-Core-THIRD-PARTY-NOTICES.txt', 'dotnet10-WindowsDesktop-LICENSE.txt')) {
         if (-not (Test-Path -LiteralPath (Join-Path $launcher $name) -PathType Leaf)) { throw "Missing published runtime notice: $name" }
     }
     if ($PackageMode -ne 'Binaries') {
         $mode = $PackageMode.ToLowerInvariant()
         $arguments = @((Join-Path $PSScriptRoot 'release/build.py'), '--mode', $mode,
-            '--runtime-dir', $runtime, '--atb-dll', $atbDll, '--launcher-dir', $launcher,
-            '--reviewed-atb-sha256', $reviewedAtbHash, '--dotnet', $Dotnet, '--dependencies', $DependenciesDirectory,
+            '--runtime-dir', $runtime, '--launcher-dir', $launcher,
+            '--dotnet', $Dotnet, '--dependencies', $DependenciesDirectory,
             '--output', (Join-Path $output 'packages'))
         if ($MakeNsis) { $arguments += @('--makensis', $MakeNsis) }
         if ($SourceCommit) { $arguments += @('--runtime-source-commit', $SourceCommit, '--launcher-source-commit', $SourceCommit) }
@@ -102,8 +120,8 @@ try {
         & $Python @arguments
         if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE." }
     }
-    $report = [ordered]@{version='0.14.6'; packageMode=$PackageMode; runtime=$runtime; atb=$atbDll;
-        launcher=$launcher; sourceCommit=$SourceCommit; reviewedAtbSha256=$reviewedAtbHash; gameModified=$false; published=$false}
+    $report = [ordered]@{version='1.0.1'; packageMode=$PackageMode; runtime=$runtime;
+        launcher=$launcher; sourceCommit=$SourceCommit; gameModified=$false; published=$false}
     [IO.File]::WriteAllText((Join-Path $output 'release-build.json'), ($report | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
-    Write-Output "Built Stars of Destiny 0.14.6 in $output"
+    Write-Output "Built Stars of Destiny 1.0.1 in $output"
 } finally { Pop-Location }

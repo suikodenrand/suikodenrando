@@ -26,11 +26,12 @@ def fixture():
 
 
 class SplitDistributionTests(unittest.TestCase):
-    def test_preserves_binary_bytes_and_atb_is_dormant(self):
+    def test_preserves_binary_bytes_without_battle_preview(self):
         source = fixture()
         plugins = {n: d for n, d in source.items() if n.startswith("BepInEx/")}
         split.verify_payload(plugins, source, "plugins")
-        self.assertIn("BepInEx/" + split.ATB_NAME, plugins)
+        self.assertNotIn("BepInEx/" + split.ATB_NAME, plugins)
+        self.assertNotIn("BepInEx/config/agilen.suikoden1.battle-preview.cfg", plugins)
         self.assertNotIn("BepInEx/plugins/" + split.ATB_NAME, plugins)
         altered = dict(plugins)
         altered[next(n for n in plugins if n.endswith("SuikodenRandomizer.Core.dll"))] = b"modified"
@@ -65,7 +66,7 @@ class SplitDistributionTests(unittest.TestCase):
             ("agilen.suikoden.recruitment_randomizer.cfg", b"JoiningEquipment = MatchRole", b"JoiningEquipment = Donor"),
             ("agilen.suikoden2.recruitment_randomizer.cfg", b"JoiningWeaponLevel = RiouVariance", b"JoiningWeaponLevel = Donor"),
             ("agilen.suikoden.recruitment_randomizer.cfg", b"ShuffleChests = false", b"ShuffleChests = true"),
-            ("agilen.suikoden1.battle-preview.cfg", b"Enabled = false", b"Enabled = true"),
+            ("agilen.suikoden.recruitment_randomizer.cfg", b"Mode = Shuffle", b"Mode = FixedRandom"),
         ):
             source = fixture()
             key = "BepInEx/config/" + filename
@@ -109,9 +110,9 @@ class SplitDistributionTests(unittest.TestCase):
         source = fixture()
         records = [{"path": name, "bytes": len(data), "sha256": split.digest(data)} for name, data in source.items()]
         manifest = dict(schema="stars-of-destiny-mod-only-manual-v1", packageVersion=split.VERSION,
-                        launcherVersion="1.0.7", optionalAtbDormant=True, bepInExFilesIncluded=False, files=records)
+                        launcherVersion="1.0.8", bepInExFilesIncluded=False, files=records)
         source[split.PLUGIN_SUPPORT + "Verification.json"] = split.json_bytes(dict(status="passed",
-            packageVersion=split.VERSION, reviewedAtbSha256=split.digest(source["BepInEx/" + split.ATB_NAME])))
+            packageVersion=split.VERSION))
         for name in ["FILES.txt", "SHA256SUMS.txt"]:
             source[split.PLUGIN_SUPPORT + name] = b"fixture"
         with tempfile.TemporaryDirectory() as folder:
@@ -132,8 +133,7 @@ class SplitDistributionTests(unittest.TestCase):
                 read()
 
     def test_reproducible_zip_and_complete_checksum_list(self):
-        files = {"START HERE.txt": b"instructions", "BepInEx/plugins/example.dll": b"original bytes",
-                 "BepInEx/" + split.ATB_NAME: b"reviewed dormant ATB"}
+        files = {"START HERE.txt": b"instructions", "BepInEx/plugins/example.dll": b"original bytes"}
         split.add_metadata(files, "plugins", "a" * 64, "b" * 64)
         with tempfile.TemporaryDirectory() as folder:
             first, second = Path(folder) / "first.zip", Path(folder) / "second.zip"

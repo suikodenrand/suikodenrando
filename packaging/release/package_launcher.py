@@ -2,7 +2,7 @@
 """Package the self-contained Windows launcher; never install, launch or publish.
 
 Build the launcher from the recorded source commit first. The package check
-reads the published launcher's compiled ATB guard and compares it to the DLL.
+verifies the launcher runtime, notices and legacy component guard.
 """
 from __future__ import annotations
 
@@ -14,66 +14,72 @@ import re
 import stat
 import struct
 import subprocess
+import zlib
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = "1.0.8"
-SUPPORTED_HOST = "0.14.6"
+VERSION = "1.0.1"
+SUPPORTED_HOST = "1.0.1"
 ROOT = "StarsOfDestiny Launcher/"
 SUPPORT = "StarsOfDestiny Launcher Package/"
-EXES = {"StarsOfDestiny.Launcher.exe", "StarsOfDestiny.CtbEditor.exe", "createdump.exe"}
-JSON_FILES = {name + suffix for name in ("StarsOfDestiny.Launcher", "StarsOfDestiny.CtbEditor")
+APPS = {"StarsOfDestiny.Launcher": VERSION, "StarsOfDestiny.DialogueEditor": "1.0.1"}
+LAUNCHER_EXE = "StarsOfDestiny.Launcher.exe"
+BUNDLE_EXES = {name + ".exe" for name in APPS}
+EXES = {name + ".exe" for name in APPS} | {"createdump.exe"}
+JSON_FILES = {name + suffix for name in APPS
               for suffix in (".deps.json", ".runtimeconfig.json")}
 NOTICES = {"dotnet10-Core-LICENSE.txt", "dotnet10-Core-THIRD-PARTY-NOTICES.txt",
            "dotnet10-WindowsDesktop-LICENSE.txt"}
-REQUIRED_DLLS = {"StarsOfDestiny.Launcher.dll", "StarsOfDestiny.Launcher.Core.dll",
-                 "StarsOfDestiny.CtbEditor.dll", "coreclr.dll", "clrjit.dll", "hostfxr.dll", "hostpolicy.dll",
-                 "System.Private.CoreLib.dll", "System.Windows.Forms.dll"}
+MANAGED_DLLS = {"StarsOfDestiny.Launcher.Core.dll", "SuikodenRandomizer.Core.dll",
+                "System.Private.CoreLib.dll", "System.Windows.Forms.dll"}
+REQUIRED_DLLS = {name + ".dll" for name in APPS} | MANAGED_DLLS | {
+    "coreclr.dll", "clrjit.dll", "hostfxr.dll", "hostpolicy.dll"}
 FORBIDDEN_DLLS = {"gameassembly.dll", "unityplayer.dll", "gsd1.dll", "gsd2.dll",
                   "suikodenrandomizer.dll", "suikodenrandomizer.suikoden2.dll",
-                  "suikodenrandomizer.s1battlepreview.dll", "suikoden_fix.dll",
+                  "suikodenrandomizer.s1battlepreview.dll", "starsofdestiny.ctbeditor.dll", "suikoden_fix.dll",
                   "winhttp.dll", "dobby.dll"}
 ZIP_TIME = (2026, 11, 15, 0, 0, 0)
+# Apphost bundle marker, preceded by the 64-bit manifest offset.
+BUNDLE_SIGNATURE = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
 
-START_HERE = """STARS OF DESTINY LAUNCHER 1.0.8 - OPTIONAL WINDOWS DOWNLOAD
-For Stars of Destiny randomizer plug-ins 0.14.6 | Steam | Windows x64
+START_HERE = """STARS OF DESTINY LAUNCHER 1.0.1 - OPTIONAL WINDOWS DOWNLOAD
+For Stars of Destiny randomizer plug-ins 1.0.1 | Steam | Windows x64
 
-This download includes the settings launcher and CTB tuning editor. Install the
+The launcher includes Music and Save bindings. The separate
+StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe edits Suikoden I
+Open World dialogue. Save changes before launching the game. Install the
 randomizer plug-ins, Suikoden Fix and
 the required BepInEx 6 Unity IL2CPP Windows x64 loader separately. This ZIP
 does not install or replace them and cannot randomize the game by itself.
-Both tools share the included .NET 10 desktop runtime; a separate
-.NET runtime, SDK or compiler is not required.
+Each EXE bundles its own .NET 10 desktop runtime and language resources.
+A separate .NET runtime, SDK or compiler is unnecessary.
 
 MANUAL INSTALL / UPGRADE
-1. Close the game, launcher and CTB tuning editor.
+1. Close the game, launcher and editors.
 2. In Steam, open the game's Properties > Installed Files > Browse, or use
    Manage > Browse local files. Locate Suikoden I and II HD Remaster.exe.
 3. Back up the entire existing StarsOfDestiny Launcher folder outside the
    game directory, including launcher-preferences.json if it exists.
    Keep a paired backup of Save and BepInEx/config before editing settings.
-4. Extract this ZIP outside the game folder first. Copy its entire
-   StarsOfDestiny Launcher folder directly beside the game EXE. When
-   upgrading, replace the old launcher folder as a complete set, rather
-   than mixing runtime files or copying only the launcher EXE.
-5. If you want to retain launcher preferences, copy only your backed-up
-   launcher-preferences.json into the new launcher folder. Keep the backup.
-   Do not copy older DLLs or .NET runtime files into the replacement folder.
-6. Open StarsOfDestiny Launcher/StarsOfDestiny.Launcher.exe. Confirm the
+4. Extract this ZIP outside the game folder first. Copy the launcher EXE
+   beside the game EXE and copy the editor and notices into StarsOfDestiny
+   Launcher. Keep launcher-preferences.json and supporting tools in place.
+5. Move old runtime DLLs and language DLLs to your backup only when their
+   paths and hashes match the previous package manifest or verified ZIP.
+   Keep unverified files. Point any custom shortcut to the new launcher EXE.
+6. Open StarsOfDestiny.Launcher.exe from the game folder. Confirm the
    detected game folder and settings before applying or launching.
 
 Simply copying these files does not change randomizer settings or saves.
 Applying settings or launching through the launcher is a separate action.
 Saved campaigns retain their own seed, mapping and joining policies.
-Install battle plugin 0.15.2 from the 0.14.6 plugins or CTB preview download
-to use ATB or CTB. In Suikoden I > Battle & ATB, disable shuffled Unites and
-the legacy Talisman preview, activate the component if needed, then enable
-the component and select your battle mode. Open the tuning editor on that tab.
+Choose Shuffle or Nuzlocke for either game. Suikoden I also offers
+Open World - Seven Seals. Each campaign has its own saves and settings.
 
 To undo this launcher-only upgrade, close the game and launcher, preserve
-any new preferences you want to keep, and restore your complete backed-up
-launcher folder. Do not remove BepInEx or any game, plug-in or save files.
+any new preferences you want to keep, move the new launcher EXE out of the
+game folder and restore your backed-up launcher files.
 
 Changes: StarsOfDestiny Launcher Package/CHANGELOG.md
 Project license and file checksums are in StarsOfDestiny Launcher Package.
@@ -117,7 +123,102 @@ def pe_machine(data: bytes) -> int:
     return struct.unpack_from("<H", data, offset + 4)[0]
 
 
+def default_guard() -> str:
+    source = REPO / 'src/StarsOfDestiny.Launcher.Core/GameInstallation.cs'
+    return re.search(r'ReviewedAtbHash\s*=\s*"([0-9A-Fa-f]{64})"', source.read_text(encoding="utf-8")).group(1)
+
+
+def read_bundle(image: bytes, exe: str) -> dict[str, bytes | memoryview]:
+    if pe_machine(image) != 0x8664:
+        raise ValueError("Expected win-x64 bundle: " + exe)
+    signature = image.find(BUNDLE_SIGNATURE, 8)
+    header = struct.unpack_from("<Q", image, signature - 8)[0] if signature >= 8 else 0
+    if not signature + len(BUNDLE_SIGNATURE) < header <= len(image) - 12:
+        raise ValueError("Expected a .NET single-file bundle: " + exe)
+    major, minor, count = struct.unpack_from("<III", image, header)
+    if (major, minor) != (6, 0) or not 0 < count <= 10000:
+        raise ValueError("Unsupported .NET bundle manifest: " + exe)
+
+    def read_string(offset):
+        length = 0
+        for shift in range(0, 35, 7):
+            if offset >= len(image):
+                break
+            byte = image[offset]
+            offset += 1
+            length |= (byte & 127) << shift
+            if byte < 128 and length and length <= len(image) - offset:
+                return image[offset:offset + length].decode("utf-8"), offset + length
+            if byte < 128:
+                break
+        raise ValueError("Invalid .NET bundle manifest string: " + exe)
+
+    _, cursor = read_string(header + 12)
+    cursor += 40  # Config offsets, sizes, and bundle flags.
+    files = {}
+    seen = set()
+    view = memoryview(image)
+    for _ in range(count):
+        if cursor + 25 >= len(image):
+            raise ValueError("Incomplete .NET bundle manifest: " + exe)
+        offset, size, compressed, file_type = struct.unpack_from("<QQQB", image, cursor)
+        name, cursor = read_string(cursor + 25)
+        safe_name(name)
+        if (name.casefold() in seen or offset < signature + len(BUNDLE_SIGNATURE)
+                or not 0 < size <= len(image) or not offset + (compressed or size) <= header
+                or file_type > 5):
+            raise ValueError("Invalid .NET bundle entry: " + name)
+        seen.add(name.casefold())
+        contents = view[offset:offset + (compressed or size)]
+        if compressed:
+            contents = zlib.decompress(contents, wbits=-15)
+            if len(contents) != size:
+                raise ValueError("Invalid compressed .NET bundle entry: " + name)
+        files[name] = contents
+    return files
+
+
+def check_atb_pair(core: bytes | memoryview, reviewed_atb_sha256: str, dotnet: str):
+    check = subprocess.run([dotnet, "run", "--file", str(HERE / "CheckLauncherPair.cs"), "--", reviewed_atb_sha256],
+                           input=core, capture_output=True, timeout=120)
+    if check.returncode:
+        raise ValueError("Launcher/ATB pairing check failed: " + (check.stdout + check.stderr).decode(errors="replace"))
+
+
 def read_publish(folder: Path, reviewed_atb_sha256: str, dotnet: str) -> dict[str, bytes]:
+    required = BUNDLE_EXES | NOTICES
+    files = {}
+    for path in sorted(folder.iterdir()):
+        if path.is_symlink() or path.is_junction() or not path.is_file():
+            raise ValueError("Unexpected publish path: " + path.name)
+        if path.suffix.lower() == ".pdb":
+            continue
+        if path.name not in required:
+            raise ValueError("Unexpected publish file: " + path.name)
+        files[path.name] = path.read_bytes()
+    if missing := required - {name for name, data in files.items() if data}:
+        raise ValueError("Incomplete desktop publish: " + ", ".join(sorted(missing)))
+    runtime_versions = []
+    for app, version in APPS.items():
+        bundle = read_bundle(files[app + ".exe"], app + ".exe")
+        needed = MANAGED_DLLS | {app + ".dll", app + ".deps.json", app + ".runtimeconfig.json"}
+        if missing := needed - bundle.keys():
+            raise ValueError("Incomplete .NET bundle: " + ", ".join(sorted(missing)))
+        if forbidden := {name for name in bundle if PurePosixPath(name).name.casefold() in FORBIDDEN_DLLS}:
+            raise ValueError("Unexpected game or plugin bundle entries: " + ", ".join(sorted(forbidden)))
+        runtime_versions.append(check_application(bundle, app, version))
+        if app + ".exe" == LAUNCHER_EXE:
+            check_atb_pair(bundle["StarsOfDestiny.Launcher.Core.dll"], reviewed_atb_sha256, dotnet)
+    if any(versions != runtime_versions[0] for versions in runtime_versions[1:]):
+        raise ValueError("Launcher and dialogue editor must bundle the same .NET runtime versions")
+    return files
+
+
+def installed_publish(files: dict[str, bytes]) -> dict[str, bytes]:
+    return {name if name == LAUNCHER_EXE else ROOT + name: data for name, data in files.items()}
+
+
+def read_legacy_publish(folder: Path, reviewed_atb_sha256: str, dotnet: str) -> dict[str, bytes]:
     if not folder.is_dir():
         raise ValueError("Missing complete launcher publish folder")
     files = {}
@@ -148,15 +249,24 @@ def read_publish(folder: Path, reviewed_atb_sha256: str, dotnet: str) -> dict[st
     for name in (*EXES, "coreclr.dll", "clrjit.dll", "hostfxr.dll", "hostpolicy.dll"):
         if pe_machine(files[name]) != 0x8664:
             raise ValueError("Expected win-x64 executable/native runtime: " + name)
-    deps = json.loads(files["StarsOfDestiny.Launcher.deps.json"])
-    own_key = "StarsOfDestiny.Launcher/" + VERSION
+    frameworks = [check_application(files, name, version) for name, version in APPS.items()]
+    if any(included != frameworks[0] for included in frameworks[1:]):
+        raise ValueError("Launcher and dialogue editor must use the same .NET runtime versions")
+    check_atb_pair(files["StarsOfDestiny.Launcher.Core.dll"], reviewed_atb_sha256, dotnet)
+    return files
+
+
+def check_application(files: dict[str, bytes | memoryview], app: str, version: str) -> dict[str, str]:
+    deps = json.loads(bytes(files[app + ".deps.json"]))
+    own_key = app + "/" + version
     target = deps["runtimeTarget"]["name"]
     if (not target.endswith("/win-x64")
             or own_key not in deps["libraries"]
             or deps["libraries"][own_key].get("type") != "project"
             or own_key not in deps["targets"].get(target, {})
-            or any(k.startswith("StarsOfDestiny.Launcher/") and k != own_key for k in deps["libraries"])):
-        raise ValueError("Publish dependencies must identify StarsOfDestiny.Launcher/1.0.8 for win-x64")
+            or app + ".dll" not in deps["targets"][target][own_key].get("runtime", {})
+            or any(k.startswith(app + "/") and k != own_key for k in deps["libraries"])):
+        raise ValueError(f"Publish dependencies must identify {own_key} for win-x64")
     declared_assets = set()
     for library in deps["targets"][target].values():
         for asset_type in ("runtime", "native", "resources"):
@@ -164,29 +274,16 @@ def read_publish(folder: Path, reviewed_atb_sha256: str, dotnet: str) -> dict[st
                 safe_name(name)
                 if not name.endswith("/_._"):
                     declared_assets.add(name)
-    editor = json.loads(files["StarsOfDestiny.CtbEditor.deps.json"])
-    if editor["runtimeTarget"]["name"] != target or "StarsOfDestiny.CtbEditor/0.5.1" not in editor["targets"][target]:
-        raise ValueError("Expected the Windows x64 CTB tuning editor 0.5.1")
-    for library in editor["targets"][target].values():
-        for asset_type in ("runtime", "native", "resources"):
-            declared_assets.update(safe_name(n) for n in library.get(asset_type, {}) if not n.endswith("/_._"))
     missing_assets = {name for name in declared_assets if name not in files or not files[name]}
     if missing_assets:
         raise ValueError("Publish is missing dependency-declared runtime assets: " + ", ".join(sorted(missing_assets)))
-    options = json.loads(files["StarsOfDestiny.Launcher.runtimeconfig.json"])["runtimeOptions"]
-    editor_options = json.loads(files["StarsOfDestiny.CtbEditor.runtimeconfig.json"])["runtimeOptions"]
-    if editor_options.get("includedFrameworks") != options.get("includedFrameworks"):
-        raise ValueError("The CTB editor and launcher must share the same Desktop runtime")
+    options = json.loads(bytes(files[app + ".runtimeconfig.json"]))["runtimeOptions"]
     frameworks = {x["name"]: x["version"] for x in options.get("includedFrameworks", [])}
     if (options.get("tfm") != "net10.0" or options.get("framework") or options.get("frameworks")
             or any(not frameworks.get(n, "").startswith("10.")
                    for n in ("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App"))):
-        raise ValueError("Launcher must include its private .NET 10 Core and Windows Desktop runtime")
-    check = subprocess.run([dotnet, "run", "--file", str(HERE / "CheckLauncherPair.cs"), "--", reviewed_atb_sha256],
-                           input=files["StarsOfDestiny.Launcher.Core.dll"], capture_output=True, timeout=120)
-    if check.returncode:
-        raise ValueError("Launcher/ATB pairing check failed: " + (check.stdout + check.stderr).decode(errors="replace"))
-    return files
+        raise ValueError(f"{app} must include its private .NET 10 Core and Windows Desktop runtime")
+    return frameworks
 
 
 def check_source_commit(source_commit: str):
@@ -208,26 +305,29 @@ def add(files: dict[str, bytes], name: str, data: bytes):
     files[name] = data
 
 
-def package(launcher_dir: Path, atb_dll: Path, output: Path, source_commit: str, dotnet: str = "dotnet"):
+def package(launcher_dir: Path, atb_dll: Path | None, output: Path, source_commit: str, dotnet: str = "dotnet"):
     if re.fullmatch(r"[0-9a-fA-F]{40}", source_commit) is None:
         raise ValueError("--source-commit requires a full 40-character Git commit SHA")
     check_source_commit(source_commit)
-    launcher_dir, atb_dll, output = map(checked_path, (launcher_dir, atb_dll, output))
+    launcher_dir, output = map(checked_path, (launcher_dir, output))
     if output.exists():
         raise ValueError("Choose a fresh output directory: " + str(output))
     if any((p / "Suikoden I and II HD Remaster.exe").exists() for p in (output, *output.parents)):
         raise ValueError("Output must not be inside a game installation")
-    if not atb_dll.is_file() or atb_dll.name != "SuikodenRandomizer.S1BattlePreview.dll":
-        raise ValueError("--atb-dll must identify the reviewed SuikodenRandomizer.S1BattlePreview.dll")
-    atb_hash = digest(atb_dll.read_bytes())
+    atb_hash = default_guard()
+    if atb_dll is not None:
+        atb_dll = checked_path(atb_dll)
+        if not atb_dll.is_file() or atb_dll.name != "SuikodenRandomizer.S1BattlePreview.dll":
+            raise ValueError("--atb-dll must identify the reviewed SuikodenRandomizer.S1BattlePreview.dll")
+        atb_hash = digest(atb_dll.read_bytes())
     publish = read_publish(launcher_dir, atb_hash, dotnet)
-    notes = REPO / "docs/launcher-1.0.8.md"
+    notes = REPO / "docs/release-1.0.1.md"
     license_file = REPO / "LICENSE"
     if not notes.is_file() or not notes.read_text(encoding="utf-8").strip():
-        raise ValueError("Missing docs/launcher-1.0.8.md release notes")
+        raise ValueError("Missing docs/release-1.0.1.md release notes")
     if not license_file.is_file() or not license_file.read_bytes():
         raise ValueError("Missing project MIT LICENSE")
-    files = {ROOT + name: data for name, data in publish.items()}
+    files = installed_publish(publish)
     add(files, "LAUNCHER - START HERE.txt", START_HERE.encode("utf-8"))
     add(files, SUPPORT + "CHANGELOG.md", notes.read_bytes())
     add(files, SUPPORT + "Stars-of-Destiny-MIT-LICENSE.txt", license_file.read_bytes())
@@ -237,7 +337,7 @@ def package(launcher_dir: Path, atb_dll: Path, output: Path, source_commit: str,
         "Keep all three runtime license/notice files inside StarsOfDestiny Launcher:\n"
         + "".join("  " + n + "\n" for n in sorted(NOTICES))
         + "\nProject code is MIT licensed; dependencies retain their original terms.\n"
-        "The game, BepInEx, randomizer host, Suikoden Fix and optional ATB plug-in\n"
+        "The game, BepInEx, randomizer host and Suikoden Fix\n"
         "are not included in this launcher-only ZIP.\n").encode("utf-8"))
     records = [{"path": name, "sha256": digest(data), "bytes": len(data)} for name, data in sorted(files.items())]
     manifest = {
@@ -245,14 +345,13 @@ def package(launcher_dir: Path, atb_dll: Path, output: Path, source_commit: str,
         "supportedRandomizerHostVersion": SUPPORTED_HOST, "distribution": "optional-launcher-windows-x64",
         "sourceCommit": source_commit.lower(),
         "sourceUrl": "https://github.com/suikodenrand/suikodenrando/tree/" + source_commit.lower(),
-        "reviewedAtbSha256": atb_hash, "atbDllIncluded": False,
-        "compiledAtbGuardVerification": "Matched the published launcher assembly metadata to the reviewed ATB DLL.",
         "recipeSha256": digest(Path(__file__).read_bytes()), "selfContainedRuntime": True,
+        "launcherLayout": "single-file-game-root",
         "gameAndLoaderAndPluginsIncluded": False, "files": records,
     }
     add(files, SUPPORT + "payload-manifest.json", json_bytes(manifest))
     all_names = sorted([*files, SUPPORT + "FILES.txt", SUPPORT + "SHA256SUMS.txt"])
-    add(files, SUPPORT + "FILES.txt", ("Paths relative to the game folder; back up the entire old launcher folder before replacing it.\n"
+    add(files, SUPPORT + "FILES.txt", ("Paths relative to the game folder. See LAUNCHER - START HERE.txt for upgrade instructions.\n"
                                        + "\n".join(all_names) + "\n").encode("utf-8"))
     add(files, SUPPORT + "SHA256SUMS.txt", "".join(
         f"{digest(data)}  {name}\n" for name, data in sorted(files.items())).encode("utf-8"))
@@ -275,8 +374,8 @@ def package(launcher_dir: Path, atb_dll: Path, output: Path, source_commit: str,
         "name": archive_path.name, "sha256": digest(archive_path.read_bytes()),
         "bytes": archive_path.stat().st_size, "files": len(files), "status": "passed",
         "launcherVersion": VERSION, "supportedRandomizerHostVersion": SUPPORTED_HOST,
-        "sourceCommit": source_commit.lower(), "reviewedAtbSha256": atb_hash,
-        "checks": ["Complete self-contained win-x64 launcher 1.0.8", "Private runtime license notices preserved",
+        "sourceCommit": source_commit.lower(),
+        "checks": ["Complete self-contained win-x64 launcher 1.0.1", "Private runtime license notices preserved",
                    "No personal preferences, scripts, nested archives, links or unexpected executable files",
                    "Every ZIP member and CRC checked against original input bytes"],
         "claim": "Packaging checks only; no install, launch, native gameplay or publication performed.",
@@ -290,7 +389,7 @@ def package(launcher_dir: Path, atb_dll: Path, output: Path, source_commit: str,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher-dir", type=Path, required=True)
-    parser.add_argument("--atb-dll", type=Path, required=True)
+    parser.add_argument("--atb-dll", type=Path, help="Verify a custom legacy pairing only")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--source-commit", required=True)
     parser.add_argument("--dotnet", default="dotnet", help="Path to the .NET 10 SDK host for metadata verification")

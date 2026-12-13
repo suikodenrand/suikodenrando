@@ -12,12 +12,53 @@ public sealed class UnifiedOverlay : MonoBehaviour
     private GUIStyle? _style;
     private bool _inputFailed, _drawFailed;
     public UnifiedOverlay(IntPtr pointer) : base(pointer) { }
-    public void Start() => Gsd2Graphics.Initialize(this);
+    public void Start()
+    {
+        Gsd2Graphics.Initialize(this);
+        SuikodenRandomizer.AvatarPlugin.ToranFlightTerrain.Host = this;
+    }
+    public void OnDestroy()
+    {
+        SuikodenRandomizer.AvatarPlugin.ToranPannu.Close(false);
+        SuikodenRandomizer.AvatarPlugin.SealGuardians.Close();
+        SuikodenRandomizer.AvatarPlugin.ToranTracker.Stop();
+    }
     public void Update()
     {
         UnifiedPlugin.Observe();
         UnifiedPlugin.Ui.Tick();
+        SuikodenRandomizer.AvatarPlugin.ToranTracker.Tick();
+        if (SuikodenRandomizer.AvatarPlugin.ToranPannu.Update())
+        {
+            SuikodenRandomizer.AvatarPlugin.ToranAirshipInput.Clear();
+            return;
+        }
+        SuikodenRandomizer.AvatarPlugin.ToranLiberationSaveQueue.Update();
+        SuikodenRandomizer.AvatarPlugin.LiberationChests.Update(SuikodenRandomizer.AvatarPlugin.ToranCampaign.Current);
+        SuikodenRandomizer.AvatarPlugin.SealGuardians.Update();
+        SuikodenRandomizer.AvatarPlugin.ToranLiberationField.Update();
+        SuikodenRandomizer.AvatarPlugin.ToranWorldRenderer.Update();
+        SuikodenRandomizer.AvatarPlugin.ToranFlightMinimap.Update();
+        SuikodenRandomizer.AvatarPlugin.ToranNativeDialogue.Update(this);
+        if (SuikodenRandomizer.AvatarPlugin.ToranNativeDialogue.OwnsInput || SuikodenRandomizer.AvatarPlugin.ToranLiberationField.OwnsInput)
+        {
+            SuikodenRandomizer.AvatarPlugin.ToranAirshipInput.Clear();
+            return;
+        }
+        try { SuikodenRandomizer.AvatarPlugin.ToranAirshipInput.Update(); }
+        catch (Exception e)
+        {
+            SuikodenRandomizer.AvatarPlugin.ToranAirshipInput.Clear();
+            SuikodenRandomizer.AvatarPlugin.ToranCampaign.Current?.Runtime.Fail("Airship controls failed: " + e.Message);
+        }
         if (_inputFailed || !Application.isFocused) return;
+        if (SuikodenRandomizer.AvatarPlugin.ToranCampaign.Current is { } discovery)
+        {
+            try { SuikodenRandomizer.AvatarPlugin.ToranDiscoveryGear.Update(discovery); }
+            catch (Exception e) { discovery.Runtime.Fail("Discovery controls failed: " + e.Message); }
+        }
+        try { SuikodenRandomizer.AvatarPlugin.ToranBoard.Update(); }
+        catch (Exception e) { SuikodenRandomizer.AvatarPlugin.ToranSurveyCampaign.Current?.Runtime.Fail("Toran input failed: " + e.Message); }
         try
         {
             var keyboard = Keyboard.current;
@@ -35,9 +76,19 @@ public sealed class UnifiedOverlay : MonoBehaviour
     }
     public void OnGUI()
     {
+        if (SuikodenRandomizer.AvatarPlugin.ToranPannu.Draw()) return;
         if (_drawFailed || !Application.isFocused || Event.current is null
             || Event.current.type != EventType.Repaint || Screen.width < 480 || Screen.height < 270) return;
-        try { Draw(); }
+        try
+        {
+            SuikodenRandomizer.AvatarPlugin.ToranDiscoveryAirship.DrawWorld();
+            Draw();
+            SuikodenRandomizer.AvatarPlugin.ToranBoard.Draw();
+            if (!SuikodenRandomizer.AvatarPlugin.ToranDiscoveryAirship.UsingWorld &&
+                SuikodenRandomizer.AvatarPlugin.ToranCampaign.Current is { } run)
+                SuikodenRandomizer.AvatarPlugin.ToranFlightMinimap.Draw(run);
+            Gsd2StoryPartyMenu.Draw();
+        }
         catch (Exception error)
         { _drawFailed = true; UnifiedPlugin.HostLog.LogWarning("Shared status panel unavailable: " + error.Message); }
     }

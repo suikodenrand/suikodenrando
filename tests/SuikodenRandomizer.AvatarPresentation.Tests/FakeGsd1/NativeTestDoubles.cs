@@ -1,7 +1,11 @@
 // Test doubles only. This assembly does not implement or verify native game APIs.
 using System;
 
-public sealed class Fhuman_c { }
+public sealed class Fhuman_c
+{
+    public static Func<int, bool, string> Name = (id, _) => id.ToString();
+    public static string GetCharacterName(int id, bool shortened) => Name(id, shortened);
+}
 public sealed class Ws_face_c
 {
     public static Func<ushort, short> Converter = id => checked((short)(id + 1000));
@@ -9,6 +13,10 @@ public sealed class Ws_face_c
     public static int InstanceCalls;
     public static short CharacterIDConvertToFaceIDStatic(ushort id) { StaticCalls++; return Converter(id); }
     public short CharacterIDConvertToFaceID(ushort id) { InstanceCalls++; return Converter(id); }
+}
+public static class End_vil_c
+{
+    public static void msg_draw(int ix) { }
 }
 public sealed class OPD_DATA
 {

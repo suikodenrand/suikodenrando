@@ -47,3 +47,18 @@ work/
 *.py[cod]
 .pytest_cache/
 TestResults/
+
+# Local non-code inputs restored by eng/restore_inputs.py
+/src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorStats.json
+/src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorWeapons.json
+/src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-stats.json
+/src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-weapons.json
+/src/StarsOfDestiny.Launcher/Tools/Music/Core/Data/MusicCatalog.json
+/src/StarsOfDestiny.Launcher/Tools/Music/Manager/Data/MusicDescriptions.json
+/src/StarsOfDestiny.Launcher/Tools/Music/Manager/Data/MusicSoundtrack.json
+/src/StarsOfDestiny.Launcher/stars-emblem.ico
+/src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightRelief.dat
+/artifacts/inputs/10arrows.png
+/artifacts/inputs/item_fanfare.wav
+/artifacts/inputs/StarsOfDestiny-PopTracker.zip
+/src/StarsOfDestiny.Launcher.Core/SaveBindings/NativeSaveCodec.cs

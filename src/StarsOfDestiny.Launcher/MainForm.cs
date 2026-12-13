@@ -8,8 +8,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Windows.Forms;
 using StarsOfDestiny.Launcher.Core;
-using SuikodenRandomizer.Core;
-using SuikodenRandomizer.Core.Suikoden2;
+using SuikodenRandomizer.Core.Discovery;
 
 namespace StarsOfDestiny.Launcher;
 
@@ -17,6 +16,7 @@ internal sealed partial class MainForm : Form
 {
     private const string AppTitle = "Stars of Destiny Launcher";
     private const string DiscordInvite = "https://discord.gg/NbjPpcG3Cb";
+    private const string KoFiPage = "https://ko-fi.com/agilen";
     private static readonly string VersionedTitle = AppTitle + " " + typeof(MainForm).Assembly.GetName().Version?.ToString(3);
     private static readonly Color Navy = Color.FromArgb(14, 43, 69);
     private static readonly Color Muted = Color.FromArgb(84, 94, 105);
@@ -26,11 +26,15 @@ internal sealed partial class MainForm : Form
     private readonly Label _installation = new() { Dock = DockStyle.Fill, AutoSize = false, ForeColor = Muted };
     private readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Fill, ForeColor = Muted };
     private readonly Label _running = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly TabControl _tabs = new() { Dock = DockStyle.Fill, Padding = new Point(12, 6) };
+    private readonly TabControl _tabs = new LauncherTabs() { Dock = DockStyle.Fill, Padding = new Point(10, 7) };
     private readonly Button _apply = Button("Apply settings");
+    private readonly Button _directLaunch = Button("Launch EXE…");
     private readonly Button _launch = Button("Save && launch game");
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 2000 };
     private readonly Action<ProcessStartInfo> _openWithShell;
+    private readonly string? _openWorldProfile;
+    private string? _gameFolder;
+    private SettingsWorkspace? _worldWorkspace;
     private SettingsWorkspace? _workspace;
     private DataGridView? _advanced;
     private bool _loading;
@@ -38,48 +42,52 @@ internal sealed partial class MainForm : Form
     private string GameId => _game.SelectedIndex == 1 ? "s2" : "s1";
     private string GameName => _game.SelectedIndex == 1 ? "Suikoden II" : "Suikoden I";
 
-    internal MainForm(string? gameFolder) : this(gameFolder, info => Process.Start(info)?.Dispose()) { }
+    internal MainForm(string? gameFolder, string? openWorldProfile = null, bool startOpenWorld = false)
+        : this(gameFolder, info => Process.Start(info)?.Dispose(), openWorldProfile, startOpenWorld) { }
 
     private MainForm(string? gameFolder, Action<ProcessStartInfo> openWithShell)
+        : this(gameFolder, openWithShell, null, false) { }
+
+    private MainForm(string? gameFolder, Action<ProcessStartInfo> openWithShell, string? openWorldProfile, bool startOpenWorld, string? profilePreferenceDirectory = null)
     {
         _openWithShell = openWithShell;
+        _openWorldProfile = openWorldProfile;
+        _profilePreferenceDirectory = profilePreferenceDirectory ?? OpenWorldSelection.PreferenceDirectory;
         Text = VersionedTitle;
         Font = new Font("Segoe UI", 9F);
         BackColor = Color.FromArgb(244, 245, 247);
-        ClientSize = new Size(1150, 830);
+        ClientSize = new Size(1180, 860);
         MinimumSize = new Size(1020, 750);
         StartPosition = FormStartPosition.CenterScreen;
-        Icon = SystemIcons.Application;
+        using (var emblem = typeof(MainForm).Assembly.GetManifestResourceStream("StarsOfDestiny.Emblem.ico")!)
+            Icon = new Icon(emblem);
         KeyPreview = true;
 
         var shell = Grid(1, 4);
         shell.Padding = new Padding(12, 0, 12, 10);
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 122));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 73));
-        var header = new Panel { Dock = DockStyle.Fill, BackColor = Navy, Margin = new Padding(0, 0, 0, 9) };
-        header.Controls.Add(new Label { Text = "STARS OF DESTINY", Font = new Font(Font.FontFamily, 15, FontStyle.Bold),
-            ForeColor = Color.White, Dock = DockStyle.Left, Width = 270, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 0, 0) });
-        header.Controls.Add(new Label { Text = "Randomizer settings and game launcher", ForeColor = Color.FromArgb(203, 215, 226),
-            Dock = DockStyle.Right, Width = 350, TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(0, 0, 12, 0) });
-        var discord = new LinkLabel
-        {
-            Text = "Join our Discord", AccessibleDescription = "Opens the Stars of Destiny randomizer Discord invite in your browser.",
-            Dock = DockStyle.Right, Width = 120, TextAlign = ContentAlignment.MiddleCenter, TabStop = true,
-            LinkColor = Color.White, ActiveLinkColor = Color.Gold
-        };
-        discord.LinkClicked += (_, _) => OpenInDefaultApp(DiscordInvite);
-        header.Controls.Add(discord);
-        shell.Controls.Add(header, 0, 0);
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 85));
+        shell.Controls.Add(BuildHeader(), 0, 0);
         shell.Controls.Add(BuildTop(), 0, 1);
         shell.Controls.Add(_tabs, 0, 2);
         shell.Controls.Add(BuildFooter(), 0, 3);
         Controls.Add(shell);
+        RegisterSettingTips(this);
+        Disposed += (_, _) => _settingTips.Dispose();
 
         _game.Items.AddRange(new object[] { "Suikoden I", "Suikoden II" });
         _game.SelectedIndex = 0;
-        _game.SelectedIndexChanged += (_, _) => RebuildPages();
+        ChooseGame(startOpenWorld ? PlayMode.OpenWorld : PlayMode.Shuffle);
+        _game.SelectedIndexChanged += (_, _) => ChooseGame();
+        _mode.SelectedIndexChanged += (_, _) =>
+        {
+            if (_changingGame) return;
+            _lastMode[GameNumber] = Mode;
+            SelectCampaign();
+        };
+        ApplyTheme();
         _tabs.SelectedIndexChanged += (_, _) =>
         {
             if (_loading || _workspace is null) return;
@@ -91,98 +99,31 @@ internal sealed partial class MainForm : Form
         _seed.TextChanged += (_, _) => Set(GameId + ".seed", _seed.Text);
         _apply.Click += (_, _) => ApplySettings(false);
         _launch.Click += (_, _) => ApplySettings(true);
+        _directLaunch.AccessibleDescription = "Save settings and start Suikoden directly from its executable.";
+        _directLaunch.Click += (_, _) => ApplySettingsOrLaunch(true, direct: true);
         KeyDown += (_, e) =>
         {
+            if (_editor != null) return;
             if (e.Control && e.KeyCode == Keys.S) { ApplySettings(false); e.SuppressKeyPress = true; }
             if (e.KeyCode == Keys.F5) { LoadInstallation(_folder.Text); e.SuppressKeyPress = true; }
         };
-        FormClosing += (_, e) => { if (!CanDiscard()) e.Cancel = true; };
+        FormClosing += (_, e) =>
+        {
+            if (_editor != null) { _editor.Close(); if (_editor != null) { e.Cancel = true; return; } }
+            if (!CanDiscard()) e.Cancel = true;
+        };
         _timer.Tick += (_, _) => RefreshStatus();
         _timer.Start();
         _folder.Text = gameFolder ?? ReadPreferredFolder() ?? GameInstallation.DetectGameFolder() ?? "";
-        Shown += (_, _) => LoadInstallation(_folder.Text);
-    }
-
-    private Control BuildTop()
-    {
-        var top = Grid(3, 1);
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24));
-        var install = Group("Game installation");
-        var installGrid = Grid(1, 3);
-        installGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
-        installGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
-        installGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        installGrid.Controls.Add(_folder, 0, 0);
-        var browse = Button("Browse…");
-        browse.Click += (_, _) =>
+        Shown += (_, _) =>
         {
-            using var dialog = new FolderBrowserDialog { Description = "Choose the Suikoden I and II HD Remaster game folder", UseDescriptionForTitle = true,
-                InitialDirectory = _folder.Text, ShowNewFolderButton = false };
-            if (dialog.ShowDialog(this) == DialogResult.OK) LoadInstallation(dialog.SelectedPath);
+            if (string.IsNullOrEmpty(_folder.Text))
+            {
+                _status.Text = "No game installation found. Use Launch EXE or Game folder to locate it.";
+                RefreshStatus();
+            }
+            else LoadInstallation(_folder.Text);
         };
-        var reload = Button("Reload");
-        reload.Click += (_, _) => LoadInstallation(_folder.Text);
-        installGrid.Controls.Add(Buttons(browse, reload), 0, 1);
-        installGrid.Controls.Add(_installation, 0, 2);
-        install.Controls.Add(installGrid);
-        top.Controls.Add(install, 0, 0);
-
-        var campaign = Group("Campaign settings");
-        var fields = Grid(2, 3);
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        fields.Controls.Add(TextLabel("Game"), 0, 0);
-        fields.Controls.Add(_game, 1, 0);
-        fields.Controls.Add(TextLabel("Seed"), 0, 1);
-        fields.Controls.Add(_seed, 1, 1);
-        var random = Button("New seed");
-        random.Click += (_, _) => _seed.Text = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(5)).ToLowerInvariant();
-        fields.Controls.Add(Buttons(random), 1, 2);
-        campaign.Controls.Add(fields);
-        top.Controls.Add(campaign, 1, 0);
-
-        var actions = Grid(1, 3);
-        actions.Padding = new Padding(6, 7, 0, 6);
-        actions.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        actions.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        actions.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _launch.BackColor = Navy;
-        _launch.ForeColor = Color.White;
-        _launch.FlatStyle = FlatStyle.Flat;
-        _launch.Dock = DockStyle.Fill;
-        _apply.Dock = DockStyle.Fill;
-        actions.Controls.Add(_launch, 0, 0);
-        actions.Controls.Add(_apply, 0, 1);
-        var loadPreset = Button("Load settings…");
-        loadPreset.Click += (_, _) => ImportPreset();
-        var savePreset = Button("Save settings…");
-        savePreset.Click += (_, _) => ExportPreset();
-        actions.Controls.Add(Buttons(loadPreset, savePreset), 0, 2);
-        top.Controls.Add(actions, 2, 0);
-        return top;
-    }
-
-    private Control BuildFooter()
-    {
-        var footer = Grid(2, 2);
-        footer.Padding = new Padding(0, 8, 0, 0);
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
-        footer.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
-        footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        footer.Controls.Add(_running, 0, 0);
-        footer.Controls.Add(_status, 0, 1);
-        var log = Button("Open game log");
-        log.Click += (_, _) => OpenPath(Path.Combine(_folder.Text, "BepInEx", "LogOutput.log"));
-        var config = Button("Config folder");
-        config.Click += (_, _) => OpenPath(Path.Combine(_folder.Text, "BepInEx", "config"));
-        footer.Controls.Add(Buttons(log, config), 1, 0);
-        return footer;
     }
 
     private void LoadInstallation(string folder)
@@ -192,31 +133,122 @@ internal sealed partial class MainForm : Form
         {
             if (!File.Exists(Path.Combine(folder, "Suikoden I and II HD Remaster.exe")))
                 throw new DirectoryNotFoundException("Choose the folder containing Suikoden I and II HD Remaster.exe.");
-            _workspace = SettingsWorkspace.Load(folder, () => GameInstallation.IsGameRunning(folder));
-            _folder.Text = _workspace.GameFolder;
-            RebuildPages();
-            _status.Text = "Settings loaded. Changes are applied when you save.";
+            _gameFolder = Path.GetFullPath(folder);
+            if (!SettingsWorkspace.GameIsRunning()) CampaignProfile.CreateFolders(folder);
+            _worldWorkspace = null;
+            _openProfiles.Clear();
+            _selections.Clear();
+            _folder.Text = _gameFolder;
+            if (_legacyNuzlocke && !new CampaignProfile(_gameFolder, GameNumber, PlayMode.Nuzlocke).HasLegacyNuzlocke)
+                ChooseGame();
+            else SelectCampaign();
         }
         catch (Exception error) { ShowError(error); }
+    }
+
+    private void SelectCampaign()
+    {
+        _profileButton.Visible = Mode == PlayMode.OpenWorld && _gameFolder is not null;
+        _legacySaves.Visible = _gameFolder is not null &&
+            new CampaignProfile(_gameFolder, GameNumber, PlayMode.Nuzlocke).HasLegacyNuzlocke;
+        _legacySaves.Text = _legacyNuzlocke ? "Return to campaigns" : "Legacy Nuzlocke saves";
+        if (_gameFolder is null) return;
+        try
+        {
+            _advanced?.EndEdit();
+            string game = _gameFolder;
+            if (Mode == PlayMode.OpenWorld)
+            {
+                if (_worldWorkspace is null) _worldWorkspace = OpenProfile(game, ReadProfileChoice(game));
+                else if (!_worldWorkspace.IsDirty) _worldWorkspace.Reload();
+                _workspace = _worldWorkspace;
+            }
+            else
+            {
+                var selected = new CampaignProfile(game, GameNumber, Mode);
+                if (!_openProfiles.TryGetValue(selected.Root, out _workspace))
+                    _openProfiles[selected.Root] = _workspace = SettingsWorkspace.LoadProfile(selected);
+                else if (!_workspace.IsDirty) _workspace.Reload();
+            }
+            var profile = _workspace.Campaign!;
+            if (!_selections.TryGetValue(profile.Root, out _plugins) || !_plugins.IsDirty)
+                _selections[profile.Root] = _plugins = new ProfilePlugins(profile);
+            RebuildPages();
+            _status.Text = Mode == PlayMode.Vanilla ? "No mods will load. Normal Steam saves remain available." :
+                Mode == PlayMode.PluginsOnly ? "Normal Steam saves. Selected plugins and quality-of-life options apply." :
+                _legacyNuzlocke ? $"Choose {GameName} on the title screen, then load your legacy save." :
+                $"Choose {GameName} on the title screen. This profile has separate save slots and settings.";
+        }
+        catch (Exception error)
+        {
+            _workspace = null;
+            _advanced = null;
+            _settingTips.RemoveAll();
+            while (_tabs.TabPages.Count > 0) { var tab = _tabs.TabPages[0]; _tabs.TabPages.Remove(tab); tab.Dispose(); }
+            RegisterSettingTips(this);
+            RefreshStatus();
+            ShowError(error);
+        }
     }
 
     private void RebuildPages()
     {
         if (_workspace is null) return;
-        int selected = _tabs.SelectedIndex;
+        bool openWorld = _workspace.OpenWorld is not null;
+        bool wasOpenWorld = _tabs.TabPages.Count > 0 && _tabs.TabPages[0].Text == "Open World";
+        string? selected = wasOpenWorld == openWorld ? _tabs.SelectedTab?.Text : null;
         _loading = true;
         try
         {
+            _settingTips.RemoveAll();
             while (_tabs.TabPages.Count > 0) { var tab = _tabs.TabPages[0]; _tabs.TabPages.Remove(tab); tab.Dispose(); }
-            _seed.Text = Get(GameId + ".seed");
-            AddPage("Characters", BuildCharacters());
-            AddPage("Treasure", BuildTreasure());
-            AddPage("Battle & ATB", BuildBattle());
-            AddPage("Quality of Life", BuildQualityOfLife());
-            AddPage("Display & Sound", BuildDisplay());
-            AddPage("Dialogue & UI", BuildInterface());
-            AddPage("Advanced", BuildAdvanced());
-            _tabs.SelectedIndex = Math.Clamp(selected, 0, _tabs.TabPages.Count - 1);
+            _advanced = null;
+            bool randomized = Profile!.Randomized;
+            _seed.Text = randomized ? Get(GameId + ".seed") : "";
+            _seed.Enabled = _presets.Enabled = _newSeed.Enabled = randomized;
+            _launch.Text = Mode switch
+            {
+                PlayMode.Vanilla => "Launch vanilla",
+                PlayMode.PluginsOnly => "Launch with plugins",
+                PlayMode.Nuzlocke => "Launch legacy saves",
+                _ => "Save && launch game"
+            };
+            _apply.Visible = Mode != PlayMode.Vanilla;
+            _profileFolder.Enabled = _log.Enabled = _config.Enabled = Mode != PlayMode.Vanilla;
+            _bindingButton.Enabled = randomized;
+            if (Mode == PlayMode.Vanilla) AddPage("Vanilla", BuildVanilla());
+            else if (Mode == PlayMode.PluginsOnly)
+            {
+                AddPage("Plugins", BuildPluginPage(), fitContent: true);
+                AddPage("Quality of Life", BuildQualityOfLife(), fitContent: true);
+                AddPage("Display & Sound", BuildDisplay(), fitContent: true);
+            }
+            else if (openWorld)
+            {
+                AddPage("Open World", BuildOpenWorld(), fitContent: true);
+                AddPage("Randomization", BuildRandomization(openWorld: true), fitContent: true);
+                if (_workspace.OpenWorld?.IsLiberation == false) AddPage("Difficulty", BuildEncounterDifficulty());
+                AddPage("Tracker", BuildTracker(), fitContent: true);
+            }
+            else
+            {
+                AddPage("Characters", BuildCharacters(), fitContent: true);
+                AddPage("Randomization", BuildRandomization(openWorld: false), fitContent: true);
+                if (Mode == PlayMode.Shuffle) AddPage("Difficulty", BuildEncounterDifficulty(GameId + ".story."));
+            }
+            if (randomized)
+            {
+                AddPage("Battle", BuildBattle(), fitContent: true);
+                AddPage("Quality of Life", BuildQualityOfLife(), fitContent: true);
+                AddPage("Display & Sound", BuildDisplay(), fitContent: true);
+                AddPage("Dialogue & UI", BuildInterface(), fitContent: true);
+                AddPage("Plugins", BuildPluginPage(), fitContent: true);
+                AddPage("Advanced", BuildAdvanced());
+            }
+            ApplyTheme();
+            _tabs.SelectedTab = _tabs.TabPages.Cast<TabPage>().FirstOrDefault(tab => tab.Text == selected) ?? _tabs.TabPages[0];
+            _wasAdvanced = _tabs.SelectedTab?.Text == "Advanced";
+            RegisterSettingTips(this);
         }
         finally { _loading = false; }
         RefreshStatus();
@@ -224,74 +256,45 @@ internal sealed partial class MainForm : Form
 
     private Control BuildCharacters()
     {
-        var page = Grid(2, 4);
-        page.MinimumSize = new Size(0, 630);
-        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
-        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
-        page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 135));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));
-        var note = Note("Seed, character mode, companions, start point, joining weapon level and equipment apply to new games. Loaded campaigns restore their saved settings.");
+        var page = SettingsGrid(2, 2);
+        var left = SettingsGrid(1, 2);
+        var right = SettingsGrid(1, 2);
+        var note = SettingsNote(_legacyNuzlocke
+            ? "Existing Nuzlocke saves load with their own rules. For a new campaign, return to Shuffle and enable Permanent Death."
+            : "These settings apply to new games. Loading a campaign restores its saved rules.", 790);
         page.Controls.Add(note, 0, 0);
         page.SetColumnSpan(note, 2);
-        var modeGroup = Group("Character randomization");
-        var companions = Group("Fixed roster companions");
-        companions.Enabled = Get(GameId + ".mode") == "FixedChosen";
-        var modes = Stack();
+        page.Controls.Add(left, 0, 1);
+        page.Controls.Add(right, 1, 1);
+        var modeGroup = SettingsGroup("Character randomization");
+        var modes = SettingsGrid(1, Mode == PlayMode.Shuffle ? 5 : 2);
         modes.Controls.Add(Check("shared.enabled", "Enable Stars of Destiny"));
-        modes.Controls.Add(Note("Controls the randomizer and its shared in-game interface."));
-        foreach (var mode in new[] { ("Shuffle", "Shuffle character roles"), ("FixedChosen", "Fixed roster — choose five companions"), ("FixedRandom", "Fixed roster — random five companions") })
+        modes.Controls.Add(SettingsNote("Controls the randomizer and its shared in-game interface.", 385));
+        if (Mode == PlayMode.Shuffle)
         {
-            var radio = new RadioButton { Text = mode.Item2, AutoSize = true, Checked = Get(GameId + ".mode") == mode.Item1, Margin = new Padding(4, 8, 4, 3) };
-            radio.CheckedChanged += (_, _) =>
+            var permanent = Check(GameId + ".story." + StoryRandomizerRules.PermanentLossesKey, "Permanent Death");
+            var hero = Check(GameId + ".includeHero", GameId == "s1" ? "Include Tir in character shuffle" : "Include Riou in character shuffle");
+            hero.Enabled = !permanent.Checked;
+            permanent.CheckedChanged += (_, _) =>
             {
-                if (!radio.Checked) return;
-                Set(GameId + ".mode", mode.Item1);
-                companions.Enabled = mode.Item1 == "FixedChosen";
+                if (permanent.Checked) hero.Checked = false;
+                hero.Enabled = !permanent.Checked;
             };
-            modes.Controls.Add(radio);
+            modes.Controls.Add(permanent);
+            modes.Controls.Add(hero);
+            modes.Controls.Add(SettingsNote("With Permanent Death, recruits form a reserve, fallen fighters are lost, and the hero keeps the original role.", 385));
         }
-        modes.Controls.Add(Check(GameId + ".includeHero", GameId == "s1" ? "Include Tir in character shuffle" : "Include Riou in character shuffle"));
         modeGroup.Controls.Add(modes);
-        page.Controls.Add(modeGroup, 0, 1);
+        left.Controls.Add(modeGroup, 0, 0);
 
-        var roster = Grid(2, 7);
-        roster.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105));
-        roster.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var hint = Note("Choose five distinct companions for Fixed roster — choose five. The protagonist is included automatically.");
-        roster.Controls.Add(hint, 0, 0);
-        roster.SetColumnSpan(hint, 2);
-        roster.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
-        var choices = GameId == "s1" ? CombatCatalog.NormalCombatIds.Select(id => new Hero(id, CombatCatalog.GetName(id))).ToArray()
-            : Gsd2CharacterCatalog.FixedCompanionIds.Select(id => new Hero(id, Gsd2CharacterCatalog.GetName(id))).ToArray();
-        choices = choices.OrderBy(hero => hero.Name, StringComparer.CurrentCulture).ToArray();
-        string[] selectedIds = Get(GameId + ".companions").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var comboBoxes = new List<ComboBox>();
-        for (int index = 0; index < 5; index++)
-        {
-            var combo = new AppComboBox { Dock = DockStyle.Fill };
-            combo.Items.AddRange(choices.Cast<object>().ToArray());
-            if (index < selectedIds.Length && int.TryParse(selectedIds[index], out int selectedId))
-                combo.SelectedItem = choices.FirstOrDefault(hero => hero.Id == selectedId);
-            comboBoxes.Add(combo);
-            combo.SelectedIndexChanged += (_, _) =>
-                Set(GameId + ".companions", string.Join(",", comboBoxes.Select(box => box.SelectedItem).OfType<Hero>().Select(hero => hero.Id)));
-            roster.Controls.Add(TextLabel("Companion " + (index + 1)), 0, index + 1);
-            roster.Controls.Add(combo, 1, index + 1);
-            roster.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        }
-        companions.Controls.Add(roster);
-        page.Controls.Add(companions, 1, 1);
-
-        var start = Group("Starting point");
-        var startFields = Stack();
+        var start = SettingsGroup("Starting point");
+        var startFields = SettingsGrid(1, 2);
         startFields.Controls.Add(Choice(GameId + ".start", "New game starts", GameId == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" }));
-        startFields.Controls.Add(Note(GameId == "s1" ? "BeforeViktor skips the opening to the tested Viktor checkpoint." : "ViktorCamp starts in the camp storage room before Pohl's chores."));
+        startFields.Controls.Add(SettingsNote(GameId == "s1" ? "BeforeViktor skips the opening to the Viktor checkpoint." : "ViktorCamp starts in the camp storage room before Pohl's chores.", 385));
         start.Controls.Add(startFields);
-        page.Controls.Add(start, 0, 2);
-        var weapons = Group("Joining weapon level");
-        var weaponFields = Stack();
+        right.Controls.Add(start, 0, 0);
+        var weapons = SettingsGroup("Joining weapon level");
+        var weaponFields = SettingsGrid(1, 2);
         var weaponChoices = new List<KeyValuePair<string, string>>
         {
             new KeyValuePair<string, string>("MatchRole", "Match original character"),
@@ -313,14 +316,15 @@ internal sealed partial class MainForm : Form
             if (weaponLevel.SelectedItem is KeyValuePair<string, string> choice)
                 Set(GameId + ".joiningWeaponLevel", choice.Key);
         };
+        Tip(weaponLevel, SettingTip(GameId + ".joiningWeaponLevel"));
         weaponFields.Controls.Add(weaponLevel);
-        weaponFields.Controls.Add(Note(GameId == "s1"
+        weaponFields.Controls.Add(SettingsNote(GameId == "s1"
             ? "Tir ±3 uses his current weapon level with a seeded offset from −3 to +3 when a character first joins. The policy is saved per campaign."
-            : "Riou ±3 uses his current weapon level with a seeded offset from −3 to +3 when a character first joins. The policy is saved per campaign."));
+            : "Riou ±3 uses his current weapon level with a seeded offset from −3 to +3 when a character first joins. The policy is saved per campaign.", 385));
         weapons.Controls.Add(weaponFields);
-        page.Controls.Add(weapons, 1, 2);
-        var equipment = Group("Joining inventory & equipment");
-        var equipmentFields = Stack();
+        left.Controls.Add(weapons, 0, 1);
+        var equipment = SettingsGroup("Joining inventory & equipment");
+        var equipmentFields = SettingsGrid(1, 2);
         var equipmentChoices = new[]
         {
             new KeyValuePair<string, string>("MatchRole", "Original role's starting inventory (default)"),
@@ -339,17 +343,12 @@ internal sealed partial class MainForm : Form
             if (equipmentChoice.SelectedItem is KeyValuePair<string, string> choice)
                 Set(GameId + ".joiningEquipment", choice.Key);
         };
+        Tip(equipmentChoice, SettingTip(GameId + ".joiningEquipment"));
         equipmentFields.Controls.Add(equipmentChoice);
-        equipmentFields.Controls.Add(Note("At first join, receive the original role's inventory and equipped gear, with comparable wearable replacements where needed. Saved campaigns keep their policy; weapon level is controlled separately."));
+        equipmentFields.Controls.Add(SettingsNote("At first join, receive the original role's inventory and equipped gear, with comparable wearable replacements where needed. Saved campaigns keep their policy.", 385));
         equipment.Controls.Add(equipmentFields);
-        page.Controls.Add(equipment, 0, 3);
-        page.SetColumnSpan(equipment, 2);
+        right.Controls.Add(equipment, 0, 1);
         return page;
-    }
-
-    private sealed record Hero(int Id, string Name)
-    {
-        public override string ToString() => Name + "  (#" + Id + ")";
     }
 
     private string Get(string id) => _workspace!.Get(id);
@@ -364,66 +363,111 @@ internal sealed partial class MainForm : Form
 
     private void RefreshStatus()
     {
-        if (_workspace is null) { _apply.Enabled = _launch.Enabled = false; return; }
-        bool running = GameInstallation.IsGameRunning(_workspace.GameFolder);
-        _running.Text = running ? "Game is running — close it before applying settings." : _workspace.IsDirty ? "Ready • unsaved changes" : "Ready • settings saved";
-        _running.ForeColor = running ? Color.FromArgb(151, 91, 19) : Color.FromArgb(30, 103, 68);
+        _directLaunch.Enabled = _workspace?.IsGameRunning != true;
+        if (_workspace is null)
+        {
+            _apply.Enabled = false;
+            _launch.Enabled = CampaignProfile.FindSteamExecutable() is null;
+            return;
+        }
+        bool running = _workspace.IsGameRunning;
+        bool dirty = _workspace.IsDirty || _plugins?.IsDirty == true;
+        Text = VersionedTitle + (dirty ? " *" : "");
+        _running.Text = running ? "Game running · close it to apply changes" : dirty ? "Unsaved changes" : "Ready to play";
+        _running.ForeColor = running || dirty ? Palette.Emphasis : Palette.Success;
         _apply.Enabled = _launch.Enabled = !running;
-        try
-        {
-            var status = GameInstallation.Inspect(_workspace.GameFolder);
-            _installation.Text = status.HostInstalled ? "Stars of Destiny " + status.HostVersion + " • " + (status.FixInstalled ? "Suikoden Fix available" : "Suikoden Fix not found") : "Stars of Destiny plug-in not found";
-        }
-        catch (Exception error)
-        {
-            _installation.Text = error.Message;
-            _apply.Enabled = _launch.Enabled = false;
-        }
-        Text = VersionedTitle + (_workspace.IsDirty ? " *" : "");
+        _installation.Text = Mode == PlayMode.Vanilla ? "Steam   /   " + _folder.Text : Profile!.Root;
     }
 
-    private void ApplySettings(bool launch)
+    private void ApplySettings(bool launch) => ApplySettingsOrLaunch(launch, direct: false);
+
+    private void ApplySettingsOrLaunch(bool launch, bool direct)
     {
-        if (_workspace is null) return;
         try
         {
             _advanced?.EndEdit();
-            _workspace.PrepareTreasureSettingsForApply();
-            var result = _workspace.SaveChanges(RebuildPages);
-            _status.Text = result.ChangedFiles.Count == 0 ? "Settings are up to date." : "Settings saved. Backup in " + result.BackupDirectory;
-            try { File.WriteAllText(PreferencePath, JsonSerializer.Serialize(new { gameFolder = _workspace.GameFolder })); }
+            string? gameExe = null;
+            if (launch && (direct || CampaignProfile.FindSteamExecutable() is null))
+            {
+                using var picker = new OpenFileDialog
+                {
+                    Title = "Locate the Suikoden I and II HD Remaster executable",
+                    Filter = "Suikoden I and II HD Remaster|" + GameInstallation.GameExeName,
+                    FileName = GameInstallation.GameExeName,
+                    InitialDirectory = _gameFolder ?? AppContext.BaseDirectory,
+                    CheckFileExists = true
+                };
+                if (picker.ShowDialog(this) != DialogResult.OK) return;
+                gameExe = picker.FileName;
+                if (!string.Equals(Path.GetFileName(gameExe), GameInstallation.GameExeName, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Choose " + GameInstallation.GameExeName + ".");
+                string folder = Path.GetDirectoryName(gameExe)!;
+                if (!string.Equals(folder, _gameFolder, StringComparison.OrdinalIgnoreCase)) LoadInstallation(folder);
+                if (!string.Equals(folder, _workspace?.GameFolder, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            if (_workspace is null) return;
+            var profile = Profile!;
+            if (profile.Mode != PlayMode.Vanilla)
+            {
+                if (profile.Randomized) _workspace.PrepareTreasureSettingsForApply();
+                _workspace.SaveChanges(RebuildPages);
+                _plugins!.Save();
+                _status.Text = $"{profile.GameName} · {profile.Label} settings saved.";
+            }
+            try
+            {
+                string path = OpenWorldSelection.PreferencesPath(AppContext.BaseDirectory);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, JsonSerializer.Serialize(new { gameFolder = _workspace.GameFolder }));
+            }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { _status.Text += " The launcher could not remember this folder."; }
             RefreshStatus();
-            if (launch) GameInstallation.LaunchGame(_workspace.GameFolder);
+            if (launch)
+            {
+                profile.Launch(_plugins!, gameExe);
+                _status.Text = TrackerApp.TryAutoOpen(_workspace, _profilePreferenceDirectory, _openWithShell)
+                    ?? $"Starting {profile.GameName} · {profile.Label} {(gameExe is null ? "through Steam" : "from the game EXE")}.";
+            }
         }
         catch (Exception error) { ShowError(error); }
     }
 
-    private bool CanDiscard() => _workspace?.IsDirty != true || MessageBox.Show(this,
+    private bool CanDiscard() => (!_selections.Values.Any(item => item.IsDirty) && !_openProfiles.Values.Any(profile => profile.IsDirty)) || MessageBox.Show(this,
         "Discard the unsaved launcher changes?", AppTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-    private void ShowError(Exception error) { _status.Text = error.Message; MessageBox.Show(this, error.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+    private void ShowError(Exception error) { if (Previewing) throw new InvalidOperationException("Could not display the preview.", error); _status.Text = error.Message; MessageBox.Show(this, error.Message, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information); }
     private void OpenPath(string path)
     {
         if (!File.Exists(path) && !Directory.Exists(path)) return;
         OpenInDefaultApp(path);
+    }
+    private LinkLabel HeaderLink(string text, string description, string address)
+    {
+        var link = new LinkLabel
+        {
+            Text = text,
+            AccessibleDescription = description,
+            Dock = DockStyle.Right,
+            Width = 120,
+            TextAlign = ContentAlignment.MiddleCenter,
+            TabStop = true,
+            LinkColor = Color.White,
+            ActiveLinkColor = Color.Gold
+        };
+        link.LinkClicked += (_, _) => OpenInDefaultApp(address);
+        return link;
     }
     private void OpenInDefaultApp(string target)
     {
         try { _openWithShell(new ProcessStartInfo(target) { UseShellExecute = true }); }
         catch (Exception error) { ShowError(new InvalidOperationException($"Windows could not open {target}.\n\n{error.Message}", error)); }
     }
-    private static string PreferencePath => Path.Combine(AppContext.BaseDirectory, "launcher-preferences.json");
-    private static string? ReadPreferredFolder()
-    {
-        try { using var json = JsonDocument.Parse(File.ReadAllText(PreferencePath)); return json.RootElement.GetProperty("gameFolder").GetString(); }
-        catch { return null; }
-    }
+    private static string? ReadPreferredFolder() => OpenWorldSelection.PreferredGame(AppContext.BaseDirectory);
 
-    private void AddPage(string title, Control control)
+    private void AddPage(string title, Control control, bool fitContent = false)
     {
         var page = new TabPage(title) { BackColor = BackColor, Padding = new Padding(8), AutoScroll = true };
-        control.Dock = DockStyle.Fill;
+        control.Dock = fitContent ? DockStyle.Top : DockStyle.Fill;
         page.Controls.Add(control);
         _tabs.TabPages.Add(page);
     }
@@ -439,7 +483,7 @@ internal sealed partial class MainForm : Form
             }
         }
         control.CheckedChanged += (_, _) => Set(id, control.Checked ? "true" : "false");
-        return control;
+        return Tip(control, SettingTip(id));
     }
     private bool SupportsHost(Version minimum)
     {
@@ -457,8 +501,10 @@ internal sealed partial class MainForm : Form
         combo.Items.AddRange(choices);
         combo.SelectedItem = choices.FirstOrDefault(option => string.Equals(option, Get(id), StringComparison.OrdinalIgnoreCase));
         combo.SelectedIndexChanged += (_, _) => { if (combo.SelectedItem is string value) Set(id, value); };
-        row.Controls.Add(TextLabel(label), 0, 0);
-        row.Controls.Add(combo, 1, 0);
+        string help = SettingTip(id);
+        combo.AccessibleName = label;
+        row.Controls.Add(Tip(TextLabel(label), help), 0, 0);
+        row.Controls.Add(Tip(combo, help), 1, 0);
         return row;
     }
     private Control Number(string id, string label, decimal minimum, decimal maximum, int decimals = 0)
@@ -469,16 +515,24 @@ internal sealed partial class MainForm : Form
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
         decimal.TryParse(Get(id), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal value);
-        var number = new NumericUpDown { Dock = DockStyle.Fill, Minimum = minimum, Maximum = maximum, DecimalPlaces = decimals,
-            Increment = decimals == 0 ? 1 : 0.1m, Value = Math.Clamp(value, minimum, maximum) };
+        var number = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            Minimum = minimum,
+            Maximum = maximum,
+            DecimalPlaces = decimals,
+            Increment = decimals == 0 ? 1 : 0.1m,
+            Value = Math.Clamp(value, minimum, maximum)
+        };
         number.ValueChanged += (_, _) => Set(id, number.Value.ToString(CultureInfo.InvariantCulture));
-        row.Controls.Add(TextLabel(label), 0, 0);
-        row.Controls.Add(number, 1, 0);
+        string help = SettingTip(id);
+        number.AccessibleName = label;
+        row.Controls.Add(Tip(TextLabel(label), help), 0, 0);
+        row.Controls.Add(Tip(number, help), 1, 0);
         return row;
     }
     private static TableLayoutPanel Grid(int columns, int rows) => new() { ColumnCount = columns, RowCount = rows, Dock = DockStyle.Fill, Margin = Padding.Empty };
-    private static GroupBox Group(string title) => new() { Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 20, 12, 10), Margin = new Padding(0, 0, 8, 8) };
-    private static Panel Stack() => new SettingsStack();
+    private static GroupBox Group(string title) => new LauncherGroup() { Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 20, 12, 10), Margin = new Padding(0, 0, 8, 8) };
     private static Label TextLabel(string text) => new() { Text = text, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
     private static Label Note(string text) => new() { Text = text, ForeColor = Muted, Height = 48, Width = 470, Dock = DockStyle.Top, Margin = new Padding(4, 4, 4, 8) };
     private static Button Button(string title) => new() { Text = title, AutoSize = true, Height = 29, Padding = new Padding(5, 0, 5, 0), Margin = new Padding(2, 0, 4, 3) };
@@ -487,49 +541,6 @@ internal sealed partial class MainForm : Form
         var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty, AutoSize = true };
         panel.Controls.AddRange(buttons);
         return panel;
-    }
-
-    private sealed class SettingsStack : Panel
-    {
-        private bool _arranging;
-        internal SettingsStack()
-        {
-            Dock = DockStyle.Fill;
-            AutoScroll = true;
-        }
-        protected override void OnLayout(LayoutEventArgs e)
-        {
-            if (_arranging) return;
-            _arranging = true;
-            try
-            {
-                base.OnLayout(e);
-                int width = Math.Max(100, ClientSize.Width - Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 4);
-                int y = Padding.Top + AutoScrollPosition.Y;
-                foreach (Control child in Controls)
-                {
-                    int available = Math.Max(80, width - child.Margin.Horizontal);
-                    child.Dock = DockStyle.None;
-                    child.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-                    int height = child.Height;
-                    if (child is Label)
-                    {
-                        height = TextRenderer.MeasureText(child.Text, child.Font, new Size(available, 1000),
-                            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height + 3;
-                    }
-                    else if (child is CheckBox or RadioButton)
-                    {
-                        child.MaximumSize = new Size(available, 0);
-                        height = child.GetPreferredSize(new Size(available, 0)).Height;
-                    }
-                    y += child.Margin.Top;
-                    child.SetBounds(Padding.Left + child.Margin.Left, y, available, height);
-                    y += height + child.Margin.Bottom;
-                }
-                AutoScrollMinSize = new Size(0, y - AutoScrollPosition.Y + Padding.Bottom);
-            }
-            finally { _arranging = false; }
-        }
     }
 
     private sealed class AppComboBox : ComboBox

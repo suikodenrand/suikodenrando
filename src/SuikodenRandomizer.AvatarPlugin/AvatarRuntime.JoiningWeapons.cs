@@ -29,13 +29,15 @@ internal sealed partial class AvatarRuntime
 
     private void BeginJoiningWeapons()
     {
-        JoiningWeaponPolicy = AvatarPlugin.ConfiguredJoiningWeaponLevel switch
+        var policy = AvatarPlugin.ConfiguredJoiningWeaponLevel switch
         {
             "MatchRole" => JoiningWeaponPolicy.MatchRole,
             "Level1" => JoiningWeaponPolicy.Level1,
             "TirVariance" => JoiningWeaponPolicy.TirVariance,
             _ => throw new InvalidOperationException("Joining weapon level must be TirVariance, MatchRole or Level1.")
         };
+        ConfigureStoryWeaponPolicy(ref policy);
+        JoiningWeaponPolicy = policy;
         _joiningWeaponsPrepared = true;
         Trace("JOINING WEAPON NEW GAME: policy=" + JoiningWeaponPolicy + "; story-protected loadouts retain native handling.");
     }

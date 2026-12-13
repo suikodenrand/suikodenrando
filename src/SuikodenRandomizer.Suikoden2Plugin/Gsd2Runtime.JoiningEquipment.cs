@@ -17,6 +17,8 @@ internal sealed class Gsd2PendingEquipment
 
 internal sealed partial class Gsd2Runtime
 {
+    partial void PrepareFirstEquipmentRoll(int donor, ref Func<int, int>? roll);
+    partial void RollFirstSupplies(GSD2.GAME_WORK game, GSD2.CHARA_DATA baseline, int donor, Gsd2EquipmentSnapshot equipment);
     internal string ActiveJoiningEquipment { get; private set; } = "Donor";
     private readonly HashSet<int> _joiningEquipmentInitializedDonors = new();
     private Dictionary<int, Gsd2EquipmentSnapshot> _originalRoleEquipment = new();
@@ -103,7 +105,10 @@ internal sealed partial class Gsd2Runtime
                 continue;
             }
             if (_equipmentSlotsNeeded.TryGetValue(donor, out int needed) && needed > empty.Count) continue;
-            var planned = Gsd2EquipmentBalance.Plan(game, baseline, pending.OriginalRole, donor, pending.Loadout);
+            Func<int, int>? equipmentRoll = null;
+            PrepareFirstEquipmentRoll(donor, ref equipmentRoll);
+            var planned = Gsd2EquipmentBalance.Plan(game, baseline, pending.OriginalRole, donor, pending.Loadout, equipmentRoll);
+            RollFirstSupplies(game, baseline, donor, planned);
             if (planned.TransferToBag.Length > empty.Count)
             {
                 _equipmentSlotsNeeded[donor] = planned.TransferToBag.Length;

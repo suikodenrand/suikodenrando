@@ -1,3 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Drawing;
+using System.Windows.Forms;
 using System.Security.Cryptography;
 using System.Text;
 using SuikodenRandomizer.Shared;
@@ -12,17 +20,18 @@ internal sealed class TuningSession
     private readonly IReadOnlyDictionary<int, int>? _lastParty;
     private string? _version;
 
-    internal TuningSession(string folder)
+    internal TuningSession(string folder, string? profile = null)
     {
         GameFolder = Path.GetFullPath(folder);
-        var config = Path.Combine(GameFolder, "BepInEx", "config");
-        if (!File.Exists(Path.Combine(GameFolder, Program.GameExe)) || !Directory.Exists(config))
+        var loader = profile ?? Path.Combine(GameFolder, "BepInEx");
+        var config = Path.Combine(loader, "config");
+        if (!File.Exists(Path.Combine(GameFolder, "Suikoden I and II HD Remaster.exe")) || !Directory.Exists(config))
             throw new IOException("Choose the Suikoden I and II HD Remaster game folder with BepInEx installed.");
         ProfilePath = Path.Combine(config, CtbTuningProfile.FileName);
         _version = FileVersion();
         Profile = CtbTuningProfile.Load(ProfilePath);
         CheckVersion();
-        _lastParty = CtbTuningLastParty.Read(Path.Combine(GameFolder, "BepInEx", "cache", CtbTuningLastParty.FileName));
+        _lastParty = CtbTuningLastParty.Read(Path.Combine(loader, "cache", CtbTuningLastParty.FileName));
     }
 
     internal int? LastBattleSpd(int starId) => _lastParty != null && _lastParty.TryGetValue(starId, out int speed) ? speed : null;

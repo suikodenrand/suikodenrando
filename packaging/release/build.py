@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable 0.14.6 release assembler. It never installs into a game folder."""
+"""Portable 1.0.1 release assembler. It never installs into a game folder."""
 from __future__ import annotations
 
 import argparse
@@ -18,10 +18,10 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '0.14.6'
-PACKAGE_REVISION = 'r2'
-SETUP_REVISION = 'r3'
-LAUNCHER_VERSION = '1.0.8'
+VERSION = '1.0.1'
+PACKAGE_REVISION = None
+SETUP_REVISION = None
+LAUNCHER_VERSION = '1.0.1'
 FRESH_DEFAULTS = dict(characterShuffle=True, dialogue=True, shuffledUnites=True, s1Atb=False,
     s1AtbInstalled=False, s1Treasure=False, f6View='Hidden',
     s1JoiningWeaponLevel='TirVariance', s2JoiningWeaponLevel='RiouVariance',
@@ -267,21 +267,20 @@ def source_licenses(args):
 
 
 def common(stage, args, *, setup):
+    from package_launcher import installed_publish
     prefix = 'Game Files/' if setup else ''
     for name in RUNTIME_NAMES:
         stage.copy(prefix + 'BepInEx/plugins/SuikodenRandomizer/' + name, args.runtime_dir / name)
-    atb_path = 'BepInEx/plugins/' + ATB if setup else 'BepInEx/' + ATB
-    stage.add(prefix + atb_path, args.atb_payload, 'atb' if setup else 'dormant-atb')
     with ZipFile(args.dependencies / FIX) as z:
         data = z.read('Suikoden_Fix.dll')
         if digest(data) != FIX_DLL_HASH:
             raise ValueError('Suikoden Fix DLL checksum mismatch')
         stage.add(prefix + 'BepInEx/plugins/Suikoden_Fix.dll', data)
-    for name, data in args.launcher_files.items():
-        stage.add(prefix + 'StarsOfDestiny Launcher/' + name, data)
+    for name, data in installed_publish(args.launcher_files).items():
+        stage.add(prefix + name, data)
     for p in sorted((HERE / 'defaults').glob('*.cfg')):
-        role = 'atb' if setup and p.name == 'agilen.suikoden1.battle-preview.cfg' else 'required'
-        stage.copy(prefix + 'BepInEx/config/' + p.name, p, role)
+        if p.name != 'agilen.suikoden1.battle-preview.cfg':
+            stage.copy(prefix + 'BepInEx/config/' + p.name, p)
 
 
 def compile_setup(args, stage):
@@ -329,7 +328,7 @@ def finish_setup(stage, args):
     payload = [entry for entry in stage.files if entry['path'].startswith('Game Files/')]
     manifest = dict(schema='stars-full-package-v1', packageVersion=VERSION, kind='full-release',
         **distribution_metadata(args),
-        launcherVersion=LAUNCHER_VERSION, atbVersion=PUBLIC_ATB_VERSION, bepInExVersion='6.0.0-be.697',
+        launcherVersion=LAUNCHER_VERSION, launcherLayout='single-file-game-root', bepInExVersion='6.0.0-be.697',
         suikodenFixRelease='1.5.2b', gameAssemblySha256=GAME_HASH,
         freshDefaults=FRESH_DEFAULTS,
         sourcePackaging='extracted-folders', supportPackaging='single-installed-copy',
@@ -349,6 +348,7 @@ def setup(args):
         stage.add('Game Files/' + name, data)
     common(stage, args, setup=True)
     add_setup_scripts(stage)
+    stage.copy('Game Files/StarsOfDestiny Setup/Release notes.md', REPO / 'docs/release-1.0.1.md')
     for name, data in source_licenses(args).items():
         stage.add('Game Files/StarsOfDestiny Setup/Licenses/' + name, data)
     stage.copy('Game Files/StarsOfDestiny Setup/Licenses/Stars-of-Destiny-MIT-LICENSE.txt', REPO / 'LICENSE')
@@ -364,19 +364,19 @@ def manual(args):
     stage.copy(support + 'Licenses/Stars-of-Destiny-MIT-LICENSE.txt', REPO / 'LICENSE')
     for p in regular_files(HERE / 'docs/manual'):
         stage.copy(p.name if p.name in {'START HERE.txt', 'REQUIREMENTS.txt'} else support + p.name, p)
+    stage.copy(support + 'Release notes.md', REPO / 'docs/release-1.0.1.md')
     manifest = dict(schema='stars-of-destiny-mod-only-manual-v1', packageVersion=VERSION,
         **distribution_metadata(args),
-        launcherVersion=LAUNCHER_VERSION, freshDefaults=FRESH_DEFAULTS,
+        launcherVersion=LAUNCHER_VERSION, launcherLayout='single-file-game-root', freshDefaults=FRESH_DEFAULTS,
         bepInExFilesIncluded=False, externalRequirements=dict(bepInEx='6.0.0-be.697+5362580 Unity IL2CPP Windows x64'),
-        optionalAtbDormant=True, supportedGameAssemblySha256=GAME_HASH, gameBuildCheckEnforced=False,
+        supportedGameAssemblySha256=GAME_HASH, gameBuildCheckEnforced=False,
         files=list(stage.files))
     stage.add(support + 'payload-manifest.json', (json.dumps(manifest, indent=2) + '\n').encode())
     verification = dict(schema='stars-of-destiny-source-build-packaging-v1', packageVersion=VERSION,
         **distribution_metadata(args),
         status='passed', packageChecks=['Input dependencies matched pinned archive SHA-256 values.',
-            'The launcher publish includes its private runtime and required notices.',
+            'The desktop apps bundle their runtimes and resources. Required notices are included.',
             'Every staged file was recorded by SHA-256; the resulting ZIP is checked byte-for-byte.'],
-        reviewedAtbSha256=digest(args.atb_payload), launcherReviewedAtbHashDeclaration=args.reviewed_atb_sha256,
         bepInExFilesIncluded=False, nativeGameBootTested=False, platformApprovalClaimed=False,
         limitation='These are packaging checks for this local rebuild, not the historical published-binary test receipt.')
     stage.add(support + 'Verification.json', (json.dumps(verification, indent=2) + '\n').encode())
@@ -405,12 +405,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', choices=('manual', 'setup', 'all'), required=True)
     parser.add_argument('--runtime-dir', type=Path, required=True, help='Directory containing the four combined runtime DLLs')
-    parser.add_argument('--atb-dll', type=Path, required=True)
+    parser.add_argument('--atb-dll', type=Path, help='Check a historical preview pairing only. Never bundled.')
     parser.add_argument('--launcher-dir', type=Path, required=True, help='Self-contained win-x64 launcher publish directory')
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--package-revision', type=package_revision,
-                        help='Distribution revision. Default r3 for setup, r2 for manual only.')
+                        help='Distribution revision. Omit for the initial release.')
     parser.add_argument('--runtime-source-commit', type=source_commit,
                         help='Declared reviewed source commit for reused runtime DLLs; bytes must be verified separately')
     parser.add_argument('--launcher-source-commit', type=source_commit,
@@ -423,7 +423,7 @@ def main():
     args = parser.parse_args()
     if args.package_revision is None:
         args.package_revision = PACKAGE_REVISION if args.mode == 'manual' else SETUP_REVISION
-    for name in ('runtime_dir', 'atb_dll', 'launcher_dir', 'dependencies', 'output'):
+    for name in ('runtime_dir', 'launcher_dir', 'dependencies', 'output'):
         setattr(args, name, getattr(args, name).resolve())
     if args.makensis:
         args.makensis = args.makensis.resolve()
@@ -433,14 +433,26 @@ def main():
     for name in RUNTIME_NAMES:
         if not (args.runtime_dir / name).is_file():
             raise ValueError('Missing runtime DLL: ' + name)
-    source = REPO / 'src/StarsOfDestiny.Launcher.Core/GameInstallation.cs'
-    reviewed = re.search(r'ReviewedAtbHash\s*=\s*"([0-9A-Fa-f]{64})"', source.read_text())
-    expected_atb = args.reviewed_atb_sha256 or (reviewed.group(1) if reviewed else '')
-    args.atb_payload = public_atb_payload(args.atb_dll, expected_atb)
+    if args.reviewed_atb_sha256 and not args.atb_dll:
+        raise ValueError('A custom legacy guard requires the reviewed DLL')
+    guard = args.reviewed_atb_sha256
+    if not guard:
+        from package_launcher import default_guard
+        guard = default_guard()
+    if args.atb_dll:
+        public_atb_payload(args.atb_dll.resolve(), guard)
     from package_launcher import read_publish
-    args.launcher_files = read_publish(args.launcher_dir, digest(args.atb_payload), args.dotnet)
+    args.launcher_files = read_publish(args.launcher_dir, guard, args.dotnet)
+    for name in RUNTIME_NAMES:
+        if pe_file_version((args.runtime_dir / name).read_bytes()) != VERSION + ".0":
+            raise ValueError("Release DLL version mismatch: " + name)
     dependencies(args)
     args.output.mkdir(parents=True, exist_ok=True)
+    # Check the release runtime itself, not a separate development build.
+    subprocess.run([args.dotnet, 'run', '--project',
+        str(REPO / 'tests/SuikodenRandomizer.Unified.Metadata.Tests/SuikodenRandomizer.Unified.Metadata.Tests.csproj'),
+        '-c', 'Release', '--', str(args.runtime_dir / RUNTIME_NAMES[0]),
+        str(args.output / 'runtime-metadata.json'), '--public-media'], check=True)
     result = dict(packageVersion=VERSION, builtUtc=datetime.now(timezone.utc).isoformat(),
                   launcherVersion=LAUNCHER_VERSION, **distribution_metadata(args),
                   claim='Packaging checks only; no game launch, native gameplay, install or platform approval is claimed.')

@@ -2,11 +2,21 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <AssemblyName>SuikodenRandomizer</AssemblyName>
-    <Version>0.14.6</Version>
+    <Version>1.0.1</Version>
     <RootNamespace>SuikodenRandomizer.Unified</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <BepInExPath Condition="'$(BepInExPath)' == '' and '$(GamePath)' != ''">$(GamePath)/BepInEx</BepInExPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PrivateArrowMediaDirectory)' != ''">
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/private-arrow-pickup/</IntermediateOutputPath>
+    <BaseOutputPath Condition="'$(BaseOutputPath)' == ''">bin/</BaseOutputPath>
+    <OutputPath Condition="'$(OutputPath)' == ''">$(BaseOutputPath)$(Configuration)/private-arrow-pickup/</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublicArrowMediaDirectory)' != ''">
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/public-arrow-pickup/</IntermediateOutputPath>
+    <BaseOutputPath Condition="'$(BaseOutputPath)' == ''">bin/</BaseOutputPath>
+    <OutputPath Condition="'$(OutputPath)' == ''">$(BaseOutputPath)$(Configuration)/public-arrow-pickup/</OutputPath>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
@@ -23,6 +33,20 @@
     <Compile Include="../SuikodenRandomizer.Dialogue/*.cs" Link="Dialogue/%(Filename)%(Extension)" />
     <EmbeddedResource Include="DialogueData/gsd1.en.json" LogicalName="StarsOfDestiny.Dialogue.GSD1.en.json" WithCulture="false" />
     <EmbeddedResource Include="DialogueData/gsd2.en.json" LogicalName="StarsOfDestiny.Dialogue.GSD2.en.json" WithCulture="false" />
+    <EmbeddedResource Include="ToranSurvey/ToranFlightRelief.dat" LogicalName="StarsOfDestiny.ToranFlightRelief" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublicArrowMediaDirectory)' != ''">
+    <EmbeddedResource Include="$(PublicArrowMediaDirectory)/10arrows.png" LogicalName="StarsOfDestiny.ToranArrows.png" />
+    <EmbeddedResource Include="$(PublicArrowMediaDirectory)/item_fanfare.wav" LogicalName="StarsOfDestiny.ToranArrows.wav" />
+  </ItemGroup>
+  <Target Name="ValidateArrowMedia" BeforeTargets="PrepareForBuild" Condition="'$(PublicArrowMediaDirectory)' != ''">
+    <Error Condition="'$(PrivateArrowMediaDirectory)' != ''" Text="Public and private pickup resources cannot be combined." />
+    <Error Condition="!Exists('$(PublicArrowMediaDirectory)/10arrows.png') or !Exists('$(PublicArrowMediaDirectory)/item_fanfare.wav')" Text="Both approved public pickup media files are required." />
+  </Target>
+  <!-- Private pickup media is explicitly opted in for local runtime builds. -->
+  <ItemGroup Condition="'$(PrivateArrowMediaDirectory)' != ''">
+    <EmbeddedResource Include="$(PrivateArrowMediaDirectory)/10arrows.png" LogicalName="StarsOfDestiny.ToranArrows.png" Condition="Exists('$(PrivateArrowMediaDirectory)/10arrows.png')" />
+    <EmbeddedResource Include="$(PrivateArrowMediaDirectory)/item get 1.wav" LogicalName="StarsOfDestiny.ToranArrows.wav" Condition="Exists('$(PrivateArrowMediaDirectory)/item get 1.wav')" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="0Harmony"><HintPath>$(BepInExPath)/core/0Harmony.dll</HintPath><Private>false</Private></Reference>

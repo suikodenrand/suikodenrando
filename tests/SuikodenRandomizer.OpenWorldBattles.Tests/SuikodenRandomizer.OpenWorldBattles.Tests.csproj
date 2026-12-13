@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Fixtures/**/*.cs" />
+    <ProjectReference Include="Fixtures/BattleFixtures.csproj" Aliases="global,GSD1,GSD2" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/OpenWorldOptions.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/StoryRandomizerRules.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/SealJourney.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/LiberationSealPlan.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/OpenWorldChestPlan.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Treasure/*.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/SealGuardians.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/SealSoulEater.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoverySoulEater.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/CombatCatalog.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Suikoden2/Gsd2CharacterCatalog.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/ViktorCheckpointData.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/SeededShuffle.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/OpenWorld/OpenWorldDropPlan.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/OpenWorld/Gsd2DropPlan.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/OpenWorld/Gsd2ChestPlan.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2CampaignChests.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2CampaignBattleRewards.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2Encounter*.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryEncounters.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryBattles*.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryExperience.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryPotch.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranEncounter*.cs" />
+  </ItemGroup>
+</Project>

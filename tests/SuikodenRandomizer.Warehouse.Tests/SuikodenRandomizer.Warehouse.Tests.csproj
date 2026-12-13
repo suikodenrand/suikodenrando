@@ -8,6 +8,10 @@
     <Compile Include="Program.cs" />
     <Compile Include="QualityOfLifeOptions.cs" />
     <Compile Include="EquipmentMenuChecks.cs" />
+    <Compile Include="EquipmentLockChecks.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/S1EquipmentMenuLocks.cs" Link="S1EquipmentMenuLocks.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/S1RuneMenuLocks.cs" Link="S1RuneMenuLocks.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/ViktorCheckpointData.cs" Link="ViktorCheckpointData.cs" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/EquipmentOptimizeMenu.cs" Link="EquipmentOptimizeMenu.cs" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/WarehouseMenu.cs" Link="WarehouseMenu.cs" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/EquipmentWarehouse.cs" Link="EquipmentWarehouse.cs" />

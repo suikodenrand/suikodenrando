@@ -1,4 +1,4 @@
-THIRD-PARTY SOFTWARE IN STARS OF DESTINY 0.14.6 MOD-ONLY PACKAGE
+THIRD-PARTY SOFTWARE IN STARS OF DESTINY 1.0.1 MOD-ONLY PACKAGE
 
 Suikoden Fix 1.5.2b by d3xMachina
 The unchanged Suikoden_Fix.dll is included under its MIT license.
@@ -18,7 +18,7 @@ BepInEx is required separately and is not redistributed in this ZIP.
 The loader's core libraries, Dobby, Unity Doorstop files, root dotnet runtime,
 and corresponding loader source bundles are not part of this distribution.
 The BepInEx folder here contains Stars of Destiny/Fix plugins, mod settings
-and the optional dormant ATB plugin, rather than a BepInEx installation.
+rather than a BepInEx installation.
 
 Tested prerequisite: BepInEx 6.0.0-be.697, commit 5362580,
 Unity IL2CPP Windows x64. Obtain it from the official distribution and keep

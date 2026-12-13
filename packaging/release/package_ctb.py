@@ -8,7 +8,7 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from build import ATB, PACKAGE_REVISION, PUBLIC_ATB_VERSION, VERSION as HOST_VERSION, public_atb_payload, source_commit
-from package_launcher import REPO, ROOT, VERSION as LAUNCHER_VERSION, ZIP_TIME, checked_path, digest, json_bytes, read_publish
+from package_launcher import REPO, ROOT, VERSION as LAUNCHER_VERSION, ZIP_TIME, checked_path, digest, json_bytes, read_legacy_publish
 
 PREVIEW_VERSION = "0.5.2"
 SUPPORT = "Stars of Destiny CTB Preview/"
@@ -24,7 +24,7 @@ def package(build: Path, output: Path, dotnet: str, launcher_dir: Path | None = 
         raise ValueError(f"The CTB preview requires the {HOST_VERSION} release build")
     battle = public_atb_payload(checked_path(build / "atb" / ATB), report["reviewedAtbSha256"])
     battle_hash = digest(battle)
-    launcher = read_publish(checked_path(launcher_dir or build / "launcher"), battle_hash, dotnet)
+    launcher = read_legacy_publish(checked_path(launcher_dir or build / "launcher"), battle_hash, dotnet)
     sources = {}
     for component, commit in (("runtime", runtime_source or report.get("sourceCommit")),
                               ("launcher", launcher_source or (None if launcher_dir else report.get("sourceCommit")))):

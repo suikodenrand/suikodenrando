@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using BepInEx.Configuration;
 using HarmonyLib;
+using SuikodenRandomizer.AvatarPlugin;
 using SuikodenRandomizer.Shared;
 using SuikodenRandomizer.Unified;
 
@@ -105,6 +106,24 @@ Case("An authentic S1 low-ID body survives policy and obeys the native copy cap"
     bound = transformed.Length - 1;
     Check(Raw(low, S1LowBody) == low);
     Check(Raw(camp, Camp) == camp);
+});
+Case("Moose's original and shuffled recruitment modes show the names their checks use", () =>
+{
+    const int missingSmiths = 1102000164, allSmithsPresent = 1102000165;
+    string missing = ReadRow(args[1], missingSmiths), present = ReadRow(args[1], allSmithsPresent);
+    string? SmithName(int role) => role switch { 5 => "Viktor", 69 => "Lester", 70 => "Kirke", 25 => "Kai", _ => null };
+    using var scope = DialogueNative.Enter(ActiveGame.Gsd1, () => Snapshot(ActiveGame.Gsd1, SmithName));
+    Check(Raw(missing, missingSmiths) == missing.Replace("Mose", "Viktor", StringComparison.Ordinal));
+    Check(Raw(present, allSmithsPresent).StartsWith("Kirke, Lester, Viktor,", StringComparison.Ordinal));
+
+    ToranCampaign.Current = new() { OpenWorld = true };
+    try
+    {
+        Check(Raw(missing, missingSmiths) == missing);
+        Check(Raw(present, allSmithsPresent) == present);
+        Check(Raw(low, S1LowBody) == low.Replace("Kwanda Rosman", "Kai", StringComparison.Ordinal));
+    }
+    finally { ToranCampaign.Current = null; }
 });
 Case("A dialogue patch failure unpatches only the dedicated group and fails open", () =>
 {

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using BepInEx.Configuration;
 using HarmonyLib;
+using SuikodenRandomizer.AvatarPlugin;
 using SuikodenRandomizer.Dialogue;
 using SuikodenRandomizer.Shared;
 
@@ -99,6 +100,12 @@ internal static class DialogueNative
         string original = result;
         try
         {
+            // Moose's Open World recruitment checks the displayed smiths.
+            // Keep their names in the refusal and success messages.
+            if (category == "message" && sid is 1102000164 or 1102000165 &&
+                UnifiedPlugin.Observe().Game == ActiveGame.Gsd1 &&
+                ToranCampaign.Current is { } campaign && ToranOpenParty.Enabled(campaign)) return;
+
             string? rewritten = _gate.Rewrite(original, category, sid, out string? game);
             if (game is null || !Enabled) return;
             result = rewritten!;

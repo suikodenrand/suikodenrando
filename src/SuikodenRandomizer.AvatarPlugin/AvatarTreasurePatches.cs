@@ -3,13 +3,16 @@ extern alias GSD1;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using SuikodenRandomizer.Core.Treasure;
+using SuikodenRandomizer.Core.Discovery;
 using System;
 
 namespace SuikodenRandomizer.AvatarPlugin;
 
 [HarmonyPatch(typeof(GSD1.Event_c), nameof(GSD1.Event_c.eventItem))]
-internal static class AvatarTreasureItemPatch
+internal static partial class AvatarTreasureItemPatch
 {
+    // Only the combined host has an Open World campaign.
+    static partial void FindWorldRewards(ref OpenWorldChestPlan? rewards);
     private sealed class CommandSwap
     {
         internal readonly AvatarRuntime Runtime;
@@ -32,10 +35,14 @@ internal static class AvatarTreasureItemPatch
     {
         __state = null;
         var runtime = AvatarRuntime.Current;
-        if (runtime?.TreasureActive != true || runtime.TreasureProfile is not { } profile) return true;
-
+        if (runtime == null) return true;
         try
         {
+            var profile = runtime.TreasureActive ? runtime.TreasureProfile : null;
+            OpenWorldChestPlan? world = null;
+            FindWorldRewards(ref world);
+            if (profile == null && world == null) return true;
+
             var command = __instance.eventComTMP;
             int operand = __instance.eventComTMPindex;
             if (command is null || operand <= 0 || operand >= command.Count || command[operand] >= 0xFD
@@ -54,7 +61,15 @@ internal static class AvatarTreasureItemPatch
                 runtime.Trace("TREASURE SKIPPED chest=" + chest.LocationId + "; native script differs from the admitted catalog.");
                 return true;
             }
-            if (!profile.TryGetReward(chest.LocationId, out int itemId))
+            int itemId;
+            if (world != null)
+            {
+                // Party Items are handled by the earlier chest prefix. Ordinary
+                // displaced rewards still use the original inventory and full-bag flow.
+                if (world.InventoryItem(chest) is not int reward || (profile == null && reward == chest.OriginalItemId)) return true;
+                itemId = reward;
+            }
+            else if (profile == null || !profile.TryGetReward(chest.LocationId, out itemId))
                 throw new InvalidOperationException("The saved treasure mapping has no reward for " + chest.LocationId + ".");
 
             var replacement = AvatarNativeData.CloneBytes(command);

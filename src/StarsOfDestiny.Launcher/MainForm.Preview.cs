@@ -15,17 +15,46 @@ internal sealed partial class MainForm
         try
         {
             Directory.CreateDirectory(directory);
-            for (int index = 0; index < _tabs.TabPages.Count; index++)
+            Size original = Size;
+            foreach (string folder in new[] { "", "Minimum" })
             {
-                _tabs.SelectedIndex = index;
+                Directory.CreateDirectory(Path.Combine(directory, folder));
+                Size = folder.Length == 0 ? original : MinimumSize;
+                for (int index = 0; index < _tabs.TabPages.Count; index++)
+                {
+                    _tabs.SelectedIndex = index;
+                    string name = string.Join("-", _tabs.TabPages[index].Text.Split(Path.GetInvalidFileNameChars().Concat(new[] { ' ', '&' }).ToArray(), StringSplitOptions.RemoveEmptyEntries));
+                    Capture(Path.Combine(folder, index + "-" + name));
+                }
+            }
+            Size = original;
+            _tabs.SelectedIndex = 0;
+            foreach (var theme in Enum.GetValues<LauncherTheme>())
+            {
+                _theme.SelectedIndex = (int)theme;
+                Capture("Theme-" + theme);
+            }
+            _theme.SelectedIndex = (int)LauncherTheme.Stars;
+            foreach (var page in Enum.GetValues<ToolPage>())
+            {
+                if (page == ToolPage.Bindings && !_bindingButton.Enabled) continue;
+                OpenTool(page);
+                Application.DoEvents();
+                if (_editor == null || !_editor.Visible) throw new InvalidOperationException(page + " did not open.");
+                Capture("Editor-" + page);
+                _editor.Close();
+                if (_editor != null) throw new InvalidOperationException(page + " did not close.");
+            }
+
+            void Capture(string name)
+            {
                 PerformLayout();
                 Refresh();
                 using var image = new Bitmap(Width, Height);
                 DrawToBitmap(image, new Rectangle(0, 0, Width, Height));
                 // Native combo boxes omit their selected text when Windows renders WM_PRINT.
                 using (var graphics = Graphics.FromImage(image)) DrawComboText(graphics, this);
-                string name = string.Join("-", _tabs.TabPages[index].Text.Split(Path.GetInvalidFileNameChars().Concat(new[] { ' ', '&' }).ToArray(), StringSplitOptions.RemoveEmptyEntries));
-                image.Save(Path.Combine(directory, index + "-" + name + ".png"), ImageFormat.Png);
+                image.Save(Path.Combine(directory, name + ".png"), ImageFormat.Png);
             }
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(directory, "render-error.txt"), error.ToString()); }
@@ -40,6 +69,13 @@ internal sealed partial class MainForm
             if (child is ComboBox combo && combo.SelectedItem is not null)
             {
                 Point origin = combo.PointToScreen(Point.Empty);
+                var clip = graphics.Save();
+                for (Control? ancestor = combo.Parent; ancestor != null; ancestor = ancestor.Parent)
+                {
+                    var rect = ancestor.RectangleToScreen(ancestor.ClientRectangle);
+                    rect.Offset(-Left, -Top);
+                    graphics.IntersectClip(rect);
+                }
                 using var background = new SolidBrush(combo.Enabled ? combo.BackColor : SystemColors.Control);
                 graphics.FillRectangle(background, origin.X - Left + 1, origin.Y - Top + 1,
                     combo.Width - SystemInformation.VerticalScrollBarWidth - 2, combo.Height - 2);
@@ -48,6 +84,7 @@ internal sealed partial class MainForm
                 TextRenderer.DrawText(graphics, combo.GetItemText(combo.SelectedItem), combo.Font, bounds,
                     combo.Enabled ? combo.ForeColor : SystemColors.GrayText,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                graphics.Restore(clip);
             }
             DrawComboText(graphics, child);
         }

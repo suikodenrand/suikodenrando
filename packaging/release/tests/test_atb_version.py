@@ -47,9 +47,7 @@ class PublicBattlePreviewTests(unittest.TestCase):
             base = Path(folder)
             launcher = base / 'launcher'
             launcher.mkdir()
-            (launcher / 'StarsOfDestiny.Launcher.runtimeconfig.json').write_text(
-                '{"runtimeOptions":{"includedFrameworks":[]}}', encoding='utf-8')
-            for name in ('coreclr.dll', 'dotnet10-Core-LICENSE.txt', 'dotnet10-Core-THIRD-PARTY-NOTICES.txt',
+            for name in ('StarsOfDestiny.DialogueEditor.exe', 'dotnet10-Core-LICENSE.txt', 'dotnet10-Core-THIRD-PARTY-NOTICES.txt',
                          'dotnet10-WindowsDesktop-LICENSE.txt'):
                 (launcher / name).write_bytes(b'fixture')
             for name in release.RUNTIME_NAMES:
@@ -65,7 +63,7 @@ class PublicBattlePreviewTests(unittest.TestCase):
                         '--dependencies', str(base / 'dependencies')], capture_output=True, text=True)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn('StarsOfDestiny.Launcher.exe', result.stderr)
-                    self.assertIn('Incomplete launcher', result.stderr)
+                    self.assertIn('Incomplete desktop publish', result.stderr)
                     self.assertFalse(output.exists())
 
     def test_custom_reviewed_public_builds_are_accepted(self):
