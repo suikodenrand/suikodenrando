@@ -48,7 +48,7 @@ work/
 .pytest_cache/
 TestResults/
 
-# Local non-code inputs restored by eng/restore_inputs.py
+# Local inputs restored by eng/restore_inputs.py
 /src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorStats.json
 /src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorWeapons.json
 /src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-stats.json

@@ -41,9 +41,12 @@ try {
 
     if ($FormatOnly) { return }
 
+    Invoke-Checked python @('eng/check_release.py', '--inputs')
+    Invoke-Checked python @('eng/test_release.py')
+
     foreach ($project in @(
         'src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj'
-        'src/StarsOfDestiny.CtbEditor/StarsOfDestiny.CtbEditor.csproj'
+        'src/StarsOfDestiny.DialogueEditor/StarsOfDestiny.DialogueEditor.csproj'
     )) {
         Invoke-Checked dotnet @('build', $project, '-c', 'Release', '--nologo')
     }

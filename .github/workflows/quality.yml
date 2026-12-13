@@ -10,7 +10,20 @@ permissions:
   contents: read
 
 jobs:
+  source:
+    name: Source consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python eng/check_release.py
+      - run: python eng/test_release.py
   managed:
+    needs: source
     name: Managed quality
     runs-on: windows-latest
     timeout-minutes: 25
@@ -25,6 +38,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Restore pinned mod resources without running the download
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'original.zip'
+          Invoke-WebRequest 'https://github.com/suikodenrand/suikodenrando/releases/download/v1.0.1/Stars-of-Destiny-1.0.1-Mod-Only-Windows.zip' -OutFile $zip
+          python eng/restore_inputs.py $zip
       - name: Run local quality checks
         shell: pwsh
         env:
