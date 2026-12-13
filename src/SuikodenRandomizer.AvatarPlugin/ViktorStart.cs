@@ -50,7 +50,7 @@ internal static class ViktorStart
         }
     }
 
-    internal static void Apply(GSD1.GAME_WORK game)
+    internal static void Apply(GSD1.GAME_WORK game, bool openWorld = false)
     {
         var party = game.party_data ?? throw new InvalidOperationException("No native party data.");
         var codes = party.chara_code;
@@ -91,21 +91,32 @@ internal static class ViktorStart
         try
         {
             foreach (var (index, value) in ViktorCheckpointData.TemporaryFlags) temporary[index] |= value;
-            foreach (var (index, value) in ViktorCheckpointData.MemberFlags) members[index] |= value;
-            for (int i = 0; i < codes.Count; i++)
+            if (!openWorld)
             {
-                codes[i] = ViktorCheckpointData.CharacterCodes[i];
-                order[i] = ViktorCheckpointData.PartyOrder[i];
+                foreach (var (index, value) in ViktorCheckpointData.MemberFlags) members[index] |= value;
+                for (int i = 0; i < codes.Count; i++)
+                {
+                    codes[i] = ViktorCheckpointData.CharacterCodes[i];
+                    order[i] = ViktorCheckpointData.PartyOrder[i];
+                }
+                party.vil_no = ViktorCheckpointData.Village;
+                party.map_no = ViktorCheckpointData.Map;
+                party.area_no = ViktorCheckpointData.Area;
+                party.x = ViktorCheckpointData.X;
+                party.y = ViktorCheckpointData.Y;
+                party.player_kazu = ViktorCheckpointData.ActiveCount;
             }
-            party.vil_no = ViktorCheckpointData.Village;
-            party.map_no = ViktorCheckpointData.Map;
-            party.area_no = ViktorCheckpointData.Area;
-            party.x = ViktorCheckpointData.X;
-            party.y = ViktorCheckpointData.Y;
-            party.player_kazu = ViktorCheckpointData.ActiveCount;
             rune.monsyo_id = ViktorCheckpointData.SoulEaterRune;
             rune.monsyo_level = 0;
             rune.monsyo_exp = 0;
+            if (openWorld)
+            {
+                // Keep the game's fresh Tir HP, six attributes and weapon. The
+                // separate Viktor checkpoint captures progression from later in town.
+                tir.level = 1;
+                tir.exp = 0;
+                return;
+            }
             tir.level = ViktorCheckpointData.TirLevel;
             tir.exp = ViktorCheckpointData.TirExperience;
             tir.max_hp = ViktorCheckpointData.TirHitPoints;

@@ -6,8 +6,8 @@ using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-if (args.Length is not (2 or 4))
-    throw new ArgumentException("Usage: metadata-check <unified.dll> <report.json> [<gsd1.en.json> <gsd2.en.json>]");
+if (args.Length is < 2 or > 5)
+    throw new ArgumentException("Usage: metadata-check <unified.dll> <report.json> [<gsd1.en.json> <gsd2.en.json>] [<public-arrow-media-directory>]");
 using var stream = File.OpenRead(args[0]);
 using var pe = new PEReader(stream);
 var md = pe.GetMetadataReader();
@@ -44,15 +44,15 @@ const string s1Namespace = "SuikodenRandomizer.AvatarPlugin";
 const string s2Namespace = "SuikodenRandomizer.Suikoden2Plugin";
 const string bootstrap = unifiedNamespace + ".UnifiedPlugin";
 Version assemblyVersion = md.GetAssemblyDefinition().Version;
-Require("combined assembly version 0.14.6", assemblyVersion == new Version(0, 14, 6, 0));
+Require("combined assembly version 1.0.1", assemblyVersion == new Version(1, 0, 1, 0));
 var plugins = Attributed("BepInEx.BepInPlugin");
 Require("exactly one BepInEx bootstrap", plugins.SequenceEqual(new[] { bootstrap }));
 var pluginAttribute = types[bootstrap].GetCustomAttributes().Single(h => AttributeType(h) == "BepInEx.BepInPlugin");
 var pluginArguments = md.GetBlobReader(md.GetCustomAttribute(pluginAttribute).Value);
-Require("BepInEx bootstrap retains GUID and version 0.14.6", pluginArguments.ReadUInt16() == 1
+Require("BepInEx bootstrap retains GUID and version 1.0.1", pluginArguments.ReadUInt16() == 1
     && pluginArguments.ReadSerializedString() == "agilen.starsofdestiny"
     && !string.IsNullOrEmpty(pluginArguments.ReadSerializedString())
-    && pluginArguments.ReadSerializedString() == "0.14.6");
+    && pluginArguments.ReadSerializedString() == "1.0.1");
 Require("exactly one BasePlugin subclass", types.Count(p => TypeName(p.Value.BaseType) == "BepInEx.Unity.IL2CPP.BasePlugin") == 1);
 Require("exactly one Unity frame/UI component", types.Where(p => TypeName(p.Value.BaseType) == "UnityEngine.MonoBehaviour").Select(p => p.Key).SequenceEqual(new[] { "SuikodenRandomizer.Unified.UnifiedOverlay" }));
 Require("standalone UI drivers excluded", !types.ContainsKey("SuikodenRandomizer.AvatarPlugin.AvatarOverlay") && !types.ContainsKey("SuikodenRandomizer.Suikoden2Plugin.Gsd2Driver"));
@@ -89,21 +89,29 @@ Require("S1 facade exposes static string ConfiguredJoiningEquipment", StaticStri
 Require("S2 facade exposes static string JoiningEquipment", StaticStringProperty(s2Namespace + ".Gsd2Plugin", "JoiningEquipment"));
 
 string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-var catalogSources = new[]
+var resourceSources = new List<(string Name, string? Path, string PinnedHash)>
 {
-    (Name: "StarsOfDestiny.Dialogue.GSD1.en.json", Path: args.Length == 4 ? args[2] : null,
+    (Name: "StarsOfDestiny.Dialogue.GSD1.en.json", Path: args.Length >= 4 ? args[2] : null,
         PinnedHash: "f09ecb0938e3ba3bc579f7bef5716caad2f7a8a3b9630af5a2f779002baa5980"),
-    (Name: "StarsOfDestiny.Dialogue.GSD2.en.json", Path: args.Length == 4 ? args[3] : null,
-        PinnedHash: "21b5248a3d59ba0e21601bdd8773038dfc435572fbc451cb89a93e42d4d9a7df")
+    (Name: "StarsOfDestiny.Dialogue.GSD2.en.json", Path: args.Length >= 4 ? args[3] : null,
+        PinnedHash: "21b5248a3d59ba0e21601bdd8773038dfc435572fbc451cb89a93e42d4d9a7df"),
+    (Name: "StarsOfDestiny.ToranFlightRelief", Path: (string?)null,
+        PinnedHash: "3e18010163d4519152f789cc8715954abfe7b473a2d8809127c1a66d379be515")
 };
+if (args.Length is 3 or 5)
+{
+    string? mediaDirectory = args[^1] == "--public-media" ? null : args[^1];
+    resourceSources.Add(("StarsOfDestiny.ToranArrows.png", mediaDirectory is null ? null : Path.Combine(mediaDirectory, "10arrows.png"), "aecc1dc232bcf5e8814e58a862436cff0bbb533d5f1e750058e0a0134283959c"));
+    resourceSources.Add(("StarsOfDestiny.ToranArrows.wav", mediaDirectory is null ? null : Path.Combine(mediaDirectory, "item_fanfare.wav"), "def64b05c21cff6d78ab0c19bcc76f983ad312b1214a0d9af390c4c7d54bfc9d"));
+}
 var embedded = md.ManifestResources.Select(md.GetManifestResource)
     .ToDictionary(resource => md.GetString(resource.Name), StringComparer.Ordinal);
-Require("exactly two embedded English dialogue catalog resources", embedded.Count == catalogSources.Length
-    && catalogSources.All(source => embedded.TryGetValue(source.Name, out var resource) && resource.Implementation.IsNil));
+Require("exact embedded resource inventory for the requested build", embedded.Count == resourceSources.Count
+    && resourceSources.All(source => embedded.TryGetValue(source.Name, out var resource) && resource.Implementation.IsNil));
 var resourceDirectory = pe.PEHeaders.CorHeader!.ResourcesDirectory;
 var resourceSection = pe.GetSectionData(resourceDirectory.RelativeVirtualAddress);
 var resourceReport = new List<object>();
-foreach (var source in catalogSources)
+foreach (var source in resourceSources)
 {
     // The CLR stores the resource's byte count at its offset in the managed
     // resources directory, followed by the exact embedded file bytes.
@@ -116,9 +124,17 @@ foreach (var source in catalogSources)
         throw new InvalidDataException("Invalid embedded resource length for " + source.Name);
     string hash = Sha256(reader.ReadBytes(byteCount));
     string expected = source.Path is null ? source.PinnedHash : Sha256(File.ReadAllBytes(source.Path));
-    Require("embedded catalog matches verified source bytes for " + source.Name, hash == expected);
-    resourceReport.Add(new { name = source.Name, bytes = byteCount, sha256 = hash, expectedSha256 = expected,
-        sourcePath = source.Path is null ? null : Path.GetFullPath(source.Path) });
+    if (source.PinnedHash.Length > 0 && source.Path is not null)
+        Require("source resource matches pinned hash for " + source.Name, expected == source.PinnedHash);
+    Require("embedded resource matches verified source bytes for " + source.Name, hash == expected);
+    resourceReport.Add(new
+    {
+        name = source.Name,
+        bytes = byteCount,
+        sha256 = hash,
+        expectedSha256 = expected,
+        sourcePath = source.Path is null ? null : Path.GetFullPath(source.Path)
+    });
 }
 
 var opcodes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.FieldType == typeof(OpCode))
@@ -126,6 +142,9 @@ var opcodes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Stati
 var calls = new List<(string Caller, string Owner, string Name)>();
 var literals = new HashSet<string>(StringComparer.Ordinal);
 var methodLiterals = new List<(string Caller, string Value)>();
+var discoveryProfileReaders = new HashSet<string>(StringComparer.Ordinal);
+int discoveryProfileFlag = MetadataTokens.GetToken(types[s1Namespace + ".ToranPrivateSlots"].GetFields()
+    .Single(h => md.GetString(md.GetFieldDefinition(h).Name) == "DiscoveryPlayer"));
 (string Owner, string Name) MethodTarget(EntityHandle handle)
 {
     if (handle.Kind == HandleKind.MethodSpecification) return MethodTarget(md.GetMethodSpecification((MethodSpecificationHandle)handle).Method);
@@ -142,39 +161,42 @@ var methodLiterals = new List<(string Caller, string Value)>();
     return ("", "");
 }
 foreach (var type in types)
-foreach (var handle in type.Value.GetMethods())
-{
-    var method = md.GetMethodDefinition(handle);
-    if (method.RelativeVirtualAddress == 0) continue;
-    var reader = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
-    string caller = type.Key + "." + md.GetString(method.Name);
-    while (reader.RemainingBytes > 0)
+    foreach (var handle in type.Value.GetMethods())
     {
-        ushort code = reader.ReadByte();
-        if (code == 0xfe) code = (ushort)(0xfe00 | reader.ReadByte());
-        var op = opcodes[code];
-        switch (op.OperandType)
+        var method = md.GetMethodDefinition(handle);
+        if (method.RelativeVirtualAddress == 0) continue;
+        var reader = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
+        string caller = type.Key + "." + md.GetString(method.Name);
+        while (reader.RemainingBytes > 0)
         {
-            case OperandType.InlineNone: break;
-            case OperandType.ShortInlineBrTarget: case OperandType.ShortInlineI: case OperandType.ShortInlineVar: reader.Offset += 1; break;
-            case OperandType.InlineVar: reader.Offset += 2; break;
-            case OperandType.InlineI8: case OperandType.InlineR: reader.Offset += 8; break;
-            case OperandType.InlineSwitch: int count = reader.ReadInt32(); reader.Offset += checked(count * 4); break;
-            case OperandType.InlineString:
-                string literal = md.GetUserString(MetadataTokens.UserStringHandle(reader.ReadInt32() & 0xffffff));
-                literals.Add(literal); methodLiterals.Add((caller, literal)); break;
-            case OperandType.InlineMethod:
-                var target = MetadataTokens.EntityHandle(reader.ReadInt32());
-                if (op == OpCodes.Call || op == OpCodes.Callvirt)
-                {
-                    var called = MethodTarget(target);
-                    calls.Add((caller, called.Owner, called.Name));
-                }
-                break;
-            default: reader.Offset += 4; break;
+            ushort code = reader.ReadByte();
+            if (code == 0xfe) code = (ushort)(0xfe00 | reader.ReadByte());
+            var op = opcodes[code];
+            switch (op.OperandType)
+            {
+                case OperandType.InlineNone: break;
+                case OperandType.ShortInlineBrTarget: case OperandType.ShortInlineI: case OperandType.ShortInlineVar: reader.Offset += 1; break;
+                case OperandType.InlineVar: reader.Offset += 2; break;
+                case OperandType.InlineI8: case OperandType.InlineR: reader.Offset += 8; break;
+                case OperandType.InlineSwitch: int count = reader.ReadInt32(); reader.Offset += checked(count * 4); break;
+                case OperandType.InlineString:
+                    string literal = md.GetUserString(MetadataTokens.UserStringHandle(reader.ReadInt32() & 0xffffff));
+                    literals.Add(literal); methodLiterals.Add((caller, literal)); break;
+                case OperandType.InlineField:
+                    if (reader.ReadInt32() == discoveryProfileFlag && op == OpCodes.Ldsfld) discoveryProfileReaders.Add(caller);
+                    break;
+                case OperandType.InlineMethod:
+                    var target = MetadataTokens.EntityHandle(reader.ReadInt32());
+                    if (op == OpCodes.Call || op == OpCodes.Callvirt)
+                    {
+                        var called = MethodTarget(target);
+                        calls.Add((caller, called.Owner, called.Name));
+                    }
+                    break;
+                default: reader.Offset += 4; break;
+            }
         }
     }
-}
 foreach (var facade in new[] {
     (Type: s1Namespace + ".AvatarPlugin", Property: "ConfiguredJoiningEquipment"),
     (Type: s2Namespace + ".Gsd2Plugin", Property: "JoiningEquipment")
@@ -196,12 +218,20 @@ Require("S1 runtime calls the compiled inventory adapter and saved binding store
     && calls.Any(call => call.Owner == s1Namespace + ".JoiningEquipmentBindingStore" && call.Name == "Write"));
 Require("S2 recruitment transaction calls the compiled compatible-equipment planner", calls.Any(call => call.Caller == s2Namespace + ".Gsd2Runtime.ObserveJoinedEquipment"
     && call.Owner == s2Namespace + ".Gsd2EquipmentBalance" && call.Name == "Plan"));
+const string fieldDraw = s1Namespace + ".ToranDiscoveryFieldDraw";
+Require("Toran parked hull uses the native field draw bridge for the nullable offset",
+    calls.Any(c => c.Caller == s1Namespace + ".ToranDiscoveryAirship.DrawParked" && c.Owner == fieldDraw && c.Name == "Draw")
+    && calls.Any(c => c.Caller == fieldDraw + ".Draw" && c.Owner == "Il2CppInterop.Runtime.IL2CPP" && c.Name == "il2cpp_runtime_invoke")
+    && !calls.Any(c => c.Caller.StartsWith(s1Namespace + ".ToranDiscovery", StringComparison.Ordinal)
+        && c.Owner == "AnimeSpriteManager" && c.Name == "Put2DAnime_Field"));
 Require("no broad PatchAll call in combined assembly", !calls.Any(c => c.Name == "PatchAll"));
 Require("one explicit patch-class dispatcher", calls.Where(c => c.Name == "CreateClassProcessor")
     .SequenceEqual(new[] { (bootstrap + ".ApplyPatches", "HarmonyLib.Harmony", "CreateClassProcessor") }));
-Require("engine and dialogue installers share the one dispatcher", calls.Where(c => c.Owner == bootstrap && c.Name == "ApplyPatches")
+Require("engine and feature installers share the one dispatcher", calls.Where(c => c.Owner == bootstrap && c.Name == "ApplyPatches")
     .Select(c => c.Caller).OrderBy(name => name, StringComparer.Ordinal)
-    .SequenceEqual(new[] { unifiedNamespace + ".DialogueNative.Install", bootstrap + ".LoadEngine" }));
+    .SequenceEqual(new[] { unifiedNamespace + ".CharacterEquipmentLocks.InstallIfEnabled", unifiedNamespace + ".DialogueNative.Install",
+        unifiedNamespace + ".S1ShopEquipment.InstallIfEnabled", unifiedNamespace + ".SaveSeedMenu.Install",
+        bootstrap + ".Load", bootstrap + ".LoadEngine" }));
 Require("one BepInEx component registration in the unified bootstrap",
     calls.Where(c => c.Owner == "BepInEx.Unity.IL2CPP.BasePlugin" && c.Name == "AddComponent")
         .Select(c => c.Caller).SequenceEqual(new[] { bootstrap + ".Load" }));
@@ -210,6 +240,328 @@ Require("one OnGUI method", types.SelectMany(p => p.Value.GetMethods().Select(h 
     .Where(name => name.EndsWith(".OnGUI", StringComparison.Ordinal)).SequenceEqual(new[] { "SuikodenRandomizer.Unified.UnifiedOverlay.OnGUI" }));
 Require("both explicit patch namespaces present", literals.Contains(s1Namespace) && literals.Contains(s2Namespace));
 var patches = Attributed("HarmonyLib.HarmonyPatch");
+bool HooksDiscovery(string patch, string nativeType, string nativeMethod)
+    => HooksS1("ToranDiscovery" + patch, nativeType, nativeMethod);
+bool HooksS1(string patch, string nativeType, string nativeMethod)
+    => Hooks(s1Namespace, "GSD1", patch, nativeType, nativeMethod);
+bool Hooks(string engine, string assembly, string patch, string nativeType, string nativeMethod)
+{
+    string name = engine + "." + patch;
+    if (!patches.Contains(name)) return false;
+    return types[name].GetCustomAttributes().Where(h => AttributeType(h) == "HarmonyLib.HarmonyPatch").Any(h =>
+    {
+        var arguments = md.GetBlobReader(md.GetCustomAttribute(h).Value);
+        if (arguments.ReadUInt16() != 1) return false;
+        var owner = arguments.ReadSerializedString()?.Split(',', StringSplitOptions.TrimEntries);
+        return owner is [var type, var module, ..] && module == assembly && type == nativeType && arguments.ReadSerializedString() == nativeMethod;
+    });
+}
+bool Calls(string caller, string owner, string method) => calls.Contains((caller, owner, method));
+Require("optional shop equipment hooks the native Suikoden I purchase phase and refreshes its item window",
+    Calls(bootstrap + ".Load", unifiedNamespace + ".S1ShopEquipment", "InstallIfEnabled")
+    && Hooks(unifiedNamespace, "GSD1", "S1ShopEquipmentPicker", "h_omise_c", "omise_kau04")
+    && Calls(unifiedNamespace + ".S1ShopEquipmentPicker+Transaction.Finish", "h_omise_c", "make_item_window"));
+Require("equipment lock adapters target both native menus through the optional installer",
+    Calls(bootstrap + ".Load", unifiedNamespace + ".CharacterEquipmentLocks", "InstallIfEnabled")
+    && new[] { "command_soubi00", "command_soubi01", "command_soubi02", "command_soubi03" }
+        .All(method => methodLiterals.Contains((unifiedNamespace + ".S1EquipmentMenuLocks.Targets", method)))
+    && Hooks(unifiedNamespace, "GSD1", "S1RuneMenuLocks", "h_monsyo_c", "make_monsyo_window")
+    && Hooks(unifiedNamespace, "GSD1", "S1RuneRemovalLock", "h_monsyo_c", "monsyo_hazusu02")
+    && Hooks(unifiedNamespace, "GSD2", "S2EquipmentMenuLocks", "G2_SYS", "G2_eqp_chk"));
+bool HooksDiscoveryField(string patch, string method) => HooksDiscovery(patch, "Fmain_c", method);
+foreach (var (facade, runtime) in new[] {
+    (s1Namespace + ".AvatarPlugin", s1Namespace + ".AvatarRuntime"),
+    (s2Namespace + ".Gsd2Plugin", s2Namespace + ".Gsd2Runtime") })
+{
+    Require("New and restored campaigns use save-bound story settings in " + runtime,
+        Calls(facade + ".Configure", unifiedNamespace + ".StoryRandomizerConfiguration", "Read") &&
+        Calls(runtime + ".BeginStoryRules", facade, "get_StoryRules") &&
+        Calls(runtime + ".SaveStoryRules", "SuikodenRandomizer.Core.Discovery.StoryRandomizerRules", "Store") &&
+        Calls(runtime + ".RestoreStoryRules", "SuikodenRandomizer.Core.Discovery.StoryRandomizerRules", "Load"));
+}
+Require("Suikoden II chest shuffle is attached to the native treasure getter and reads the saved option",
+    Hooks(s2Namespace, "GSD2", "Gsd2CampaignChests", "BootProgram", "GetTakaraItemTableData") &&
+    Calls(s2Namespace + ".Gsd2CampaignChests.Postfix", s2Namespace + ".Gsd2Runtime", "get_ShuffleStoryChests"));
+Require("Open World binds all five independent recruit options in the installed host",
+    new[] { "ShuffleRecruitRunes", "ShuffleRecruitEquipment", "ShuffleRecruitItems", "ShuffleRecruitStats", "ShuffleRecruitWeaponLevels" }
+        .All(key => methodLiterals.Contains((s1Namespace + ".ToranOpenWorldConfiguration.Configure", key))
+            && Calls(s1Namespace + ".ToranOpenWorldConfiguration.Configure", "SuikodenRandomizer.Core.Discovery.OpenWorldOptions", "get_" + key)));
+Require("Open World selects the opening fighters and forms the native Gregminster party in the New Game callback",
+    Calls(s1Namespace + ".ToranCampaign.BeforeInit", "SuikodenRandomizer.Core.Avatars.AvatarShuffleProfile", "GetOpenWorldStartingRoles")
+    && Calls(s1Namespace + ".ToranCampaign.BeforeInit", s1Namespace + ".ToranDiscoveryWorld", "SetStartingParty"));
+Require("Open World reads native level-one fighter templates and applies the recruit kit in the avatar transaction",
+    Calls(s1Namespace + ".ToranRecruitInitialization.ReadStartingFighters", "Default_c", "get_default_data")
+    && calls.Any(c => c.Owner == s1Namespace + ".ToranRecruitLoadout" && c.Name == "Apply" &&
+        c.Caller.Contains("PrepareOpenWorldFighters", StringComparison.Ordinal))
+    && calls.Any(c => c.Owner == "G_monsyo_h" && c.Name == "calc_magic_point" &&
+        c.Caller.Contains("PrepareOpenWorldFighters", StringComparison.Ordinal)));
+Require("Open World checks the native fountain spawn and routes field and story entrances to the castle ruins",
+    HooksDiscovery("FountainPatch", "Village_c", "InitPlayer")
+    && HooksDiscovery("CastleEntrancePatch", "Fmain_c", "VillageEnterCheck")
+    && HooksDiscovery("CastleTransferPatch", "Event_c", "SetEventMap"));
+Require("Open World prepares the Teien workshop scripts on room entry and selects the current recruit response on interaction",
+    HooksDiscovery("Passages", "EVENT_VL", "CopyFrom")
+    && Calls(s1Namespace + ".ToranDiscoveryPassages.Postfix", s1Namespace + ".ToranDiscoveryKamandol", "Prepare")
+    && HooksDiscovery("TeienTalk", "Event_c", "GoEventCommand")
+    && Calls(s1Namespace + ".ToranDiscoveryTeienTalk.Prefix", s1Namespace + ".ToranDiscoveryKamandol", "OnTalk"));
+const string nativeDialogue = s1Namespace + ".ToranNativeDialogue";
+const string nativeMessage = "Share.UI.Window.UIMessageWindow";
+const string campaign = s1Namespace + ".ToranCampaign";
+Require("Open World displays and advances the S1 message prefab from the active Unity frame",
+    Calls(unifiedNamespace + ".UnifiedOverlay.Update", nativeDialogue, "Update")
+    && Calls(nativeDialogue + ".Update", nativeMessage, "CreateUIMessageWindow")
+    && Calls(nativeDialogue + ".Open", nativeMessage, "OpenMessageWindow")
+    && Calls(nativeDialogue + ".DisplayPage", nativeMessage, "AddMessageText")
+    && Calls(nativeDialogue + ".DisplayPage", nativeMessage, "SetKaigyouCode")
+    && Calls(nativeDialogue + ".DisplayPage", nativeMessage, "SetInputWaitImage")
+    && Calls(nativeDialogue + ".Update", "GRInputManager", "IsOn")
+    && Calls(nativeDialogue + ".Update", nativeMessage, "CloseWindow")
+    && Calls(nativeDialogue + ".Update", s1Namespace + ".ToranDialogueInput", "Ready")
+    && HooksDiscovery("DialogueVillageInput", "Village_c", "NewPlayerMove")
+    && HooksDiscovery("DialogueFieldInput", "Fmain_c", "padReaction")
+    && HooksDiscovery("DialogueInput", "Pad", "PadUpdate")
+    && Calls(s1Namespace + ".ToranDiscoveryDialogueInput.Postfix", s1Namespace + ".ToranDialogueInput", "FilterPad")
+    && Calls(s1Namespace + ".ToranDiscoveryDialogueInput.Postfix", nativeDialogue, "get_OwnsInput")
+    && Calls(nativeDialogue + ".Update", s1Namespace + ".ToranDialogueInput", "Acknowledge")
+    && Calls(s1Namespace + ".ToranDialogueInput.Ready", "UIManager", "get_IsFadeInEnd")
+    && !types[s1Namespace + ".ToranDiscoveryDialogueInput"].GetMethods().Select(md.GetMethodDefinition)
+        .Any(m => m.GetCustomAttributes().Any(a => AttributeType(a) == "HarmonyLib.HarmonyPrefix")));
+Require("Local conversations, fountain, chest receipts, victory and palace gates use native dialogue",
+    HooksDiscovery("FinaleTalk", "Event_c", "GoEventCommand")
+    && HooksDiscovery("SealTalk", "Event_c", "GoEventCommand")
+    && !types.ContainsKey(s1Namespace + ".ToranDiscoveryDockSignPatch")
+    && HooksDiscovery("FountainMessage", "Event_c", "SetEventMsg")
+    && Hooks(s1Namespace, "GSDShare", "ToranDiscoveryFountainText", "TextMasterData", "GetSystemText")
+    && Calls(s1Namespace + ".ToranDiscoveryFountainText.Postfix", s1Namespace + ".ToranFountainContact", "Replace")
+    && Calls(s1Namespace + ".ToranFountainContact.Answer", campaign, "OpenFinale")
+    && Calls(campaign + ".MeetSealKeeper", campaign, "Notify")
+    && Calls(s1Namespace + ".AvatarKeyItemChest.Prefix", campaign, "Notify")
+    && !Calls(s1Namespace + ".AvatarKeyItemChest.Postfix", s1Namespace + ".AvatarKeyItems", "TryAnnouncePickup")
+    && Calls(s1Namespace + ".ToranDiscoverySealTalk.Prefix", campaign, "get_LocalSites")
+    && Calls(s1Namespace + ".ToranDiscoverySealTalk.Prefix", campaign, "Notify")
+    && Calls(s1Namespace + ".ToranDiscoveryGear.Update", campaign, "Notify")
+    && !types[s1Namespace + ".ToranDiscoveryGear"].GetMethods().Select(md.GetMethodDefinition)
+        .Any(m => md.GetString(m.Name) == "Draw")
+    && !Calls(campaign + ".ConfirmStart", campaign, "Hint") && !Calls(campaign + ".ConfirmStart", campaign, "Notify")
+    && Calls(campaign + ".CompleteBoss", campaign, "Notify")
+    && Calls(s1Namespace + ".ToranDiscoveryFinale.CheckPassage", campaign, "NotifyAtPassage")
+    && !HooksDiscovery("ChestTrail", "Event_c", "GoEventForm")
+    && HooksDiscovery("FlightMessage", "Event_c", "SetEventMsg")
+    && Calls(s1Namespace + ".ToranDiscoveryFountainText.Postfix", s1Namespace + ".ToranDiscoveryFlightMessage", "Replace")
+    && Calls(s1Namespace + ".ToranDiscoveryPassages.Postfix", s1Namespace + ".ToranIslandPassage", "Prepare")
+    && Calls(s1Namespace + ".ToranDiscoveryBoss.CheckDoor", campaign, "NotifyAtPassage"));
+Require("Airship navigation uses native audio without a text overlay",
+    Calls(s1Namespace + ".ToranDiscoveryAirship.DeclineLanding", "P_sound_c", "Qsd_call")
+    && !calls.Any(c => c.Caller.StartsWith(s1Namespace + ".ToranDiscoveryAirship.", StringComparison.Ordinal) &&
+        c.Owner == campaign && (c.Name == "Notify" || c.Name == "Hint")));
+Require("Open World observes the original membership and party commands",
+    HooksDiscovery("Recruit", "Event_c", "eventMemberIn")
+    && HooksDiscovery("StoryParty", "Event_c", "eventCommandFunction")
+    && !HooksDiscovery("RecruitTalk", "Event_c", "GoEventCommand")
+    && !HooksDiscovery("RecruitSprite", "Village_c", "h2DACreate"));
+Require("Open World uses seed-specific field invitations, including the native answer and repeat controls",
+    HooksS1("ToranRecruitInvitation", "Event_c", "SetEventMsg2")
+    && HooksS1("ToranRecruitRepeat", "Event_c", "GoEventCommand")
+    && Calls(s1Namespace + ".ToranDiscoveryFountainText.Postfix", s1Namespace + ".ToranRecruitInvitation", "Replace")
+    && Calls(s1Namespace + ".ToranDiscoveryAutomaticRecruits.Place", s1Namespace + ".ToranDiscoveryAutomaticRecruits", "Invitation")
+    && Calls(s1Namespace + ".ToranDiscoveryAutomaticRecruits.Available", s1Namespace + ".ToranOpenParty", "IsLost")
+    && Calls(s1Namespace + ".ToranDiscoveryAutomaticRecruits.Available", s1Namespace + ".ToranOpenParty", "IsRecruited"));
+Require("Open World enables the native field map and resolves the overlapping Great Forest gate before village load",
+    HooksDiscoveryField("FieldMap", "smap_chk") && HooksDiscoveryField("ForestEntrance", "fieldClose")
+    && Calls(s1Namespace + ".ToranDiscoveryForestEntrance.Postfix", s1Namespace + ".ToranFlightRoutes", "TryProject"));
+Require("Open World checks field asset ownership before native teardown",
+    Calls(s1Namespace + ".ToranDiscoveryParkedHullExitPatch.Prefix", s1Namespace + ".ToranDiscoveryFieldMap", "BeforeFieldExit")
+    && Calls(s1Namespace + ".ToranDiscoveryFieldMap.BeforeFieldExit", "Fmain_c", "get_smap")
+    && Calls(s1Namespace + ".ToranDiscoveryFieldMap.BeforeFieldExit", "Fmain_c", "get_f_work"));
+Require("Save rows resolve the saved party and use native names independently of the active campaign",
+    Calls(unifiedNamespace + ".SaveSeedMenu.Refresh", s1Namespace + ".AvatarPresentation", "SavedPartyName")
+    && calls.Any(c => c.Caller.StartsWith(unifiedNamespace + ".SaveSeedMenu", StringComparison.Ordinal) &&
+        c.Owner == s1Namespace + ".AvatarRuntime" && c.Name == "ReadSavedMenu"));
+Require("Party Items defers to Warehouse while the extra inventory row is selected",
+    Calls(s1Namespace + ".AvatarPartyItems.OpenIfOnlyCustom", s1Namespace + ".WarehouseMenu", "OwnsPicker"));
+Require("The key chest and ordinary shuffle handlers both use the Open World reward plan",
+    HooksS1("AvatarKeyItemChest", "Event_c", "eventItem") && HooksS1("AvatarTreasureItemPatch", "Event_c", "eventItem")
+    && Calls(s1Namespace + ".AvatarKeyItemChest.Prefix", s1Namespace + ".ToranDiscoveryChest", "CreditKeyChest")
+    && Calls(s1Namespace + ".AvatarTreasureItemPatch.Prefix", s1Namespace + ".AvatarTreasureItemPatch", "FindWorldRewards"));
+Require("The Open World Party row drives Mathiu's native selector without the castle transitions",
+    HooksDiscovery("MathiuCandidates", "Teventf4_c", "setWorkData")
+    && HooksDiscovery("MathiuResident", "P_player_c", "LoadPlayer")
+    && Calls(s1Namespace + ".ToranPartyMenu.Run", s1Namespace + ".ToranMathiuMenu", "Update")
+    && Calls(s1Namespace + ".ToranMathiuMenu.Update", "Teventf4_c", "member_main01")
+    && Calls(s1Namespace + ".ToranMathiuMenu.Update", "Teventf4_c", "member_main02")
+    && !Calls(s1Namespace + ".ToranMathiuMenu.Update", "Teventf4_c", "member_main00")
+    && !Calls(s1Namespace + ".ToranMathiuMenu.Update", "Teventf4_c", "member_main99"));
+Require("Mathiu's Add and Remove renderers receive the field controller and release it after each native step",
+    Calls(s1Namespace + ".ToranMathiuMenu.Update", "GlobalWork", "get_teventf4_c")
+    && calls.Count(call => call.Caller == s1Namespace + ".ToranMathiuMenu.Update"
+        && call.Owner == "GlobalWork" && call.Name == "set_teventf4_c") == 2);
+Require("Open World uses the native field party menu and both battle KO handlers",
+    HooksS1("CampaignPartyCommand", "G_cmd_c", "field_command")
+    && HooksS1("CampaignPartyKnockout", "BattleBase", "dead_player")
+    && HooksS1("CampaignPartyCharacterKnockout", "BattleBase", "dead_chara"));
+var partyListCalls = calls.Where(call => call.Caller.StartsWith(s1Namespace + ".ToranPartyMenu.", StringComparison.Ordinal)
+    && call.Owner == "ShareUI.UIWindowListTop");
+Require("Suikoden I Party uses exclusive selection for its native menu rows",
+    partyListCalls.Any(call => call.Name == "SetSelectOneCell") && !partyListCalls.Any(call => call.Name == "SetSelectCell"));
+Require("Open World captures the encounter, records wipe casualties and handles the native Continue decision",
+    HooksS1("CampaignWipeStart", "BattleBase", "battle")
+    && HooksS1("CampaignWipeExit", "BattleBase", "battle_end_free")
+    && HooksS1("CampaignWipeContinue", "BattleBase", "battle_game_over")
+    && calls.Any(c => c.Caller.StartsWith(s1Namespace + ".ToranDiscoveryWipe", StringComparison.Ordinal)
+        && c.Owner == s1Namespace + ".ToranOpenParty" && c.Name == "CanRecoverWipe")
+    && calls.Any(c => c.Caller.StartsWith(s1Namespace + ".ToranDiscoveryWipe", StringComparison.Ordinal)
+        && c.Owner == s1Namespace + ".ToranOpenParty" && c.Name == "RestoreWipeParty"));
+Require("Open World tracks scripted encounter progress and permits a deliberate retry after a recovered wipe",
+    HooksDiscovery("WipeEventBegin", "Event_c", "GoEventCommand")
+    && HooksDiscovery("WipeEventDispatch", "Event_c", "eventCommandFunction")
+    && HooksDiscovery("WipeEventCleanup", "BattleBase", "battle_end_free")
+    && HooksDiscovery("WipeEventForm", "Event_c", "GoEventForm")
+    && HooksDiscovery("WipeEventLeave", "Event_c", "SetEventMap"));
+Require("S1 campaigns prepare native shops and scope buy prices to the selected counter",
+    HooksS1("S1Shops", "h_omise_c", "init_omise")
+    && Calls(s1Namespace + ".S1Shops.Open", s1Namespace + ".AvatarRuntime", "get_IsAdmitted")
+    && Calls(s1Namespace + ".S1Shops.Open", s1Namespace + ".AvatarRuntime", "get_CampaignRules")
+    && patches.Contains(s1Namespace + ".S1ShopPurchasePatch")
+    && HooksS1("S1ShopExitPatch", "h_omise_c", "omise_exit"));
+Require("S2 campaigns scope shop stock, scheduled rare finds and buy quotes to native counters",
+    Hooks(s2Namespace, "GSD2", "Gsd2Shops", "dougu", "ShopDouguInit")
+    && Hooks(s2Namespace, "GSD2", "Gsd2ShopRareFinds", "dougu", "SDHoridashiCheck")
+    && Hooks(s2Namespace, "GSD2", "Gsd2ShopPrice", "G2_SYS", "G2_item_value")
+    && Calls(s2Namespace + ".Gsd2Shops.StockPlan", s2Namespace + ".Gsd2Runtime", "get_IsAdmitted")
+    && Calls(s2Namespace + ".Gsd2Shops.StockPlan", s2Namespace + ".Gsd2Runtime", "get_CampaignRules")
+    && Calls(s2Namespace + ".Gsd2ShopPrice.Postfix", s2Namespace + ".Gsd2Runtime", "get_IsAdmitted")
+    && Calls(s2Namespace + ".Gsd2ShopPrice.Postfix", "SuikodenRandomizer.Core.Discovery.OpenWorldOptions", "get_ShufflePrices")
+    && patches.Contains(s2Namespace + ".Gsd2ShopPurchase"));
+Require("S1 displays acquired custom items in the native Party Items screen",
+    HooksS1("AvatarPartyItemsList", "G_cmd_c", "make_party_item_window")
+    && HooksS1("AvatarPartyItemsOpen", "G_cmd_c", "command_dougu01")
+    && Calls(s1Namespace + ".AvatarPartyItems.Refresh", s1Namespace + ".AvatarKeyItems", "Names")
+    && Calls(s1Namespace + ".AvatarRuntime.get_TreasureActive", s1Namespace + ".AvatarRuntime", "get_IsAdmitted")
+    && Calls(s1Namespace + ".ToranCampaign.get_Current", s1Namespace + ".AvatarRuntime", "get_IsAdmitted")
+    && HooksS1("AvatarPartyItemsRead", "G_cmd_c", "command_dougu40"));
+Require("S1 campaigns install the original battle entry and chapter exit hooks for encounter assets",
+    HooksS1("S1EncounterPatch", "BattleBase", "battle")
+    && HooksS1("S1EncounterExitPatch", "BattleChapter", "OnDestroy"));
+Require("S1 campaigns link both item drop options and the native battle Potch reward",
+    HooksS1("S1CampaignPotch", "BattleBase", "get_monster_okane")
+    && calls.Any(c => c.Owner == "SuikodenRandomizer.Core.OpenWorld.OpenWorldDropPlan" && c.Name == "Apply"));
+Require("Open World links Kaku's dice game and the field warehouse",
+    calls.Any(c => c.Owner == s1Namespace + ".ToranDiscoveryGaspar" && c.Name == "Prepare")
+    && calls.Any(c => c.Owner == s1Namespace + ".AvatarRuntime" && c.Name == "get_HasOpenWorldWarehouse"));
+Require("Open World connects permanent key items, the fountain and the palace encounters",
+    HooksDiscovery("SealTalk", "Event_c", "GoEventCommand")
+    && HooksDiscovery("FinaleTalk", "Event_c", "GoEventCommand")
+    && HooksDiscovery("FinaleStair", "Event_c", "GoEventForm")
+    && HooksDiscovery("FinaleVictory", "BattleBase", "calc_exp")
+    && patches.Contains(s1Namespace + ".AvatarKeyItemChest"));
+Require("S1 campaigns scale the native per-fighter reward after the game computes battle experience",
+    HooksS1("S1CampaignExperience", "BattleBase", "calc_exp")
+    && Calls(s1Namespace + ".S1CampaignExperience.Postfix", "BattleBase+EXIT_WORK", "get_exp")
+    && Calls(s1Namespace + ".S1CampaignExperience.Postfix", "SuikodenRandomizer.Core.Discovery.OpenWorldOptions", "ScaleBattleExperience"));
+Require("Open World loads and saves the same campaign's party record and rules alongside its native snapshot",
+    Calls(s1Namespace + ".AvatarRuntime.SaveSurvey", s1Namespace + ".ToranOpenWorldRulesBinding", "Store")
+    && Calls(s1Namespace + ".AvatarRuntime.RestoreSurvey", s1Namespace + ".ToranOpenWorldRulesBinding", "Load")
+    && Calls(s1Namespace + ".AvatarRuntime.SaveSurvey", s1Namespace + ".ToranOpenParty", "Save")
+    && Calls(s1Namespace + ".AvatarRuntime.RestoreSurvey", s1Namespace + ".ToranOpenParty", "Restore"));
+var discoveryFilter = methodLiterals.FirstOrDefault(m => m.Value == "ToranDiscovery"
+    && m.Caller.StartsWith(bootstrap, StringComparison.Ordinal)
+    && discoveryProfileReaders.Contains(m.Caller)).Caller;
+Require("Discovery field hooks match the private engine filter and native draw, movement and cleanup methods",
+    discoveryFilter is not null && Calls(discoveryFilter, "System.String", "StartsWith")
+    && HooksDiscoveryField("FlightTickPatch", "fieldMain") && HooksDiscoveryField("FlightMovePatch", "field_atari_chk2")
+    && HooksDiscoveryField("FlightAlignmentPatch", "DispFieldBG")
+    && HooksDiscoveryField("ParkedHullPatch", "_fdraw") && HooksDiscoveryField("ParkedHullExitPatch", "field_exit")
+    && HooksDiscoveryField("MinimapExitPatch", "DestroySmap"));
+const string flightMap = s1Namespace + ".ToranFlightMinimap";
+Require("Flight minimap drops its generated textures on landing and chart teardown",
+    Calls(flightMap + ".Update", flightMap, "ReleaseOverlay") && Calls(flightMap + ".Clear", flightMap, "ReleaseOverlay")
+    && Calls(flightMap + ".ReleaseOverlay", "UnityEngine.Object", "Destroy")
+    && Calls(flightMap + ".Draw", flightMap, "MakePin") && Calls(flightMap + ".Draw", flightMap, "MakeBorderInk"));
+const string aircraft = s1Namespace + ".ToranDiscoveryAirship";
+const string terrain = s1Namespace + ".ToranFlightTerrain";
+const string handoff = s1Namespace + ".ToranFlightHandoff";
+const string ground = s1Namespace + ".ToranAirshipGround";
+Require("the native field draw hook renews the parked hull on its terrain anchor and draws the flying shadow",
+    Calls(aircraft + ".DrawParked", "UnityEngine.Transform", "SetParent")
+    && Calls(aircraft + ".DrawParked", "OPDSprite", "SetDraw")
+    && Calls(s1Namespace + ".ToranDiscoveryParkedHullPatch.Postfix", aircraft, "DrawParked")
+    && Calls(s1Namespace + ".ToranDiscoveryParkedHullPatch.Postfix", aircraft, "DrawShadow")
+    && Calls(aircraft + ".DrawShadow", s1Namespace + ".ToranAirshipShadow", "Draw"));
+Require("flight can prepare and install an HD chart inside the active field",
+    Calls(aircraft + ".FlightMove", terrain, "Anticipate") && Calls(aircraft + ".FieldTick", terrain, "TryEnter")
+    && Calls(terrain + ".TryEnter", handoff, "TrySwitch")
+    && Calls(handoff + ".TrySwitch", s1Namespace + ".ToranFlightBackground", "Take")
+    && Calls(handoff + ".TrySwitch", "Fmain_c", "DispFieldBG")
+    && !calls.Any(c => (c.Caller == terrain + ".TryEnter" || c.Caller == handoff + ".TrySwitch")
+        && c.Name is "field_exit" or "NextGameStep"));
+Require("HD chart handoffs retain the previous manager and alignment for rollback",
+    Calls(handoff + ".TrySwitch", s1Namespace + ".ToranFlightAlignment", "CaptureRollback")
+    && Calls(handoff + ".TrySwitch", "FieldBGManager", "set_m_instance")
+    && Calls(handoff + ".TrySwitch", "Fmain_c", "ElfVillageHouKaiCheck")
+    && calls.Count(c => c.Caller == handoff + ".TrySwitch" && c.Name == "Retire") == 2);
+Require("flight reads border input before native field movement and aligns the destination terrain",
+    Calls(aircraft + ".FieldTick", aircraft, "ReadBoundaryInput")
+    && Calls(handoff + ".TrySwitch", s1Namespace + ".ToranFlightAlignment", "Enter"));
+const string worldView = s1Namespace + ".ToranWorldRenderer";
+Require("HD airship advances in world coordinates and requests native terrain only at touchdown",
+    Calls(aircraft + ".TakeOff", aircraft, "BeginWorld")
+    && Calls(aircraft + ".FieldTick", aircraft, "PilotWorld")
+    && Calls(aircraft + ".PilotWorld", s1Namespace + ".ToranWorldMotion", "Advance")
+    && Calls(aircraft + ".PilotWorld", s1Namespace + ".ToranFlightWorld", "TryLanding")
+    && Calls(aircraft + ".PilotWorld", terrain, "TryEnter")
+    && Calls(aircraft + ".PilotWorld", aircraft, "Land")
+    && !Calls(aircraft + ".PilotWorld", terrain, "TryRecenter"));
+Require("the active overlay updates the installed artwork and repaints the moving world and ship",
+    Calls(unifiedNamespace + ".UnifiedOverlay.Update", worldView, "Update")
+    && Calls(unifiedNamespace + ".UnifiedOverlay.OnGUI", aircraft, "DrawWorld")
+    && Calls(aircraft + ".DrawWorld", worldView, "Draw")
+    && Calls(worldView + ".Update", s1Namespace + ".ToranWorldArt", "Request")
+    && Calls(worldView + ".Draw", s1Namespace + ".ToranWorldHull", "DrawRegion")
+    && Calls(worldView + ".Draw", s1Namespace + ".ToranWorldHull", "Draw"));
+const string worldArt = s1Namespace + ".ToranWorldArt";
+Require("HD texture capture uses native RGBA readback and releases the temporary target",
+    Calls(worldArt + ".Read", "UnityEngine.Texture2D", "ReadPixels")
+    && Calls(worldArt + ".Read", "UnityEngine.Texture2D", "GetRawImageDataSize")
+    && Calls(worldArt + ".Read", "UnityEngine.Texture2D", "GetWritableImageData")
+    && Calls(worldArt + ".Read", "UnityEngine.RenderTexture", "ReleaseTemporary")
+    && !calls.Any(c => c.Caller.StartsWith(worldArt, StringComparison.Ordinal)
+        && c.Owner == "UnityEngine.Rendering.AsyncGPUReadback"));
+Require("flight avoids reconstructed draw wrappers with incompatible IL2CPP texture arguments",
+    calls.Any(c => c.Caller.StartsWith(s1Namespace + ".ToranWorldHull.", StringComparison.Ordinal)
+        && c.Owner == "UnityEngine.GUI" && c.Name == "DrawTexture")
+    && !calls.Any(c => c.Caller.StartsWith(s1Namespace + ".ToranWorld", StringComparison.Ordinal)
+        && ((c.Owner == "UnityEngine.GUI" && c.Name == "DrawTextureWithTexCoords")
+            || (c.Owner == "UnityEngine.Graphics" && c.Name == "DrawTexture"))));
+Require("HD flight preloads detailed overlaps and aligns scenery during flight and descent",
+    Calls(aircraft + ".FieldTick", terrain, "TryRecenter")
+    && Calls(terrain + ".TryRecenter", s1Namespace + ".ToranFlightScenery", "TryOverlap")
+    && Calls(terrain + ".Anticipate", s1Namespace + ".ToranFlightScenery", "LookAhead")
+    && Calls(aircraft + ".DrawShadow", s1Namespace + ".ToranFlightAlignment", "Update")
+    && Calls(aircraft + ".Land", s1Namespace + ".ToranFlightAlignment", "Descend")
+    && Calls(aircraft + ".CancelLanding", s1Namespace + ".ToranFlightAlignment", "CancelDescent"));
+Require("touchdown prepares the destination encounter scene inside the current field",
+    Calls(aircraft + ".Land", s1Namespace + ".ToranLandingBattle", "PrepareForLanding")
+    && !calls.Any(c => c.Caller == aircraft + ".Land" && c.Name is "field_exit" or "NextGameStep"));
+Require("the flying shadow follows the terrain and the pilot control checks the landing tile",
+    Calls(s1Namespace + ".ToranAirshipShadow.Draw", s1Namespace + ".ToranAirshipSurface", "InFrontOfGround")
+    && !types.ContainsKey(s1Namespace + ".ToranLandingMarkers")
+    && Calls(aircraft + ".FieldTick", ground, "TryTarget"));
+const string pilotInput = s1Namespace + ".ToranAirshipInput";
+Require("the field checks island moorings before transferring from the fishing boat to the parked airship",
+    Calls(aircraft + ".FieldTick", aircraft, "TryBoardingTile")
+    && Calls(aircraft + ".TryBoardingTile", s1Namespace + ".ToranIslandMoorings", "TryBoard")
+    && Calls(aircraft + ".FieldTick", aircraft, "TakeOff"));
+Require("boarding and landing read the remapped controller and keyboard edges",
+    calls.Any(c => c.Caller == pilotInput + ".SamplePress" && c.Name == "get_GamePadBase")
+    && calls.Any(c => c.Caller == pilotInput + ".SamplePress" && c.Name == "get_KeybordBase")
+    && calls.Count(c => c.Caller == pilotInput + ".SamplePress" && c.Name == "get_Square") == 2
+    && Calls(pilotInput + ".SamplePress", "UnityEngine.InputSystem.InputAction", "WasPressedThisFrame"));
+Require("the render loop and field sample the same single-use airship press",
+    Calls("SuikodenRandomizer.Unified.UnifiedOverlay.Update", pilotInput, "Update")
+    && Calls(pilotInput + ".Update", pilotInput, "SamplePress")
+    && Calls(pilotInput + ".TakePress", pilotInput, "SamplePress")
+    && Calls(aircraft + ".FieldTick", pilotInput, "SetContext")
+    && Calls(aircraft + ".FieldTick", pilotInput, "TakePress"));
 var dialogueGroups = new Dictionary<string, string[]>
 {
     ["GSD1"] = new[] { "DialogueS1EventMessagePatch", "DialogueS1EventMessage2Patch", "DialogueS1BacklogPatch",
@@ -219,10 +571,27 @@ var dialogueGroups = new Dictionary<string, string[]>
 };
 var expectedDialoguePatches = dialogueGroups.Values.SelectMany(names => names)
     .Select(name => unifiedNamespace + "." + name).ToHashSet(StringComparer.Ordinal);
+var expectedSaveMenuPatches = new[] { unifiedNamespace + ".SaveSeedMenuInitPatch", unifiedNamespace + ".SaveSeedMenuRowPatch" };
+var expectedEquipmentPatches = new[] { "S1EquipmentMenuLocks", "S1RuneMenuLocks", "S1RuneRemovalLock", "S2EquipmentMenuLocks",
+    "S1ShopEquipmentPicker", "S1ShopEquipmentReset" }
+    .Select(name => unifiedNamespace + "." + name);
+var expectedUnifiedPatches = expectedDialoguePatches.Concat(expectedSaveMenuPatches).Concat(expectedEquipmentPatches).ToHashSet(StringComparer.Ordinal);
 string PatchNamespace(string name) => md.GetString(types[name].Namespace);
-Require("exactly twelve allowed declarative dialogue patch classes", expectedDialoguePatches.SetEquals(patches.Where(name => PatchNamespace(name) == unifiedNamespace)));
-Require("declarative patches stay in exact engine namespaces or the dialogue allowlist", patches.All(name =>
-    PatchNamespace(name) == s1Namespace || PatchNamespace(name) == s2Namespace || expectedDialoguePatches.Contains(name)));
+Require("only allowed dialogue, save menu and equipment patches in the unified namespace",
+    expectedUnifiedPatches.SetEquals(patches.Where(name => PatchNamespace(name) == unifiedNamespace)));
+Require("declarative patches stay in exact engine namespaces or the unified allowlist", patches.All(name =>
+    PatchNamespace(name) == s1Namespace || PatchNamespace(name) == s2Namespace || expectedUnifiedPatches.Contains(name)));
+// No live-qualified cross-actor attack callbacks remain. Assert the actual
+// combined host has neither the Harmony detour nor any native callback reference
+// (including delegate creation) or call into the historical candidate planner.
+var unqualifiedAttackMethods = new HashSet<string>(StringComparer.Ordinal)
+{
+    "mf_ain_func", "gig_func", "mf_sni_func", "mf_doz_doragon_func", "sor_func", "unz_func", "coc_func", "sos_func"
+};
+Require("unqualified Seven Seals attack callback detours and calls absent from combined host",
+    !types.ContainsKey(s1Namespace + ".S1ElementalAttackPatch") &&
+    !md.MemberReferences.Any(h => unqualifiedAttackMethods.Contains(md.GetString(md.GetMemberReference(h).Name))) &&
+    !types[s1Namespace + ".ToranEncounterPlan"].GetMethods().Any(h => md.GetString(md.GetMethodDefinition(h).Name) is "Mix" or "NativeAttack"));
 Require("both engine patch sets included", patches.Any(name => PatchNamespace(name) == s1Namespace) && patches.Any(name => PatchNamespace(name) == s2Namespace));
 Require("ownership checks compiled into both engines", calls.Count(c => c.Name == "get_OwnsExecution") >= 2);
 Require("suspension calls compiled into host", calls.Count(c => c.Caller == "SuikodenRandomizer.Unified.UnifiedPlugin.Observe" && c.Name == "SuspendExecution") == 2);
@@ -233,12 +602,22 @@ Require("host uses native game selection and both loaded roots", calls.Count(c =
     && calls.Count(c => c.Caller == "SuikodenRandomizer.Unified.UnifiedPlugin.Observe" && c.Name == "get_isLoaded") == 2
     && calls.Any(c => c.Caller == "SuikodenRandomizer.Unified.UnifiedPlugin.Observe" && c.Name == "ObserveGameContext"));
 
-var report = new { schemaVersion = 2, status = "passed", checks, checksPassed = checks.Count,
-    assemblySha256 = Sha256(File.ReadAllBytes(args[0])), assemblyVersion = assemblyVersion.ToString(),
-    pluginClasses = plugins, patchClassCounts = patches.GroupBy(name => PatchNamespace(name) == s1Namespace ? "GSD1"
-        : PatchNamespace(name) == s2Namespace ? "GSD2" : "Dialogue").ToDictionary(g => g.Key, g => g.Count()),
+var report = new
+{
+    schemaVersion = 2,
+    status = "passed",
+    checks,
+    checksPassed = checks.Count,
+    assemblySha256 = Sha256(File.ReadAllBytes(args[0])),
+    assemblyVersion = assemblyVersion.ToString(),
+    pluginClasses = plugins,
+    patchClassCounts = patches.GroupBy(name => PatchNamespace(name) == s1Namespace ? "GSD1"
+        : PatchNamespace(name) == s2Namespace ? "GSD2" : expectedDialoguePatches.Contains(name) ? "Dialogue"
+        : expectedSaveMenuPatches.Contains(name) ? "SaveMenu" : "Equipment").ToDictionary(g => g.Key, g => g.Count()),
     dialoguePatchClassCounts = dialogueGroups.ToDictionary(group => group.Key, group => group.Value.Length),
     embeddedDialogueCatalogs = resourceReport,
-    targetCodeExecuted = false, scope = "Read-only PE metadata/CIL audit; no game/native assemblies loaded as executable code." };
+    targetCodeExecuted = false,
+    scope = "Read-only PE metadata/CIL audit; no game/native assemblies loaded as executable code."
+};
 File.WriteAllText(args[1], JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }) + "\n");
 Console.WriteLine(checks.Count + "/" + checks.Count + " combined-host PE checks passed; target code was not executed.");

@@ -66,10 +66,12 @@ internal sealed partial class AvatarRuntime
         return true;
     }
 
+    private static FixedRosterBinding? ReadFixedRosterBinding(GSD1.SaveDataManager.SaveData save, string identity)
+        => FixedRosterBindingStore.HasBindings ? FixedRosterBindingStore.Read(FixedRosterBindingStore.ComputeIdentity(save, identity)) : null;
+
     private bool TryLoadFixedRoster(GSD1.SaveDataManager.SaveData save, string identity)
     {
-        if (!FixedRosterBindingStore.HasBindings) return false;
-        var binding = FixedRosterBindingStore.Read(FixedRosterBindingStore.ComputeIdentity(save, identity));
+        var binding = ReadFixedRosterBinding(save, identity);
         if (binding is null) return false;
         var profile = FixedRosterProfile.CreateChosen(binding.Companions);
         _fixedAssignments = FixedRosterAssignments.Restore(profile, binding.Assignments);
@@ -99,10 +101,11 @@ internal sealed partial class AvatarRuntime
         if (!IsActive) throw new InvalidOperationException("Suikoden I campaign is not active in this execution epoch.");
         if (_fixedProfile is null)
         {
-            if (FixedRosterBindingStore.HasBindings
-                && FixedRosterBindingStore.Read(FixedRosterBindingStore.ComputeIdentity(save, identity)) is not null)
+            if (ReadFixedRosterBinding(save, identity) is not null)
                 throw new InvalidOperationException("This snapshot already belongs to a fixed roster campaign.");
             AvatarBindingStore.Write(Profile, State, identity);
+            SaveSurvey(identity);
+            SaveStoryRules(identity);
             return identity;
         }
 
@@ -122,6 +125,7 @@ internal sealed partial class AvatarRuntime
             CompanionStates = states,
             RoleBases = _fixedStoryBases
         });
+        SaveStoryRules(identity);
         return fixedIdentity;
     }
 
@@ -217,14 +221,24 @@ internal sealed partial class AvatarRuntime
         try
         {
             if (!_fixedStarted && !_fixedResume)
+            {
+                Action<GSD1.PLAYER_DATA, GSD1.PLAYER_BASE>? rollStoryFighter = null;
+                PrepareStoryRecruitRolls(ref rollStoryFighter);
                 foreach (int fighter in profile.CompanionIds)
                 {
                     var start = CaptureFighter(bases[fighter], fighter);
                     start.Growth = originals[fighter].seicho_type.ToArray();
                     start.Hp = start.MaxHp;
                     start.Status = 0;
+                    if (rollStoryFighter is not null)
+                    {
+                        var kit = start.ToNative();
+                        rollStoryFighter(originals[fighter], kit);
+                        start = CaptureFighter(kit, fighter);
+                    }
                     fighters.Add(fighter, start);
                 }
+            }
 
             foreach (var pair in departing)
             {
@@ -251,6 +265,7 @@ internal sealed partial class AvatarRuntime
                         // use its current first-join kit before writing the fighter.
                         equipmentLogs.Add(JoiningEquipmentNative.Apply(incoming, JoiningEquipmentNative.Capture(bases[role]),
                             originals[pair.Value], role, pair.Value));
+                        RollMatchedRecruitInventory(originals[pair.Value], incoming);
                         fighters[pair.Value] = CaptureFighter(incoming, pair.Value);
                     }
                     if (initializedWeapons.Add(pair.Value))

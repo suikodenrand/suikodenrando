@@ -32,11 +32,14 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 public sealed class EVENT_WK
 {
     public ushort flag1;
+    public int x, y;
+    public Il2CppStructArray<byte>? eventCom;
     public Il2CppStructArray<byte>? eventPut;
 }
 
 public sealed class Event_c
 {
+    public int eventNo;
     public EVENT_WK? eventWK;
     public Il2CppStructArray<byte>? eventComTMP;
     public int eventComTMPindex;

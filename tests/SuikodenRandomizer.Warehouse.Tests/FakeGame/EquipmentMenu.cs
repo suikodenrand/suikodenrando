@@ -3,7 +3,40 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-public sealed class PLAYER_DATA { }
+public sealed class PLAYER_DATA { public PLAYER_BASE player_base = new(); }
+public sealed class PLAYER_BASE
+{
+    public byte item_kazu;
+    public List<PLAYER_ITEM> item = new();
+    public PLAYER_MONSYO monsyo_data = new();
+}
+public sealed class PLAYER_ITEM { public ushort item_id; public byte soubi, data; }
+public sealed class PLAYER_MONSYO { public byte monsyo_id, monsyo_level; }
+public static class h_monsyo_c
+{
+    public static MONSYO_WORK monsyo_work = new();
+    public static int GetMonsyoItemId(int rune) => rune == 10 ? 137 : 0;
+    public static int make_monsyo_window(int player)
+    {
+        var rune = monsyo_work.player_data[player].player_base.monsyo_data;
+        return rune.monsyo_level == 0 && GetMonsyoItemId(rune.monsyo_id) > 0 ? 1 : 0;
+    }
+    public static int monsyo_hazusu02(int tableIndex)
+    {
+        var target = monsyo_work.player_data[monsyo_work.selected_player].player_base;
+        if (tableIndex <= 0 || target.item_kazu >= 9) return -1;
+        ushort orb = (ushort)GetMonsyoItemId(target.monsyo_data.monsyo_id);
+        target.monsyo_data.monsyo_id = 0;
+        target.item.Add(new PLAYER_ITEM { item_id = orb });
+        target.item_kazu++;
+        return 0;
+    }
+    public sealed class MONSYO_WORK
+    {
+        public readonly List<PLAYER_DATA> player_data = new();
+        public int selected_player;
+    }
+}
 
 namespace ShareUI
 {

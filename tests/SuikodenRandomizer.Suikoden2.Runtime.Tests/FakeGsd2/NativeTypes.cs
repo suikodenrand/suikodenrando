@@ -11,7 +11,7 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
         public static Action<Il2CppStructArray<T>, int, T> BeforeWrite;
         public Il2CppStructArray(int count) { _data = new T[count]; }
         public int Count => _data.Length;
-        public T this[int index] { get => _data[index]; set { BeforeWrite?.Invoke(this,index,value); _data[index] = value; } }
+        public T this[int index] { get => _data[index]; set { BeforeWrite?.Invoke(this, index, value); _data[index] = value; } }
         public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_data).GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -54,6 +54,23 @@ public sealed class BOGU_DATA : NativeObject
 public sealed class OVIT_DATA : NativeObject
 {
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<BOGU_DATA> bogu_data { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<DOGU_DATA> dogu_data { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<EMBL_DATA> embl_data { get; set; } = null!;
+}
+public sealed class DOGU_DATA : NativeObject { public byte cnt { get; set; } }
+public class UNI_DATA : NativeObject { }
+public sealed class EMBL_DATA : UNI_DATA { }
+public static class G2_SYS
+{
+    public static Func<UNI_DATA, int, int, int, int> RuneCheck = (record, donor, rune, place) => 0;
+    public static int G2_embl_seigen(UNI_DATA record, int donor, int rune, int place) => RuneCheck(record, donor, rune, place);
+    public static int G2_eqp_chk(int role, int place)
+    {
+        int flags = OldSrcBase.game_work.chara_data.c_kotei_dat[role].soubi_henkou;
+        return place is >= 3 and <= 5
+            ? ((flags >> 6) >= place - 2 ? -1 : 0)
+            : ((flags & (1 << (place > 5 ? place - 3 : place))) != 0 ? -1 : 0);
+    }
 }
 public sealed class C_KOTEI_DAT : NativeObject
 {
@@ -67,12 +84,15 @@ public sealed class C_KOTEI_DAT : NativeObject
 }
 public sealed class C_VARIA_DAT : NativeObject
 {
-    public byte level { get; set; } public ushort exp { get; set; } public ushort now_hp { get; set; } public ushort max_hp { get; set; }
+    public byte level { get; set; }
+    public ushort exp { get; set; }
+    public ushort now_hp { get; set; }
+    public ushort max_hp { get; set; }
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> mp { get; set; } = null!;
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> para { get; set; } = null!;
     private byte _weaponLevel;
     public static Action<C_VARIA_DAT, byte> BeforeWeaponWrite;
-    public byte buki_lv { get => _weaponLevel; set { BeforeWeaponWrite?.Invoke(this,value); _weaponLevel=value; } }
+    public byte buki_lv { get => _weaponLevel; set { BeforeWeaponWrite?.Invoke(this, value); _weaponLevel = value; } }
     public byte buki_mon { get; set; }
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> mon_eqp { get; set; } = null!;
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> bogu_eqp { get; set; } = null!;
@@ -90,7 +110,9 @@ public sealed class CHARA_DATA : NativeObject
 }
 public sealed class ARMS_DATA : NativeObject
 {
-    public int name_1 { get; set; } public int name_2 { get; set; } public int name_3 { get; set; }
+    public int name_1 { get; set; }
+    public int name_2 { get; set; }
+    public int name_3 { get; set; }
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> info { get; set; } = null!;
     public byte mon_no { get; set; }
 }

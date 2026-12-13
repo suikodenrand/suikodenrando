@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace SuikodenRandomizer.Core.Discovery;
+
+public sealed class StoryRandomizerRules
+{
+    public const string Section = "StoryRandomizer";
+    public const string PermanentLossesKey = "PermanentRosterLosses";
+    private const string LegacyVersion = "story-rules-v1";
+    private const string DifficultyVersion = "story-rules-v2";
+    public static IReadOnlyList<(string Key, OpenWorldFeatures Feature)> FeatureKeys { get; } =
+        Array.AsReadOnly(new (string, OpenWorldFeatures)[]
+        {
+            (nameof(OpenWorldOptions.ShuffleEnemies), OpenWorldFeatures.Enemies),
+            (nameof(OpenWorldOptions.ShuffleEnemyStats), OpenWorldFeatures.EnemyStats),
+            (nameof(OpenWorldOptions.ShuffleEnemyDrops), OpenWorldFeatures.EnemyDrops),
+            (nameof(OpenWorldOptions.ShuffleBosses), OpenWorldFeatures.Bosses),
+            (nameof(OpenWorldOptions.ShuffleBossStats), OpenWorldFeatures.BossStats),
+            (nameof(OpenWorldOptions.ShuffleDropRarity), OpenWorldFeatures.DropRarity),
+            (nameof(OpenWorldOptions.ShuffleItemShops), OpenWorldFeatures.ItemShops),
+            (nameof(OpenWorldOptions.ShuffleEquipmentShops), OpenWorldFeatures.EquipmentShops),
+            (nameof(OpenWorldOptions.ShufflePrices), OpenWorldFeatures.Prices),
+            (nameof(OpenWorldOptions.ShuffleRecruitRunes), OpenWorldFeatures.RecruitRunes),
+            (nameof(OpenWorldOptions.ShuffleRecruitItems), OpenWorldFeatures.RecruitItems),
+            (nameof(OpenWorldOptions.ShuffleRecruitWeaponLevels), OpenWorldFeatures.RecruitWeaponLevels),
+            (nameof(OpenWorldOptions.ShuffleRecruitEquipment), OpenWorldFeatures.RecruitEquipment),
+            (nameof(OpenWorldOptions.ShuffleRecruitStats), OpenWorldFeatures.RecruitStats)
+        });
+    public static StoryRandomizerRules Original { get; } = new(OpenWorldFeatures.None, false, 1, 1, false);
+    public OpenWorldOptions Options { get; }
+    public bool ShuffleChests { get; }
+    public bool PermanentLosses => Options.RecruitmentMode == OpenWorldRecruitmentMode.Nuzlocke;
+
+    public bool IncludeHeroInNewShuffle(bool requested) => requested && !PermanentLosses;
+
+    public StoryRandomizerRules(OpenWorldFeatures features, bool permanentLosses, int experience, int potch, bool shuffleChests)
+        : this(features, permanentLosses, experience, potch, shuffleChests, null, null) { }
+
+    public StoryRandomizerRules(OpenWorldFeatures features, bool permanentLosses, int experience, int potch, bool shuffleChests,
+        EncounterDifficulty? enemies, EncounterDifficulty? bosses)
+    {
+        if ((features & (OpenWorldFeatures.Recruits | OpenWorldFeatures.GasparInKaku)) != 0)
+            throw new ArgumentOutOfRangeException(nameof(features));
+        if ((enemies is null) != (bosses is null))
+            throw new ArgumentException("Both encounter classes must have difficulty rules.");
+        Options = OpenWorldOptions.ForStory(features, permanentLosses, experience, potch, enemies, bosses);
+        ShuffleChests = shuffleChests;
+    }
+
+    public StoryRandomizerRules ForParty(bool allowPermanentLosses) => ForParty(allowPermanentLosses, allowDifficulty: true);
+
+    public StoryRandomizerRules ForParty(bool allowPermanentLosses, bool allowDifficulty) =>
+        (!allowPermanentLosses && PermanentLosses) || (!allowDifficulty && Options.EnemyDifficulty is not null)
+            ? new(Options.Features, allowPermanentLosses && PermanentLosses, Options.ExperienceMultiplier, Options.PotchMultiplier, ShuffleChests,
+                allowDifficulty ? Options.EnemyDifficulty : null, allowDifficulty ? Options.BossDifficulty : null) : this;
+
+    private string Version => Options.EnemyDifficulty is null ? LegacyVersion : DifficultyVersion;
+
+    private string Values => string.Join("|", ((int)Options.Features).ToString(CultureInfo.InvariantCulture),
+        PermanentLosses ? "1" : "0",
+        Options.ExperienceMultiplier.ToString(CultureInfo.InvariantCulture), Options.PotchMultiplier.ToString(CultureInfo.InvariantCulture),
+        ShuffleChests ? "1" : "0") + (Options.EnemyDifficulty is { } enemies && Options.BossDifficulty is { } bosses
+            ? "|" + enemies.Serialize() + "|" + bosses.Serialize() : "");
+
+    // A native snapshot and its saved mapping identify the rules. Older story
+    // snapshots without this record always retain their previous behavior.
+    public static string BindingPath(string folder, string identity) => Path.Combine(folder, "story-rules-v1", identity + ".txt");
+
+    public static StoryRandomizerRules Load(string folder, string identity, string fingerprint, string seed)
+    {
+        string[] record;
+        try { record = File.ReadAllLines(BindingPath(folder, identity)); }
+        catch (FileNotFoundException) { return Original; }
+        catch (DirectoryNotFoundException) { return Original; }
+        if (record.Length == 5 && record[0] is LegacyVersion or DifficultyVersion && record[1] == identity && record[2] == fingerprint
+            && record[3] == Convert.ToBase64String(Encoding.UTF8.GetBytes(seed)))
+        {
+            var fields = record[4].Split('|');
+            bool expanded = record[0] == DifficultyVersion;
+            if (fields.Length == (expanded ? 7 : 5) && ushort.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var flags)
+                && fields[1] is "0" or "1" && fields[4] is "0" or "1"
+                && int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out int xp) && xp is >= 1 and <= 4
+                && int.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out int potch) && potch is >= 1 and <= 4
+                && (((OpenWorldFeatures)flags) & (OpenWorldFeatures.Recruits | OpenWorldFeatures.GasparInKaku)) == 0)
+            {
+                try
+                {
+                    return new((OpenWorldFeatures)flags, fields[1] == "1", xp, potch, fields[4] == "1",
+                        expanded ? EncounterDifficulty.Parse(fields[5]) : null, expanded ? EncounterDifficulty.Parse(fields[6]) : null);
+                }
+                catch (Exception error) when (error is FormatException or ArgumentException)
+                { throw new InvalidDataException("The story randomizer settings do not match this saved campaign.", error); }
+            }
+        }
+        throw new InvalidDataException("The story randomizer settings do not match this saved campaign.");
+    }
+
+    public void Store(string folder, string identity, string fingerprint, string seed)
+    {
+        string path = BindingPath(folder, identity);
+        var previous = Load(folder, identity, fingerprint, seed);
+        if (Values == previous.Values) return;
+        if (File.Exists(path))
+        {
+            if (Load(folder, identity, fingerprint, seed).Values == Values) return;
+            throw new InvalidDataException("This snapshot already has different story randomizer settings.");
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                byte[] contents = Encoding.UTF8.GetBytes(string.Join("\n", Version, identity, fingerprint,
+                    Convert.ToBase64String(Encoding.UTF8.GetBytes(seed)), Values) + "\n");
+                stream.Write(contents, 0, contents.Length);
+                stream.Flush(true);
+            }
+            try { File.Move(temporary, path); }
+            catch (IOException) when (File.Exists(path))
+            {
+                if (Load(folder, identity, fingerprint, seed).Values != Values)
+                    throw new InvalidDataException("This snapshot already has different story randomizer settings.");
+            }
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+}

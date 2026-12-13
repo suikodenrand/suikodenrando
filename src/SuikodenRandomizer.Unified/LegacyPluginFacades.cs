@@ -20,6 +20,10 @@ namespace SuikodenRandomizer.AvatarPlugin
         internal static bool ConfiguredTreasureShuffle { get; private set; }
         internal static bool ConfiguredTreasureEnabled { get; private set; }
         internal static bool SkipToViktor { get; private set; }
+        internal static bool StartToranSurvey { get; private set; }
+        internal static bool StartToranDiscovery { get; private set; }
+        internal static SuikodenRandomizer.Core.Discovery.StoryRandomizerRules StoryRules { get; private set; } =
+            SuikodenRandomizer.Core.Discovery.StoryRandomizerRules.Original;
         internal static void Configure(ConfigFile config, ManualLogSource log)
         {
             PluginLog = log;
@@ -51,9 +55,17 @@ namespace SuikodenRandomizer.AvatarPlugin
                 "Shuffle ordinary S1 chest items for new or previously unbound treasure campaigns. Saved treasure profiles retain their settings.").Value;
             ConfiguredTreasureEnabled = config.Bind("Treasure", "Enabled", true,
                 "Allow chest shuffle in campaigns with a saved treasure mapping. Disable to pause it while keeping that mapping.").Value;
-            string start = config.Bind("Start", "Point", "Opening", "Opening or BeforeViktor.").Value.Trim();
+            string start = config.Bind("Start", "Point", "Opening", "Opening, BeforeViktor, ToranSurvey or ToranDiscovery.").Value.Trim();
+            StartToranDiscovery = string.Equals(start, "ToranDiscovery", StringComparison.OrdinalIgnoreCase);
+            if (StartToranDiscovery && ToranPrivateSlots.DiscoveryPlayer) ToranOpenWorldConfiguration.Configure(config);
+            if (!ToranPrivateSlots.DiscoveryPlayer && !ToranPrivateSlots.PrivatePlayer)
+            {
+                StoryRules = Unified.StoryRandomizerConfiguration.Read(config);
+                ConfiguredIncludeTir = StoryRules.IncludeHeroInNewShuffle(ConfiguredIncludeTir);
+            }
+            StartToranSurvey = string.Equals(start, "ToranSurvey", StringComparison.OrdinalIgnoreCase);
             SkipToViktor = string.Equals(start, "BeforeViktor", StringComparison.OrdinalIgnoreCase);
-            if (!SkipToViktor && !string.Equals(start, "Opening", StringComparison.OrdinalIgnoreCase))
+            if (!StartToranDiscovery && !StartToranSurvey && !SkipToViktor && !string.Equals(start, "Opening", StringComparison.OrdinalIgnoreCase))
                 log.LogWarning("Unknown S1 start point; using Opening.");
         }
     }
@@ -75,15 +87,20 @@ namespace SuikodenRandomizer.Suikoden2Plugin
         internal static string StartPoint { get; private set; } = "Opening";
         internal static bool NativeCheckpointCapture { get; private set; }
         internal static string NativeCheckpointExportDirectory { get; private set; } = "";
+        internal static SuikodenRandomizer.Core.Discovery.StoryRandomizerRules StoryRules { get; private set; } =
+            SuikodenRandomizer.Core.Discovery.StoryRandomizerRules.Original;
         internal static void Configure(ConfigFile config, ManualLogSource log)
         {
             PluginLog = log;
             string target = config.Bind("Game", "Target", "GSD2", "Suikoden II game settings.").Value.Trim();
             if (target != "GSD2") throw new InvalidOperationException("S2 configuration target must be GSD2.");
+            if (!AvatarPlugin.ToranPrivateSlots.DiscoveryPlayer && !AvatarPlugin.ToranPrivateSlots.PrivatePlayer)
+                StoryRules = Unified.StoryRandomizerConfiguration.Read(config,
+                    config.Bind("Treasure", "ShuffleChests", false, "Shuffle ordinary item chest rewards for new Suikoden II campaigns.").Value);
             Gsd2ShuffledUnites.Configure(config.Bind("Battle", "ShuffledUnitesPreview", false,
                 "Experimental native Suikoden II unites for the actual displayed fighters. Requires normal turn-based battles and the verified native resource/playback hooks.").Value);
             Seed = config.Bind("Shuffle", "Seed", "agilen-080", "New Suikoden II campaigns; saved campaigns retain their profile.").Value;
-            string mode = config.Bind("Shuffle", "Mode", "Shuffle", "Shuffle, FixedChosen or FixedRandom. Nuzlocke is excluded.").Value.Trim();
+            string mode = config.Bind("Shuffle", "Mode", "Shuffle", "Shuffle, FixedChosen or FixedRandom.").Value.Trim();
             Mode = MatchOption(mode, "Shuffle", "FixedChosen", "FixedRandom");
             Companions = config.Bind("Shuffle", "Companions", "", "Five distinct single-cell companions for FixedChosen.").Value;
             JoiningWeaponLevel = config.Bind("Shuffle", "JoiningWeaponLevel", "RiouVariance",
@@ -100,7 +117,8 @@ namespace SuikodenRandomizer.Suikoden2Plugin
                 && !string.Equals(JoiningEquipment, "Donor", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("JoiningEquipment must be MatchRole or Donor.");
             JoiningEquipment = string.Equals(JoiningEquipment, "Donor", StringComparison.OrdinalIgnoreCase) ? "Donor" : "MatchRole";
-            IncludeProtagonist = config.Bind("Shuffle", "IncludeProtagonist", false, "Include the protagonist in new shuffles.").Value;
+            IncludeProtagonist = StoryRules.IncludeHeroInNewShuffle(
+                config.Bind("Shuffle", "IncludeProtagonist", false, "Include the protagonist in new shuffles.").Value);
             string start = config.Bind("Start", "Point", "Opening", "Opening or ViktorCamp.").Value.Trim();
             StartPoint = MatchOption(start, "Opening", Gsd2CampStart.Point);
             if (StartPoint != "Opening" && StartPoint != Gsd2CampStart.Point) throw new InvalidOperationException("Unknown S2 start point.");

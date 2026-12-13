@@ -14,14 +14,18 @@ public sealed class AvatarShuffleProfile
     public const int CurrentVersion = 1;
     public const string CurrentProfileId = "combat-avatar-shuffle-v1";
     public const string IncludeTirProfileId = "combat-avatar-shuffle-with-tir-v1";
+    public const string ToranDiscoveryProfileId = "toran-shipwright-shuffle-v1";
+    public const string OpenWorldProfileId = "s1-open-world-shuffle-v1";
+    public const string OpenWorldOriginalProfileId = "s1-open-world-original-v1";
     public const string AlgorithmId = "sha256-splitmix64-fisher-yates-v1";
     public const int MaximumSeedLength = 128;
     private readonly IReadOnlyDictionary<int, int> _assignments;
 
-    private AvatarShuffleProfile(string seed, int[] roles, int[] donors, bool includeTir)
+    private AvatarShuffleProfile(string seed, int[] roles, int[] donors, string profileId)
     {
         Seed = seed;
-        IncludesTir = includeTir;
+        IncludesTir = profileId == IncludeTirProfileId;
+        ProfileId = profileId;
         RoleIds = Array.AsReadOnly(roles);
         var assignments = new Dictionary<int, int>();
         for (int n = 0; n < roles.Length; n++) assignments.Add(roles[n], donors[n]);
@@ -38,7 +42,8 @@ public sealed class AvatarShuffleProfile
         Fingerprint = Hex(sha.ComputeHash(stream.ToArray()));
     }
 
-    public string ProfileId => IncludesTir ? IncludeTirProfileId : CurrentProfileId;
+    public string ProfileId { get; }
+    public bool IsOpenWorld => ProfileId is OpenWorldProfileId or OpenWorldOriginalProfileId;
     public bool IncludesTir { get; }
     public string Seed { get; }
     public string Fingerprint { get; }
@@ -60,7 +65,26 @@ public sealed class AvatarShuffleProfile
         return _assignments.TryGetValue(roleId, out int donor) ? donor : roleId;
     }
 
-    public static AvatarShuffleProfile Create(string seed, bool includeTir = false)
+    public static AvatarShuffleProfile Create(string seed, bool includeTir = false) =>
+        Create(seed, includeTir ? IncludeTirProfileId : CurrentProfileId);
+
+    public static AvatarShuffleProfile CreateToranDiscovery(string seed) => Create(seed, ToranDiscoveryProfileId);
+
+    public static AvatarShuffleProfile CreateOpenWorld(string seed, bool shuffleRecruits) =>
+        Create(seed, shuffleRecruits ? OpenWorldProfileId : OpenWorldOriginalProfileId);
+
+    public (int First, int Second) GetOpenWorldStartingRoles()
+    {
+        if (!IsOpenWorld) throw new InvalidOperationException("This campaign does not have Open World starters.");
+        var fighters = RoleIds.ToArray();
+        new SeededShuffle("s1.openworld.starting-party.v1", Seed).Shuffle(fighters);
+        // Native saves store a fighter's role. Choose the two actual fighters first so
+        // changing shuffle settings only changes their assigned recruitment locations.
+        return (_assignments.Single(pair => pair.Value == fighters[0]).Key,
+            _assignments.Single(pair => pair.Value == fighters[1]).Key);
+    }
+
+    private static AvatarShuffleProfile Create(string seed, string profileId)
     {
         if (seed is null) throw new ArgumentNullException(nameof(seed));
         if (seed.Length > MaximumSeedLength) throw new ArgumentException("Seed exceeds 128 characters.", nameof(seed));
@@ -72,11 +96,19 @@ public sealed class AvatarShuffleProfile
         if (roles.Length != 75 || roles.Distinct().Count() != 75
             || roles.Any(id => id == CombatCatalog.TirId || id == CombatCatalog.TedId || id == CombatCatalog.OdessaId))
             throw new InvalidOperationException("The reviewed avatar shuffle requires exactly 75 distinct normal combat roles.");
-        if (includeTir) roles = roles.Append(CombatCatalog.TirId).OrderBy(id => id).ToArray();
+        if (profileId == IncludeTirProfileId) roles = roles.Append(CombatCatalog.TirId).OrderBy(id => id).ToArray();
         int[] donors = (int[])roles.Clone();
-        var random = new SeededShuffle(AlgorithmId, normalized);
-        random.Shuffle(donors);
-        return new AvatarShuffleProfile(normalized, roles, donors, includeTir);
+        if (profileId != OpenWorldOriginalProfileId) new SeededShuffle(AlgorithmId, normalized).Shuffle(donors);
+        if (profileId == ToranDiscoveryProfileId)
+        {
+            // Gen builds the ship and the actual Kamandol must travel to his workshop.
+            foreach (int builder in new[] { 20, 67 })
+            {
+                int slot = Array.IndexOf(roles, builder), donor = Array.IndexOf(donors, builder);
+                (donors[slot], donors[donor]) = (donors[donor], donors[slot]);
+            }
+        }
+        return new AvatarShuffleProfile(normalized, roles, donors, profileId);
     }
 
     internal static string Hex(byte[] bytes) => string.Concat(bytes.Select(value => value.ToString("x2")));

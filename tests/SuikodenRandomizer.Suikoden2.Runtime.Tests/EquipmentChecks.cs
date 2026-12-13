@@ -27,7 +27,8 @@ internal static partial class Program
             result = Gsd2EquipmentBalance.Comparable(original, candidates, _ => true, out _);
             var reversed = Gsd2EquipmentBalance.Comparable(original, candidates.Reverse(), _ => true, out _);
             Check(result?.Id == 15 && reversed?.Id == 15, "Equal substitutes depended on catalog traversal order");
-        });
+        }
+        );
 
         yield return ("S2 shuffle first resident gets original role inventory and armor without donor aliases", () =>
         {
@@ -51,7 +52,8 @@ internal static partial class Program
                 "New gear shares native arrays with original or donor");
             runtime.Tick(); runtime.CompleteNativeNewGame();
             Check(actual.bogu_eqp[0] == 202 && actual.item_eqp[0].use_cnt == 2, "Repeated observation reset earned equipment/items");
-        });
+        }
+        );
 
         yield return ("S2 shuffle persists unjoined original loadouts and initializes only at first resident join", () =>
         {
@@ -79,7 +81,8 @@ internal static partial class Program
             game.chara_data.c_varia_dat[pair.Key].bogu_eqp[1] = 203;
             SetParty(game, 1); loaded.Tick(); SetParty(game, 1, (byte)pair.Key); loaded.Tick();
             Check(game.chara_data.c_varia_dat[pair.Key].bogu_eqp[1] == 203, "Rejoining shuffle fighter lost acquired armor");
-        });
+        }
+        );
 
         foreach (string mode in new[] { "FixedChosen", "FixedRandom" })
         {
@@ -106,23 +109,29 @@ internal static partial class Program
                 var future = Gsd2EquipmentSnapshot.Capture(game.chara_data.c_varia_dat[9]);
                 SetParty(game, 1, 8, 9); loaded.Tick();
                 Check(future.Same(Gsd2EquipmentSnapshot.Capture(game.chara_data.c_varia_dat[9])), "Unused fixed donor failed saved MatchRole policy on later first assignment");
-            });
+            }
+            );
         }
 
         yield return ("S2 legacy equipment saves remain donor-based including unused fixed fighters", () =>
         {
+            const string json = "{\"party_data\": {}}";
             var runtime = Start("FixedChosen", 1, 7); var game = OldSrcBase.game_work;
             game.chara_data.c_varia_dat[7].bogu_eqp[0] = 205;
-            runtime.BeginSave(); runtime.BindSnapshot("legacy-equipment"); var saved = Gsd2NativeData.Characters(game.chara_data); runtime.EndSave();
-            string path = BindingFile("legacy-equipment"); var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            runtime.BeginSave(); runtime.BindSnapshot(json); var saved = Gsd2NativeData.Characters(game.chara_data); runtime.EndSave();
+            string path = BindingFile(json); var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
             node.Remove("JoiningEquipment"); node.Remove("JoiningEquipmentInitializedDonors"); node.Remove("OriginalRoleEquipment");
             File.WriteAllText(path, node.ToJsonString());
+            Gsd2Plugin.Seed = "a-different-launcher-seed";
+            Check(Gsd2Runtime.ReadSavedSeed(json) == runtime.Profile.Seed, "The menu did not use the stored campaign seed");
+            Check(Gsd2Runtime.ReadSavedSeed("{\"party_data\":{}}") is null, "The menu used a different snapshot's seed");
             Gsd2Plugin.JoiningEquipment = "MatchRole"; game = Fixture(1, 7); game.chara_data = saved; OldSrcBase.game_work = game;
-            var loaded = new Gsd2Runtime(); loaded.PrepareLoad("legacy-equipment"); loaded.CompleteLoad(true);
+            var loaded = new Gsd2Runtime(); loaded.PrepareLoad(json); loaded.CompleteLoad(true);
             SetParty(game, 1, 7, 8); loaded.Tick();
             Check(loaded.ActiveJoiningEquipment == "Donor" && game.chara_data.c_varia_dat[7].bogu_eqp[0] == 205
                 && game.chara_data.c_varia_dat[8].bogu_eqp[0] == 6, "Legacy save was retroactively re-equipped");
-        });
+        }
+        );
 
         yield return ("S2 recruitment equipment rolls back a partial native write without committing history", () =>
         {
@@ -142,7 +151,8 @@ internal static partial class Program
             Check(!Gsd2Plugin.PluginLog.Lines.Skip(priorLogs).Any(line => line.StartsWith("JOIN EQUIPMENT S2 role=" + pair.Key + "; donor=" + pair.Value, StringComparison.Ordinal)),
                 "Failed recruitment equipment write committed its initialization log");
             Reject<InvalidOperationException>(() => runtime.BeginSave());
-        });
+        }
+        );
 
         yield return ("S2 saving immediately after a join flushes equipment and binds exactly one initialization", () =>
         {
@@ -156,7 +166,8 @@ internal static partial class Program
             bad["OriginalRoleEquipment"]!.AsObject().Remove(pair.Key.ToString(System.Globalization.CultureInfo.InvariantCulture));
             File.WriteAllText(path, bad.ToJsonString());
             Reject<InvalidDataException>(() => new Gsd2Runtime().PrepareLoad("gear-save-boundary"));
-        });
+        }
+        );
 
         yield return ("S2 protected protagonist-related loadouts keep native equipment", () =>
         {
@@ -168,7 +179,8 @@ internal static partial class Program
             SetParty(game, 1, (byte)donorRole, 80); runtime.ObserveNativeDataset(); runtime.CompleteNativeNewGame(); runtime.Tick();
             Check(first.Same(Gsd2EquipmentSnapshot.Capture(game.chara_data.c_varia_dat[1])) && other.Same(Gsd2EquipmentSnapshot.Capture(game.chara_data.c_varia_dat[donorRole])),
                 "Equipment balancing altered a protected protagonist-related loadout");
-        });
+        }
+        );
 
         yield return ("S2 malformed saved equipment policy, history and loadouts are rejected", () =>
         {
@@ -193,7 +205,8 @@ internal static partial class Program
                 Reject<InvalidDataException>(() => new Gsd2Runtime().PrepareLoad("gear-invalid-history"));
             }
             File.WriteAllText(path, valid);
-        });
+        }
+        );
 
         yield return ("S2 resident saved fighters require equipment initialization history before loading", () =>
         {
@@ -206,6 +219,7 @@ internal static partial class Program
             game = Fixture(1, (byte)pair.Key); game.chara_data = saved; OldSrcBase.game_work = game;
             var loaded = new Gsd2Runtime(); loaded.PrepareLoad("gear-missing-resident");
             Reject<InvalidDataException>(() => loaded.CompleteLoad(true));
-        });
+        }
+        );
     }
 }

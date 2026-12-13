@@ -79,3 +79,25 @@ of recruitment, incompatible gear, full inventory, save/reload and later story
 scripts in both games. See [BUILDING.md](../BUILDING.md) for the remaining
 playtest checklist. No proprietary game binary, extracted master table or
 decompiled game body is distributed here.
+
+## Character equipment and rune locks at runtime
+
+The launcher option applies during play. Joining equipment and rune rolls still use the original recruitment rules. Save bindings and recruitment settings require no migration.
+
+- Suikoden I stores the equipment lock in bit `0x80` of `PLAYER_ITEM.soubi`. The field Equipment menu reads this bit during draw, validation and commit. `command_soubi03` checks the signed byte at `0x181211447` before clearing an unequipped item. The adapter masks only that bit on equipped armor during the field menu routines and restores it on items still in their original state. Native category and character checks in `soubi_change_check` and `soubi_kanou_check` still run. The optional Optimize planner keeps its existing rules.
+- The Suikoden I rune shop checks whether an attached rune has a matching orb and whether `PLAYER_MONSYO.monsyo_level` permits removal in `make_monsyo_window` at `0x18123e300`. `monsyo_hazusu01` checks the destination inventory against the nine-pocket limit. The adapter keeps the native orb table, protects Soul Eater, and lets the native confirmation return the orb. It clears the fixed flag only when the attached rune was removed.
+- Suikoden II `G2_eqp_chk` at `0x181a2ec00` checks the fixed armor bits, the count of fixed accessories, and the fixed body rune bits in `C_KOTEI_DAT.soubi_henkou`. The adapter masks the relevant field for that call and leaves native eligibility, `G2_bogu_seigen`, `G2_embl_seigen`, and the item movement checks in place. The right-hand path for Riou and Jowy checks story flag `0xab:0x04`. Their fixed right-hand slots and the separate weapon-rune checks are preserved.
+
+These paths were inspected in the installed HD build identified by `BuildCompatibility.GameAssemblySha256`. Managed tests exercise the adapters and settings. Native playtesting is still needed for the menu and inventory flows.
+
+## Buy and equip in Suikoden I shops
+
+**Quality of Life → Equipment and runes → Buy and equip gear directly in shops** is enabled by default for mod-enabled Suikoden I profiles. Plugins Only uses the option when the installed combined runtime supports it.
+
+Choose merchandise and a party member in the usual shop windows. Use Up or Down in the recipient's inventory panel to leave the purchase unequipped or choose an eligible slot. The panel shows the item that will be replaced. Replaced gear stays unequipped in the recipient's inventory. Every purchase needs a free pocket because worn gear uses the same nine pockets. Cancel returns to the merchandise list. Locked slots are unavailable by default. **Unlock character equipment and runes** allows eligible armor slots to be replaced. Rune removal follows the separate rune-shop rules.
+
+In the supported HD binary, Suikoden II's `dougu.SDUriOk` checks the quoted price and potch and calls `G2_place_get` to find bag space. `SDSoubouOk` checks character and armor compatibility. `SDSoudaredouOk` calls `G2_eqp_chk` and `G2_item_mvck` for the selected equipment destination. `uri_end_sub` moves items and debits the accepted quote. The Suikoden I implementation adds the destination choice to `h_omise_c.omise_kau04` before its native grant and payment. It uses the existing shop inventory window, item records, result dialogue and purchase sound.
+
+Suikoden I's `G_cmd_c.add_soubi` matches category bits `ITEM_BASE.type & 0xE0` to the field equipment table. The remaster's category values are `0x80` for headgear, `0xA0` for body armor, `0xC0` for shields and `0xE0` for either accessory slot. The separate armor and character `soubi_type` masks determine wearability. When no slot is eligible, the shop shows the reason and logs the item type, wearability masks, character ID and unlock state once when the picker opens.
+
+The shop fixtures exercise the native category values and worn flags, randomized stock and quotes, inventory and equip choices, cancellation, held confirm, full inventory, insufficient potch, lock handling and an interrupted native commit. Live rendering, controller navigation and save/reload still require in-game verification.

@@ -242,7 +242,7 @@ public static class GameInstallation
     }
 
     [SupportedOSPlatform("windows")]
-    private static string? ReadRegistry(RegistryHive hive, RegistryView view, string path, string name)
+    internal static string? ReadRegistry(RegistryHive hive, RegistryView view, string path, string name)
     {
         try
         {

@@ -64,3 +64,17 @@ namespace SuikodenRandomizer.Unified
     internal static class DialogueS1 { internal static Type[] PatchTypes { get; } = { typeof(DialogueS1) }; }
     internal static class DialogueS2 { internal static Type[] PatchTypes { get; } = { typeof(DialogueS2) }; }
 }
+
+namespace SuikodenRandomizer.AvatarPlugin
+{
+    internal sealed class ToranCampaign
+    {
+        internal static ToranCampaign? Current { get; set; }
+        internal bool OpenWorld { get; init; }
+    }
+
+    internal static class ToranOpenParty
+    {
+        internal static bool Enabled(ToranCampaign campaign) => campaign.OpenWorld;
+    }
+}

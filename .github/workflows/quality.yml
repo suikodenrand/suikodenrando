@@ -10,8 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  source:
+    name: Source consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python eng/check_release.py
+      - run: python eng/test_release.py
   managed:
-    name: Managed quality
+    needs: source
+    name: Public managed and packaging tests
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -25,14 +38,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Run local quality checks
+      - name: Run resource-independent quality checks
         shell: pwsh
         env:
           QUALITY_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           $base = $env:QUALITY_BASE_REF
           if ($base -and $base -notmatch '^0+$') {
-            ./eng/Check-Quality.ps1 -BaseRef $base
+            ./eng/Check-Quality.ps1 -PublicChecks -BaseRef $base
           } else {
-            ./eng/Check-Quality.ps1
+            ./eng/Check-Quality.ps1 -PublicChecks
           }

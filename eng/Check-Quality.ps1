@@ -4,7 +4,8 @@
 param(
     [ValidateNotNullOrEmpty()]
     [string]$BaseRef = 'HEAD',
-    [switch]$FormatOnly
+    [switch]$FormatOnly,
+    [switch]$PublicChecks
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,12 +42,20 @@ try {
 
     if ($FormatOnly) { return }
 
-    foreach ($project in @(
-        'src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj'
-        'src/StarsOfDestiny.CtbEditor/StarsOfDestiny.CtbEditor.csproj'
-    )) {
-        Invoke-Checked dotnet @('build', $project, '-c', 'Release', '--nologo')
+    if ($PublicChecks) {
+        Write-Host 'Public checks only. Full local quality is still required before release.'
+        Invoke-Checked python @('eng/check_release.py')
     }
+    else {
+        Invoke-Checked python @('eng/check_release.py', '--inputs')
+        foreach ($project in @(
+            'src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj'
+            'src/StarsOfDestiny.DialogueEditor/StarsOfDestiny.DialogueEditor.csproj'
+        )) {
+            Invoke-Checked dotnet @('build', $project, '-c', 'Release', '--nologo')
+        }
+    }
+    Invoke-Checked python @('eng/test_release.py')
 
     # These executables need native interop, extracted game data, or built release DLLs.
     $specialistTests = @(
@@ -55,6 +64,15 @@ try {
         'SuikodenRandomizer.PluginInventory.Tests'
         'SuikodenRandomizer.Unified.Metadata.Tests'
     )
+    if ($PublicChecks) {
+        # Both desktop applications reference Launcher.Core and its local resources.
+        $specialistTests += @(
+            'StarsOfDestiny.Launcher.Tests'
+            'StarsOfDestiny.Launcher.Ui.Tests'
+            'StarsOfDestiny.Launcher.Treasure.Tests'
+            'StarsOfDestiny.DialogueEditor.Tests'
+        )
+    }
     $testProjects = Get-ChildItem -Path 'tests/*/*.csproj' -File |
         Where-Object { $_.BaseName.EndsWith('.Tests') -and $_.BaseName -notin $specialistTests } |
         Sort-Object BaseName

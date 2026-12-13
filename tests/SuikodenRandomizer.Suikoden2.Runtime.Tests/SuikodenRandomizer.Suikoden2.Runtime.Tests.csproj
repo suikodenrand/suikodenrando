@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Remove="FakeGsd2/**/*.cs" />
     <ProjectReference Include="FakeGsd2/FakeGsd2.csproj" Aliases="global,GSD2" />
+    <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
     <ProjectReference Include="../../src/SuikodenRandomizer.Suikoden2.Core/SuikodenRandomizer.Suikoden2.Core.csproj" />
     <ProjectReference Include="../../src/SuikodenRandomizer.Shared/SuikodenRandomizer.Shared.csproj" />
     <Compile Include="../../src/SuikodenRandomizer.Suikoden2Plugin/Gsd2Runtime.cs" Link="Production/Gsd2Runtime.cs" />
@@ -11,5 +12,7 @@
     <Compile Include="../../src/SuikodenRandomizer.Suikoden2Plugin/Gsd2EquipmentSnapshot.cs" Link="Production/Gsd2EquipmentSnapshot.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Suikoden2Plugin/Gsd2EquipmentBalance.cs" Link="Production/Gsd2EquipmentBalance.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Suikoden2Plugin/Gsd2Runtime.JoiningEquipment.cs" Link="Production/Gsd2Runtime.JoiningEquipment.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryRecruitKits.cs" Link="Production/Gsd2StoryRecruitKits.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/S2EquipmentMenuLocks.cs" Link="Production/S2EquipmentMenuLocks.cs" />
   </ItemGroup>
 </Project>

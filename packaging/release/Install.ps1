@@ -5,7 +5,6 @@ param(
     [ValidateSet('Install', 'Repair', 'Uninstall')][string]$Mode = 'Install',
     [switch]$CheckOnly,
     [string]$RestoreTransaction,
-    [switch]$IncludeAtb,
     [switch]$RemoveConfig,
     [switch]$RemoveShortcuts,
     [switch]$NonInteractive
@@ -21,6 +20,10 @@ $atbConfig = 'BepInEx\config\agilen.suikoden1.battle-preview.cfg'
 $legacyDll = 'SuikodenRandomizer.Suikoden2.dll'
 $launcherFolder = 'StarsOfDestiny Launcher'
 $launcherExe = 'StarsOfDestiny.Launcher.exe'
+$dialogueExe = 'StarsOfDestiny.DialogueEditor.exe'
+$desktopFiles = @($launcherExe, "$launcherFolder\$dialogueExe",
+    "$launcherFolder\dotnet10-Core-LICENSE.txt", "$launcherFolder\dotnet10-Core-THIRD-PARTY-NOTICES.txt",
+    "$launcherFolder\dotnet10-WindowsDesktop-LICENSE.txt")
 $supportFolder = 'StarsOfDestiny Setup'
 $fixDll = 'Suikoden_Fix.dll'
 $configNames = @(
@@ -118,10 +121,11 @@ function Get-GameFolder {
 }
 
 function Assert-GameClosed {
-    foreach ($name in @([IO.Path]::GetFileNameWithoutExtension($gameExe), [IO.Path]::GetFileNameWithoutExtension($launcherExe), 'StarsOfDestiny.CtbEditor')) {
+    foreach ($name in @([IO.Path]::GetFileNameWithoutExtension($gameExe), [IO.Path]::GetFileNameWithoutExtension($launcherExe),
+                       [IO.Path]::GetFileNameWithoutExtension($dialogueExe), 'StarsOfDestiny.CtbEditor')) {
         $running = [Diagnostics.Process]::GetProcessesByName($name)
         try {
-            if ($running.Length -gt 0) { throw 'Close Suikoden I and II HD Remaster and the Stars of Destiny launcher and CTB editor before running setup.' }
+            if ($running.Length -gt 0) { throw 'Close Suikoden I and II HD Remaster, the Stars of Destiny launcher and any open editors before running setup.' }
         } finally { foreach ($process in $running) { $process.Dispose() } }
     }
 }
@@ -138,7 +142,7 @@ function Get-Hash([string]$Path) {
 function Assert-GameBuild([string]$AssemblyPath, [string]$ExpectedHash) {
     $actualHash = Get-Hash $AssemblyPath
     if ($actualHash -ine $ExpectedHash) {
-        throw ("This game build differs from the version supported by the preview.`n" +
+        throw ("This game build differs from the version supported by this release.`n" +
             "Expected SHA-256  $ExpectedHash`n" +
             "Actual SHA-256    $actualHash`nSee Troubleshooting.txt.")
     }
@@ -160,6 +164,40 @@ function Test-DoorstopConfig([string]$Path) {
     $values['General.target_assembly'] -eq 'BepInEx\core\BepInEx.Unity.IL2CPP.dll' -and
     $values['Il2Cpp.coreclr_path'] -eq 'dotnet\coreclr.dll' -and
     ([string]$values['Il2Cpp.corlib_dir']).TrimEnd('\') -eq 'dotnet'
+}
+
+function Get-DeclaredPluginIds([byte[]]$Image, [string]$Root) {
+    if ($null -eq $script:setupMetadataReader) {
+        # Use the exact Mono.Cecil shipped in BepInEx 6.0.0-be.697. Recovery can
+        # use the same verified bytes from an installed loader without the stage.
+        $library = 'BepInEx\core\Mono.Cecil.dll'
+        $pinnedHash = '769A59793D4B8885BBBFBC5AEE8F57A0D4E34D275C56C60C03994309B87F67E9'
+        foreach ($path in @((Join-Path $PSScriptRoot "Game Files\$library"), (Join-Path $Root $library))) {
+            if (-not [IO.File]::Exists($path)) { continue }
+            $bytes = [IO.File]::ReadAllBytes($path)
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+            finally { $sha.Dispose() }
+            if ($hash -cne $pinnedHash) { continue }
+            $script:setupMetadataReader = [Reflection.Assembly]::Load($bytes).GetType('Mono.Cecil.AssemblyDefinition', $true)
+            break
+        }
+        if ($null -eq $script:setupMetadataReader) { throw 'Run the complete setup to verify installed plugin identities. Its metadata reader is missing or damaged.' }
+    }
+    $stream = [IO.MemoryStream]::new($Image, $false)
+    try {
+        try { $assembly = $script:setupMetadataReader::ReadAssembly($stream) }
+        catch [BadImageFormatException] { return } # Native DLL or a non-assembly.
+        try {
+            foreach ($type in $assembly.MainModule.GetTypes()) {
+                foreach ($attribute in $type.CustomAttributes) {
+                    if ($attribute.AttributeType.FullName -ceq 'BepInEx.BepInPlugin') {
+                        [string]$attribute.ConstructorArguments[0].Value
+                    }
+                }
+            }
+        } finally { $assembly.Dispose() }
+    } finally { $stream.Dispose() }
 }
 
 function Assert-NoDuplicatePlugins([string]$Root) {
@@ -198,16 +236,20 @@ function Assert-NoDuplicatePlugins([string]$Root) {
                 $pending.Push($child.FullName)
             } elseif ($child.Extension -ieq '.dll') {
                 if ($linked) { throw "Setup cannot inspect a linked plugin. $($child.FullName)" }
-                # Managed type names and serialized BepInPlugin GUIDs are UTF-8 in PE metadata.
-                # Read bytes only. Candidate plugins are never loaded or executed.
-                $metadataText = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($child.FullName))
+                $image = [IO.File]::ReadAllBytes($child.FullName)
+                $metadataText = [Text.Encoding]::UTF8.GetString($image)
                 if ($metadataText.Contains("StartingPartyVirtualizerPatch`0")) {
                     throw "The old embedded Suikoden Fix randomizer is present. Move it outside BepInEx\plugins before setup. $($child.FullName)"
                 }
+                $declared = $null
                 foreach ($marker in $pluginMarkers.Keys) {
                     $serializedGuid = [string][char]([Text.Encoding]::UTF8.GetByteCount($marker)) + $marker
                     if ($metadataText.Contains($serializedGuid) -and $child.FullName -ine $pluginMarkers[$marker]) {
-                        throw "Move this duplicate or renamed randomizer, ATB, or Fix plugin outside BepInEx\plugins. $($child.FullName)"
+                        # Dependencies and a plugin declaration can serialize the same ID.
+                        if ($null -eq $declared) { $declared = @(Get-DeclaredPluginIds $image $Root) }
+                        if ($declared -ccontains $marker) {
+                            throw "Move this duplicate or renamed randomizer, ATB, or Fix plugin outside BepInEx\plugins. $($child.FullName)"
+                        }
                     }
                 }
             }
@@ -217,7 +259,7 @@ function Assert-NoDuplicatePlugins([string]$Root) {
 
 function Assert-TargetName([string]$Target) {
     $allowed = $Target -in @('.doorstop_version', 'changelog.txt', 'doorstop_config.ini', 'winhttp.dll',
-        $activeAtb, $dormantAtb, "BepInEx\plugins\$fixDll") -or
+        $activeAtb, $dormantAtb, $launcherExe, "BepInEx\plugins\$fixDll") -or
         $Target -match '^(?:dotnet|BepInEx\\core)\\[^\\]+$' -or
         ($pluginNames | ForEach-Object { "$pluginFolder\$_" }) -contains $Target -or
         ($configNames | ForEach-Object { "BepInEx\config\$_" }) -contains $Target -or
@@ -238,7 +280,7 @@ function Read-PackageManifest {
         throw 'The package manifest is missing or invalid. Run the complete setup executable again.'
     }
     $manifest = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-    if ($manifest.schema -ne 'stars-full-package-v1' -or $manifest.packageVersion -ne '0.14.6' -or
+    if ($manifest.schema -ne 'stars-full-package-v1' -or $manifest.packageVersion -ne '1.0.1' -or
         $manifest.gameAssemblySha256 -notmatch '^[0-9a-fA-F]{64}$' -or -not $manifest.files) {
         throw 'The package manifest is missing or invalid. Run the complete setup executable again.'
     }
@@ -255,6 +297,9 @@ function Get-PayloadFiles($Manifest) {
             throw "The package lists an unexpected file. $relative"
         }
         Assert-TargetName $target
+        if ($target.StartsWith("$launcherFolder\", [StringComparison]::OrdinalIgnoreCase) -and $target -notin $desktopFiles) {
+            throw "The single-file payload lists an unexpected launcher file. $target"
+        }
         if ($seen.ContainsKey($target) -or $file.sha256 -notmatch '^[0-9a-fA-F]{64}$') {
             throw "The package manifest contains an invalid entry. $relative"
         }
@@ -265,35 +310,81 @@ function Get-PayloadFiles($Manifest) {
     }
     $required = @('winhttp.dll', 'doorstop_config.ini', 'dotnet\coreclr.dll', 'BepInEx\core\BepInEx.Unity.IL2CPP.dll')
     $required += $pluginNames | ForEach-Object { "$pluginFolder\$_" }
-    $required += @($activeAtb, "BepInEx\plugins\$fixDll", "$launcherFolder\$launcherExe")
-    $required += $configNames | ForEach-Object { "BepInEx\config\$_" }
+    $required += @("BepInEx\plugins\$fixDll") + $desktopFiles
+    # Older restore transactions can still reference the archived preview.
+    $required += $configNames | Where-Object { $_ -ne [IO.Path]::GetFileName($atbConfig) } | ForEach-Object { "BepInEx\config\$_" }
     $required += @("$supportFolder\Install.ps1", "$supportFolder\Restore.ps1", "$supportFolder\Restore.cmd")
     foreach ($name in $required) {
         if (-not $seen.ContainsKey($name)) { throw "The package manifest is missing a required file. $name" }
     }
 }
 
+function Read-LegacyOwnershipReceipt([string]$Path) {
+    try {
+        $item = Assert-PlainPath $Path $false
+        if ($null -ne $item -and $item.Length -le 4194304) {
+            [IO.File]::ReadAllText($Path) | ConvertFrom-Json
+        }
+    } catch {
+        Write-Verbose "Skipped an unreadable legacy launcher receipt. $Path"
+    }
+}
+
+function Get-LegacyLauncherRecords([string]$Root) {
+    $backups = Join-Path $Root 'SRR-Backups'
+    $item = Get-FileSystemItem $backups
+    if ($null -ne $item -and $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        foreach ($directory in Get-ChildItem -LiteralPath $backups -Directory -Filter 'FullPreview-*') {
+            $receipt = Read-LegacyOwnershipReceipt (Join-Path $directory.FullName 'transaction.json')
+            if ($receipt.schema -eq 'stars-of-destiny-full-install-v1' -and
+                $receipt.status -eq 'complete' -and $receipt.gamePath -ieq $Root) {
+                foreach ($entry in $receipt.operations) {
+                    [pscustomobject]@{ Target = [string]$entry.target; Hash = [string]$entry.newHash }
+                }
+            }
+        }
+    }
+    foreach ($name in @('StarsOfDestiny Manual', 'StarsOfDestiny Launcher Package')) {
+        $receipt = Read-LegacyOwnershipReceipt (Join-Path $Root "$name\payload-manifest.json")
+        if ($receipt.schema -in @('stars-of-destiny-mod-only-manual-v1', 'stars-of-destiny-optional-launcher-v1')) {
+            foreach ($entry in $receipt.files) {
+                [pscustomobject]@{ Target = ([string]$entry.path).Replace('/', '\'); Hash = [string]$entry.sha256 }
+            }
+        }
+    }
+}
+
+function Get-OwnedLegacyLauncherFiles([string]$Root, [string[]]$Keep) {
+    $prefix = "$launcherFolder\"
+    $files = @{}
+    foreach ($entry in Get-LegacyLauncherRecords $Root) {
+        if (-not $entry.Target.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or
+            $entry.Target -in $Keep -or $files.ContainsKey($entry.Target) -or $entry.Hash -notmatch '^[0-9a-fA-F]{64}$') { continue }
+        $relative = $entry.Target.Substring($prefix.Length)
+        if ($entry.Target -notin $desktopFiles -and $relative -notin @($launcherExe, 'createdump.exe') -and
+            $relative -notmatch '^(?:[A-Za-z0-9_.-]+\.dll|[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\\[A-Za-z0-9_.-]+\.resources\.dll|StarsOfDestiny\.(?:Launcher|DialogueEditor)\.(?:deps|runtimeconfig)\.json)$') { continue }
+        try {
+            Assert-TargetName $entry.Target
+            $existing = Assert-PlainPath (Join-Path $Root $entry.Target) $false
+        }
+        catch { continue }
+        if ($null -ne $existing -and (Get-Hash $existing.FullName) -ieq $entry.Hash) {
+            $files[$entry.Target] = $true
+            [pscustomobject]@{ Target = $entry.Target; Source = $null; Hash = $null; OriginalHash = $entry.Hash }
+        }
+    }
+}
+
 function Get-InstallPlan([object[]]$Files, [string]$Root) {
     $plan = New-Object 'System.Collections.Generic.List[object]'
-    $includeBattle = $IncludeAtb
-    $parkBattle = $false
-    $repairLoader = $false
-    if ($Mode -eq 'Repair') {
-        $repairLoader = Test-BundledLoaderLayout $Files $Root
-        $activeBattle = $null -ne (Assert-PlainPath (Join-Path $Root $activeAtb) $false)
-        $parkBattle = -not $activeBattle -and -not $IncludeAtb -and
-            $null -ne (Assert-PlainPath (Join-Path $Root $dormantAtb) $false)
-        $includeBattle = $includeBattle -or $activeBattle -or $parkBattle -or
-            $null -ne (Assert-PlainPath (Join-Path $Root $atbConfig) $false)
-    }
+    $repairLoader = $Mode -eq 'Repair' -and (Test-BundledLoaderLayout $Files $Root)
     foreach ($file in $Files) {
         $target = $file.Target
         $source = $file.Source
         if ($null -eq (Assert-PlainPath $source $false) -or (Get-Hash $source) -ine $file.Hash) {
             throw "A packaged file is missing or damaged. Download and run the complete installer again. $target"
         }
-        if (-not $includeBattle -and $target -in @($activeAtb, $atbConfig)) { continue }
-        if ($parkBattle -and $target -eq $activeAtb) { $target = $dormantAtb }
+        if ($target -in @($activeAtb, $dormantAtb, $atbConfig)) { throw "Unexpected archived component in payload. $target" }
         $destination = Join-Path $Root $target
         $existing = Assert-PlainPath $destination $false
         $originalHash = $null
@@ -304,8 +395,8 @@ function Get-InstallPlan([object[]]$Files, [string]$Root) {
             $originalHash = Get-Hash $destination
             if ($originalHash -ieq $file.Hash) { continue }
             if ($target -eq 'doorstop_config.ini' -and (Test-DoorstopConfig $destination)) { continue }
-            if (-not $repairLoader -and $target -notin @($activeAtb, $dormantAtb, "BepInEx\plugins\$fixDll") -and
-                -not $target.StartsWith("$launcherFolder\", [StringComparison]::OrdinalIgnoreCase) -and
+            if (-not $repairLoader -and $target -ne "BepInEx\plugins\$fixDll" -and
+                $target -notin $desktopFiles -and
                 -not $target.StartsWith("$supportFolder\", [StringComparison]::OrdinalIgnoreCase) -and
                 ($pluginNames | ForEach-Object { "$pluginFolder\$_" }) -notcontains $target) {
                 throw "An existing loader file differs from the bundled BepInEx build 697. See 'The installer finds a different BepInEx runtime' in Troubleshooting.txt for the backup and reinstall steps. $destination"
@@ -321,8 +412,9 @@ function Get-InstallPlan([object[]]$Files, [string]$Root) {
             $plan.Add([pscustomobject]@{ Target=$legacy; Source=$null; Hash=$null; OriginalHash=Get-Hash $existing })
         }
     }
+    foreach ($legacy in Get-OwnedLegacyLauncherFiles $Root $desktopFiles) { $plan.Add($legacy) }
     # Keep entry binaries last so their dependencies and fresh settings are ready first.
-    $plan | Sort-Object { $_.Target -in @("$pluginFolder\SuikodenRandomizer.dll", $activeAtb, $dormantAtb, "$launcherFolder\$launcherExe") }
+    $plan | Sort-Object { $_.Target -in @("$pluginFolder\SuikodenRandomizer.dll", $launcherExe, "$launcherFolder\$dialogueExe") }
 }
 
 function Write-TransactionRecord([string]$Path, $Record) {
@@ -605,14 +697,11 @@ try {
         Assert-GameBuild $assembly $expectedGameHash
         $payload = @(Get-PayloadFiles $manifest)
         $plan = @(Get-InstallPlan $payload $folder)
-        Write-Host 'Required components: BepInEx, combined randomizer 0.14.6, launcher, and Suikoden Fix.'
-        if ($Mode -eq 'Repair') { Write-Host 'Repairing packaged files and any installed S1 battle preview.' }
-        elseif ($IncludeAtb) { Write-Host 'Optional S1 ATB / CTB selected. Its fresh configuration is disabled.' }
-        else { Write-Host 'Optional S1 ATB / CTB not selected. Any existing ATB files are preserved.' }
-        Write-Host 'Existing settings are preserved. Fresh settings start with chest shuffle and ATB disabled.'
+        Write-Host 'Required components: BepInEx, combined randomizer 1.0.1, launcher, and Suikoden Fix.'
+        Write-Host 'Existing settings are preserved. Fresh settings start with chest shuffle disabled.'
     }
     $loaderCount = @($plan | Where-Object { $_.Target -match '^(?:dotnet|BepInEx\\core)\\' -or $_.Target -in @('winhttp.dll','doorstop_config.ini','.doorstop_version','changelog.txt') }).Count
-    $launcherCount = @($plan | Where-Object { $_.Target.StartsWith("$launcherFolder\", [StringComparison]::OrdinalIgnoreCase) }).Count
+    $launcherCount = @($plan | Where-Object { $_.Target -eq $launcherExe -or $_.Target.StartsWith("$launcherFolder\", [StringComparison]::OrdinalIgnoreCase) }).Count
     Write-Host "BepInEx loader files to change  $loaderCount"
     Write-Host "Launcher files to change  $launcherCount"
     foreach ($entry in ($plan | Where-Object { $_.Target -like 'BepInEx\plugins\*' -or $_.Target -like 'BepInEx\config\*' })) {
@@ -637,12 +726,28 @@ try {
         Assert-GameBuild $assembly $expectedGameHash
         Assert-NoDuplicatePlugins $folder
         $transaction = Install-Plan $plan $folder $receiptGameHash
+        if (-not $RestoreTransaction) {
+            foreach ($entry in $plan) {
+                if ($null -ne $entry.Source -or $entry.Target -notlike "$launcherFolder\*\*.resources.dll") { continue }
+                $directory = [IO.Path]::GetDirectoryName((Join-Path $folder $entry.Target))
+                try {
+                    if ($null -ne (Assert-PlainPath $directory $true) -and
+                        -not [IO.Directory]::EnumerateFileSystemEntries($directory).GetEnumerator().MoveNext()) {
+                        [IO.Directory]::Delete($directory)
+                    }
+                } catch { Write-Verbose "Kept legacy launcher directory. $directory" }
+            }
+        }
         if ($RestoreTransaction -and $expectedGameHash -ine $receiptGameHash) {
             Write-Host 'Recovery complete. Previous loader and plugin binaries for the old game build remain in their backups.'
         } elseif ($RestoreTransaction) { Write-Host 'Previous installation files restored.' }
         elseif ($Mode -eq 'Repair') { Write-Host 'Stars of Destiny repaired.' }
-        else { Write-Host 'Stars of Destiny Full Preview 0.14.6 installed.' }
+        else { Write-Host 'Stars of Destiny 1.0.1 installed.' }
         Write-Host "Undo this transaction using StarsOfDestiny Setup\Restore.cmd -TransactionPath `"$transaction`""
+    }
+    if ($Mode -eq 'Repair' -and -not $NonInteractive) {
+        try { Update-SetupLauncherShortcut $folder }
+        catch { Write-Warning "Could not update the Start menu shortcut. $($_.Exception.Message)" }
     }
     if (-not [IO.File]::Exists((Join-Path $folder 'BepInEx\interop\GSD1.dll')) -or
         -not [IO.File]::Exists((Join-Path $folder 'BepInEx\interop\GSD2.dll'))) {

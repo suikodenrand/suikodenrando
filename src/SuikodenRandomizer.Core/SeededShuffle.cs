@@ -25,8 +25,9 @@ internal sealed class SeededShuffle
         }
     }
 
-    private int Next(int exclusiveMaximum)
+    internal int Next(int exclusiveMaximum)
     {
+        if (exclusiveMaximum <= 0) throw new System.ArgumentOutOfRangeException(nameof(exclusiveMaximum));
         ulong bound = (ulong)exclusiveMaximum;
         ulong threshold = unchecked(0UL - bound) % bound;
         ulong value;

@@ -1,21 +1,21 @@
-STARS OF DESTINY 0.14.6 - FULL WINDOWS RELEASE
+STARS OF DESTINY 1.0.1 - FULL WINDOWS RELEASE
 Suikoden I & II HD Remaster | Steam | Windows x64
-Launcher 1.0.8
+Launcher 1.0.1
 Choose Discord in the launcher to open the community server invite.
 
 INSTALL
-1. Close the game and the Stars of Destiny launcher. Keep a paired backup
+1. Close the game, launcher and editors. Keep a paired backup
    of the game's Save and BepInEx/config folders outside the game directory
    if you already have a campaign. Starting New Game may replace autosave.
-2. Run the Stars of Destiny 0.14.6 setup EXE. Select the folder containing
+2. Run the Stars of Destiny 1.0.1 setup EXE. Select the folder containing
    Suikoden I and II HD Remaster.exe and GameAssembly.dll.
 3. The combined randomizer, launcher, BepInEx and Suikoden Fix are included.
-   Leave "Experimental S1 ATB / CTB (installed disabled)" unchecked for standard
-   turn-based battles. Select it only if you want to try ATB or CTB. Installing it does not enable it.
 4. Complete setup. Open the launcher from the current user's Start Menu:
    Stars of Destiny. You can also run
-   <game>/StarsOfDestiny Launcher/StarsOfDestiny.Launcher.exe.
-5. Choose Suikoden I or II, a seed, and your options. With the game closed,
+   <game>/StarsOfDestiny.Launcher.exe.
+5. Choose Suikoden I or II, a seed, and your options. Steam is the default. Use Launch EXE... to choose the Suikoden I and II HD Remaster executable directly. If Steam is not found, the main launch button opens the same picker.
+
+With the game closed,
    use Apply settings or Save & launch game. The launcher has its own .NET
    runtime; you do not need an SDK or a separately installed .NET runtime.
 6. Keep Steam and an internet connection available on the first modded
@@ -25,24 +25,29 @@ INSTALL
    restore their own seed and mapping. The F6 panel starts hidden; press F6
    to show its text. F6 cycles Full, Compact and Hidden for that session.
 
+OPEN WORLD DIALOGUE
+Open StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe to edit
+Suikoden I Open World recruitment lines, seal messages and 10 arrows.
+Save your edits and relaunch the game. Back up your custom text in
+StarsOfDestiny/Suikoden I/Open World/Dialogue.json.
+
 WHAT IS INCLUDED
-- Combined Suikoden I / II randomizer 0.14.6, with separate game settings.
-- Seeded character Shuffle, five chosen companions, or a seeded random
-  fixed roster; optional protagonist shuffle and each game's quick start.
+- Combined Suikoden I / II randomizer 1.0.1, with separate game settings.
+- Shuffle for both games with quick starts and optional Permanent Death.
+- Suikoden I Open World - Seven Seals.
 - Supported English dialogue-name replacement in both games.
 - Native shuffled-character Unite previews for both games.
 - Suikoden I seeded chest shuffle, off until you enable it.
-- Windows launcher 1.0.8, preset import/export and configuration backups.
+- Windows launcher 1.0.1, preset import/export and configuration backups.
 - BepInEx 6 IL2CPP x64 build 697 and its private loader runtime.
 - Suikoden Fix 1.5.2b and its launcher settings.
-- Optional separate Suikoden I ATB Preview 0.15.2, installed disabled.
 - Repair and uninstall in the setup executable, plus transaction restore tools.
 
 REPAIR OR UNINSTALL
 
 Run the same setup executable again and select the existing game folder.
 Choose Repair to replace missing or damaged package files. Existing
-settings, campaign bindings and an installed S1 battle preview are kept.
+settings, campaign bindings and profiles are kept.
 A damaged or disabled Doorstop configuration for the bundled loader can
 be replaced with the stock configuration.
 
@@ -70,7 +75,6 @@ preserved. Upgrades therefore retain previous settings rather than imposing
 the fresh defaults. Choose Riou's weapon level +/-3 in the updated launcher's
 S2 joining-weapon list for new campaigns if an older setting is retained.
 Existing campaigns keep their saved policy and earned sharpening.
-Not selecting ATB also preserves any existing ATB files.
 
 SETTINGS AND SAVES
 Close the game before applying settings. S1 and S2 seeds, rosters and starts
@@ -87,7 +91,7 @@ full starting inventory, including consumables such as Medicine and equipped
 items. Incompatible armor and accessories use comparable equipment the
 replacement can wear. The replacement keeps its own weapon identity and
 rune setup. Joining weapon-level choices remain separate.
-This works in Shuffle, chosen companions and random fixed-roster modes.
+This applies to Shuffle, including campaigns with Permanent Death.
 Replacement's starting inventory (Donor) preserves the previous behavior.
 The policy and first-join history are saved with the campaign. Acquired
 items, consumption and equipment changes survive later joins and reloads.
@@ -99,15 +103,10 @@ replacing Viktor at first join and a subsequent native save. Reload was not
 observed in that test. Broader S1/S2 join, compatibility and rejoin coverage
 remains limited; managed tests cover saved-policy persistence.
 
-OPTIONAL S1 CHESTS
-In Treasure, tick "Enable chest shuffle for new campaigns" and Apply settings
-before starting a new game. Existing saves keep their stored chest policy.
-To change one, choose checked (shuffled) or unchecked (original), Apply,
-select its saved snapshot and use Reset selected save's chest settings.
-The next load adopts that policy. The manager keeps a backup; acquired items
-and opened chest flags stay put. On Apply, launcher 1.0.8 clears the older
-global pause and resumes saved shuffles. Unticking the new-campaign option
-does not pause an existing shuffled policy. S2 chest shuffle is unavailable.
+OPTIONAL CHEST SHUFFLE
+In Randomization, tick "Shuffle treasure chests" and Apply settings before
+starting a new campaign. Existing saves keep their stored chest policy.
+In Suikoden I, Apply also lifts an older global chest-shuffle pause.
 
 SUIKODEN I QUALITY OF LIFE
 The four options start enabled. In the launcher, open Suikoden I > Quality of
@@ -121,20 +120,12 @@ Life to switch any option off or disable the group.
 - The Viktor quick start matches starting companions to Tir's level with
   each companion's own stat growth.
 
-S1 COUNT TIME BATTLE (OPTIONAL PREVIEW 0.5.2)
-The battle plugin supports CTB and ATB. Both start off. With the component
-installed, open Suikoden I > Battle & ATB, disable shuffled Unites and the
-legacy Talisman preview, activate the component if needed, then enable the
-battle preview and CTB. The CTB tuning editor opens from the same tab.
-Guide: https://github.com/suikodenrand/suikodenrando/blob/package-v0.14.6-r2/docs/CTB-PROTOTYPE.md
-
-OPTIONAL S1 ATB
-Select "Experimental S1 ATB / CTB (installed disabled)" during setup. In the
-launcher's Battle & ATB tab, turn off "Enable shuffled-character Unite
-attacks" for S1 before enabling ATB preview, then apply
-and relaunch. The two previews cannot run together. ATB uses native command
-menus, targeting and SPD bars. To return to standard battles, turn ATB off;
-you may then re-enable shuffled Unites. S2 has no ATB implementation.
+CAMPAIGNS
+Choose Shuffle for either game. Enable Permanent Death to keep the hero
+in the original role and record permanent losses. Use Legacy Nuzlocke
+saves for an existing separate profile. Suikoden I also offers Open
+World - Seven Seals with its own saves and settings.
+Vanilla and Plugins Only use the ordinary Steam saves.
 
 SUPPORT AND RESTORE
 Setup prints a transaction backup path under <game>/SRR-Backups/FullPreview-*.
@@ -147,10 +138,10 @@ the installer and installed in <game>/StarsOfDestiny Setup/Licenses, with
 sources under Source. The outer download omits duplicate support files.
 
 TEST COVERAGE AND LIMITS
-This is the 0.14.6 release package. Representative Unite attacks, shuffled parties,
+This is the 1.0.1 release package. Representative Unite attacks, shuffled parties,
 save/load transitions and the F6 presentation have been tested in-game; every
 campaign, Unite recipe and scripted encounter has not been played through.
-S1 chest shuffle and optional ATB remain experimental. See the release notes
+S1 chest shuffle remains experimental. See the release notes
 for native-test coverage and the package manifest for exact file hashes.
 The build-verification report records packaging checks and their limits.
 Riou-based joining weapons have managed regression coverage; native first-join

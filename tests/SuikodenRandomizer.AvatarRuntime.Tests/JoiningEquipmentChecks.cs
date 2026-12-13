@@ -13,6 +13,33 @@ internal static partial class Program
 {
     private static void RunJoiningEquipmentChecks()
     {
+        Case("Save menu reads the S1 snapshot's seed and formation for shuffle and both roster modes", () =>
+        {
+            foreach (string mode in new[] { "Shuffle", "FixedChosen", "FixedRandom" })
+            {
+                var world = EquipmentWorld(mode);
+                world.Ready();
+                world.Game.party_data.narabi = [3, 0, 2, 1, -1, -1];
+                world.Game.party_data.player_kazu = 3;
+                world.Ready();
+                int?[] expectedParty = [world.Runtime.MapDisplayId(1), null, world.Runtime.MapDisplayId(6), null, null, null];
+                string expected = AvatarPlugin.ConfiguredSeed;
+                var bound = VarianceSave(world, 'a');
+                world.Runtime.WriteCampaignBinding(bound, bound.Identity);
+                AvatarPlugin.ConfiguredSeed = "a-different-launcher-seed";
+
+                var unbound = new GSD1.SaveDataManager.SaveData { Identity = new string('d', 64) };
+                var snapshot = AvatarRuntime.ReadSavedMenu(bound);
+                Check(snapshot.Seed == expected, "The menu did not use the stored campaign seed");
+                Check(snapshot.Party.SequenceEqual(expectedParty), "The menu used resident order, replaced the hero's name or displayed an inactive fighter.");
+                var original = AvatarRuntime.ReadSavedMenu(unbound);
+                Check(original.Seed is null && original.Party[0] == 1 && original.Party[1] == 2,
+                    "The menu applied another slot's seed or party to an unbound save.");
+                Check(bound.party_data!.chara_code.SequenceEqual(world.Game.party_data.chara_code) &&
+                    bound.party_data.narabi.SequenceEqual(world.Game.party_data.narabi), "Displaying a slot rewrote the saved party.");
+                Check(world.Runtime.IsAdmitted, "Menu lookup changed the admitted campaign");
+            }
+        });
         Case("Equipment-only first joins also retry incomplete formations", () =>
         {
             var w = EquipmentWorld(); var roleKit = JoiningEquipmentNative.Capture(w.Base(2));

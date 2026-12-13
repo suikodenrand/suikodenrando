@@ -1,3 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Drawing;
+using System.Windows.Forms;
 using SuikodenRandomizer.Shared;
 
 namespace StarsOfDestiny.CtbEditor;
@@ -12,11 +20,19 @@ internal sealed partial class EditorForm : Form
     private readonly Button _dragon = new() { Text = "Zombie Dragon", AutoSize = true };
     private readonly DataGridView _grid = new()
     {
-        Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-        AllowUserToResizeRows = false, MultiSelect = false, RowHeadersVisible = false,
-        SelectionMode = DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-        BackgroundColor = Color.White, BorderStyle = BorderStyle.FixedSingle,
-        EnableHeadersVisualStyles = false, ColumnHeadersHeight = 32
+        Dock = DockStyle.Fill,
+        ReadOnly = true,
+        AllowUserToAddRows = false,
+        AllowUserToDeleteRows = false,
+        AllowUserToResizeRows = false,
+        MultiSelect = false,
+        RowHeadersVisible = false,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        BackgroundColor = Color.White,
+        BorderStyle = BorderStyle.FixedSingle,
+        EnableHeadersVisualStyles = false,
+        ColumnHeadersHeight = 32
     };
     private readonly Label _actorName = new() { AutoSize = true, ForeColor = Navy, MaximumSize = new Size(255, 0) };
     private readonly Label _actorId = Note();
@@ -48,8 +64,10 @@ internal sealed partial class EditorForm : Form
     private Actor? Selected => _grid.CurrentRow?.Tag as Actor;
     private CtbTuningProfile? Profile => _session?.Profile;
 
-    internal EditorForm(string? folder)
+    private readonly string? _profile;
+    internal EditorForm(string? folder, string? profile = null)
     {
+        _profile = profile;
         Text = "Stars of Destiny · Suikoden I CTB editor";
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -73,6 +91,7 @@ internal sealed partial class EditorForm : Form
         bar.Controls.Add(FieldLabel("Game folder"), 0, 0);
         bar.Controls.Add(_folder, 1, 0);
         var browse = new Button { Text = "Browse…", AutoSize = true };
+        browse.Visible = _profile == null;
         bar.Controls.Add(browse, 2, 0);
         bar.Controls.Add(_reload, 3, 0);
         shell.Controls.Add(bar, 0, 0);
@@ -104,21 +123,36 @@ internal sealed partial class EditorForm : Form
         _grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
         _grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(245, 248, 250);
         foreach (var (name, weight) in new[] { ("Name", 34), ("ID", 26), ("Level", 9), ("HP", 12), ("Game SPD", 14), ("Fixed SPD", 13) })
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = name, FillWeight = weight, MinimumWidth = 42,
-                SortMode = DataGridViewColumnSortMode.NotSortable });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                HeaderText = name,
+                FillWeight = weight,
+                MinimumWidth = 42,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            });
         actors.Controls.Add(_grid, 0, 1);
 
-        var normal = new GroupBox { Text = "Normal encounters", Dock = DockStyle.Fill,
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+        var normal = new GroupBox
+        {
+            Text = "Normal encounters",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink
+        };
         var normalSettings = Table(1, 2);
         normalSettings.Padding = new Padding(5, 0, 5, 2);
         normalSettings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         normalSettings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         normalSettings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         normalSettings.Controls.Add(_normalScaling, 0, 0);
-        normalSettings.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(430, 0), ForeColor = Muted,
+        normalSettings.Controls.Add(new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(430, 0),
+            ForeColor = Muted,
             Text = "Uses 50% of the SPD gap from average Stars at the enemies’ median level. " +
-                "The group keeps its opening adjustment (10% slower to 25% faster) through knockouts." }, 0, 1);
+                "The group keeps its opening adjustment (10% slower to 25% faster) through knockouts."
+        }, 0, 1);
         normal.Controls.Add(normalSettings);
         actors.Controls.Add(normal, 0, 2);
 
@@ -178,22 +212,47 @@ internal sealed partial class EditorForm : Form
         _normalScaling.Enabled = Profile != null;
     }
 
-    private static TableLayoutPanel Table(int columns, int rows) => new() { ColumnCount = columns, RowCount = rows,
-        Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty, GrowStyle = TableLayoutPanelGrowStyle.FixedSize };
-    private static FlowLayoutPanel Stack() => new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-        WrapContents = false, AutoScroll = true, Padding = new Padding(7, 2, 6, 2) };
+    private static TableLayoutPanel Table(int columns, int rows) => new()
+    {
+        ColumnCount = columns,
+        RowCount = rows,
+        Dock = DockStyle.Fill,
+        AutoSize = true,
+        Margin = Padding.Empty,
+        GrowStyle = TableLayoutPanelGrowStyle.FixedSize
+    };
+    private static FlowLayoutPanel Stack() => new()
+    {
+        Dock = DockStyle.Fill,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        AutoScroll = true,
+        Padding = new Padding(7, 2, 6, 2)
+    };
     private static NumericUpDown Number(int min, int max) => new() { Minimum = min, Maximum = max, Width = 67 };
     private static Label FieldLabel(string value) => new() { Text = value, AutoSize = true, Anchor = AnchorStyles.Left };
-    private static Label Note(string value = "") => new() { Text = value, AutoSize = true, MaximumSize = new Size(300, 0),
-        ForeColor = Muted, Margin = new Padding(3, 6, 3, 5) };
+    private static Label Note(string value = "") => new()
+    {
+        Text = value,
+        AutoSize = true,
+        MaximumSize = new Size(300, 0),
+        ForeColor = Muted,
+        Margin = new Padding(3, 6, 3, 5)
+    };
 
     private static void AddPercentRow(FlowLayoutPanel panel, string name, NumericUpDown value, decimal defaultValue)
     {
         value.AccessibleName = name + " percentage";
         value.Width = 58;
         var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        var label = new Label { Text = name, Width = 132, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
-            Anchor = AnchorStyles.Left };
+        var label = new Label
+        {
+            Text = name,
+            Width = 132,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Anchor = AnchorStyles.Left
+        };
         var reset = new Button { Text = $"Reset {defaultValue:0.##}%", AccessibleName = $"Reset {name}", AutoSize = true };
         reset.Click += (_, _) => value.Value = defaultValue;
         row.Controls.AddRange([label, value, FieldLabel("%"), reset]);
@@ -324,7 +383,7 @@ internal sealed partial class EditorForm : Form
     {
         try
         {
-            var session = new TuningSession(folder);
+            var session = new TuningSession(folder, _profile);
             _session = session;
             _folder.Text = session.GameFolder;
             _updating = true;
@@ -353,9 +412,13 @@ internal sealed partial class EditorForm : Form
 
     private void Browse()
     {
-        using var picker = new FolderBrowserDialog { UseDescriptionForTitle = true,
-            Description = "Select the Suikoden I and II HD Remaster game folder", ShowNewFolderButton = false,
-            InitialDirectory = _folder.Text };
+        using var picker = new FolderBrowserDialog
+        {
+            UseDescriptionForTitle = true,
+            Description = "Select the Suikoden I and II HD Remaster game folder",
+            ShowNewFolderButton = false,
+            InitialDirectory = _folder.Text
+        };
         if (picker.ShowDialog(this) == DialogResult.OK && CanLeave()) OpenFolder(picker.SelectedPath);
     }
 
@@ -374,5 +437,5 @@ internal sealed partial class EditorForm : Form
 
     private bool CanLeave() => !_dirty || MessageBox.Show(this, "Save these CTB changes before continuing?", Text,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
-        { DialogResult.Yes => SaveChanges(), DialogResult.No => true, _ => false };
+    { DialogResult.Yes => SaveChanges(), DialogResult.No => true, _ => false };
 }

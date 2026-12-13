@@ -93,6 +93,7 @@ internal sealed partial class AvatarRuntime
                 throw new InvalidOperationException("Original role inventory or replacement rules are missing: " + role);
             var planned = AvatarNativeData.CloneBase(before[role]);
             logs.Add(JoiningEquipmentNative.Apply(planned, inventory, donor, role, Profile.GetDonor(role)));
+            RollMatchedRecruitInventory(donor, planned);
             expected.Add(role, planned);
         }
         string layout = CanonicalLayoutFingerprint();

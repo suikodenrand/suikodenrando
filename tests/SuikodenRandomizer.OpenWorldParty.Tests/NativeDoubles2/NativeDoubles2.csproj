@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>StoryRoster.Gsd2Fixtures</AssemblyName>
+  </PropertyGroup>
+</Project>

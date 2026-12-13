@@ -51,12 +51,14 @@ internal sealed class JoiningEquipmentCatalogEntry
         Id = id; Price = price; Type = type; EquipMask = equipMask; Function = function;
         Bonuses = bonuses is null ? null : (byte[])bonuses.Clone();
     }
-    internal bool Compatible(byte allowedMask, byte sex)
+    internal bool Compatible(byte allowedMask, byte sex) => Compatible(EquipMask, Type, allowedMask, sex);
+
+    internal static bool Compatible(byte equipMask, ushort type, byte allowedMask, byte sex)
     {
-        if ((EquipMask & allowedMask) == 0) return false;
-        if ((Type & 0xF00) == 0) return true;
+        if ((equipMask & allowedMask) == 0) return false;
+        if ((type & 0xF00) == 0) return true;
         int sexMask = sex == 0 ? 0x100 : sex == 1 ? 0x200 : sex == 2 ? 0x800 : sex == 3 ? 0x400 : 0;
-        return sexMask != 0 && (Type & sexMask) != 0;
+        return sexMask != 0 && (type & sexMask) != 0;
     }
 }
 
