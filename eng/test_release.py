@@ -2,7 +2,7 @@ import unittest
 from collections import Counter
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from restore_inputs import PINS, checked, codec, catalog, loop_flag
+from restore_inputs import PINS, checked, native_inputs, catalog, loop_flag
 from check_release import ROOT, check
 
 
@@ -24,6 +24,9 @@ class ReleaseChecks(unittest.TestCase):
             ('BUILDING.md', 'launcher **1.0.1**'),
             ('docs/release-1.0.1.md', '1.0.1'),
             ('eng/inputs.json', '10arrows.png'),
+            ('eng/field_positions.json', 'gallery'),
+            ('eng/game_resources.py', '1.25.4'),
+            ('tools/s1_open_world/flight_relief.py', 'MEDIANCUT'),
             ('releases/1.0.1/payloads.json', 'StarsOfDestiny.DialogueEditor.exe'),
         ]:
             with self.subTest(path=path):
@@ -36,7 +39,7 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_independent_inputs(self):
         self.assertEqual(Counter(item['origin'] for item in PINS.values()),
-                         dict(project=10, metadata=1, banks=1, tracker=1))
+                         dict(project=4, relief=1, donor=4, gallery=1, metadata=1, banks=1, tracker=1))
         for item in PINS.values():
             self.assertEqual(set(item), {'origin', 'sha256'})
             with self.assertRaises(ValueError):
@@ -45,7 +48,7 @@ class ReleaseChecks(unittest.TestCase):
             game = Path(tmp)
             (game / 'GameAssembly.dll').write_bytes(b'unsupported')
             with self.assertRaises(ValueError):
-                codec(game)
+                native_inputs(game)
             with self.assertRaises(ValueError):
                 catalog(game)
             bank = game / 'invalid.awb'
@@ -53,6 +56,20 @@ class ReleaseChecks(unittest.TestCase):
             bank.write_bytes(bytes(16))
             with self.assertRaises(ValueError):
                 loop_flag(bank)
+
+    def test_offline_game_resource_checks(self):
+        from game_resources import ENGLISH, S2, read_asset, split_title
+        self.assertEqual(split_title('A (B (C))'), ('A', 'B (C)'))
+        self.assertEqual(split_title('No context'), ('No context', ''))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for spec in (ENGLISH, S2):
+                (root / (spec[0] + '.bundle')).write_bytes(b'wrong bundle')
+                with self.assertRaisesRegex(ValueError, 'Unsupported game bundle'):
+                    read_asset(root, spec)
+            (root / 'GameAssembly.dll').write_bytes(b'wrong build')
+            with self.assertRaises(ValueError):
+                native_inputs(root)
 
     def test_tag(self):
         with self.assertRaises(ValueError):

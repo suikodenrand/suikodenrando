@@ -21,10 +21,14 @@ def checked(data, digest, label):
     return data
 
 
-def codec(game):
-    checked((game / 'GameAssembly.dll').read_bytes(), GAME, 'GameAssembly.dll')
+def native_inputs(game):
+    binary = checked((game / 'GameAssembly.dll').read_bytes(), GAME, 'GameAssembly.dll')
     metadata = game / DATA / 'il2cpp_data/Metadata/global-metadata.dat'
     raw = checked(metadata.read_bytes(), METADATA, metadata.name)
+    return binary, raw
+
+
+def codec(raw):
     template = (ROOT / 'eng/NativeSaveCodec.cs.in').read_bytes().replace(b'\r\n', b'\n')
     # Fixed save format field in this exact metadata revision. Never print its contents.
     return template.replace(b'__LOCAL_FORMAT_CONSTANT__', raw[433358:433390])
@@ -117,10 +121,24 @@ def restore(game, project):
         if pin['origin'] == 'project':
             value = (project / Path(name).name).read_bytes()
             values[name] = checked(value, pin['sha256'], name)
-    for origin, generate in [('metadata', lambda: codec(game)), ('banks', lambda: catalog(game)),
-                             ('tracker', lambda: tracker(values))]:
-        name, = [path for path, pin in PINS.items() if pin['origin'] == origin]
-        values[name] = checked(generate(), PINS[name]['sha256'], name)
+    from game_resources import generate
+
+    binary, metadata = native_inputs(game)
+    music = catalog(game)
+    generated = generate(binary, metadata, game / DATA, json.loads(music))
+    generated['NativeSaveCodec.cs'] = codec(metadata)
+    generated['MusicCatalog.json'] = music
+    for name, pin in PINS.items():
+        if pin['origin'] in ('donor', 'gallery', 'banks', 'metadata'):
+            values[name] = checked(generated.pop(Path(name).name), pin['sha256'], name)
+    if generated:
+        raise ValueError('Unexpected generated resources')
+    sys.path.insert(0, str(ROOT / 'tools/s1_open_world'))
+    import flight_relief
+    name, = [path for path, pin in PINS.items() if pin['origin'] == 'relief']
+    values[name] = checked(flight_relief.generate(), PINS[name]['sha256'], name)
+    name, = [path for path, pin in PINS.items() if pin['origin'] == 'tracker']
+    values[name] = checked(tracker(values), PINS[name]['sha256'], name)
     if values.keys() != PINS.keys():
         raise ValueError('Unexpected input inventory')
     pending = {}
@@ -143,6 +161,6 @@ def restore(game, project):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game', type=Path, required=True, help='Supported game root, read only')
-    parser.add_argument('--project', type=Path, required=True, help='Directory of ten original project resources')
+    parser.add_argument('--project', type=Path, required=True, help='Directory of four original project resources')
     args = parser.parse_args()
     restore(args.game, args.project)

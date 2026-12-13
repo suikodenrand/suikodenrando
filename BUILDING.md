@@ -37,29 +37,36 @@ NuGet access is needed when the SDK's reference packs, runtime packs or project 
 
 This candidate builds without any previous Stars of Destiny download or installation. The original v1.0.1 tag still contains earlier code. See [provenance](releases/1.0.1/SOURCE.md) and the [resource inventory](REDISTRIBUTION.md).
 
-**A public checkout and the game alone are insufficient.** The following ten original project files must be available in a separate, flat, private directory. They are omitted pending redistribution review. The names and output digests are recorded in [eng/inputs.json](eng/inputs.json). Keep that directory outside the checkout.
+**Four project files remain external.** Put the exact original files below in a separate, flat directory outside this checkout. See the [individual review](RESOURCE-REVIEW.md) and [production SHA-256 targets](eng/inputs.json).
 
-| Project inputs | Origin and use |
+| Private project input | Use |
 | --- | --- |
-| `s1-donor-stats.json`, `s1-donor-weapons.json`, `S2DonorStats.json`, `S2DonorWeapons.json` | Historical save conversion tables from Launcher.Core. Preserve LF. The game contains underlying values but lacks these prepared exports. |
-| `MusicDescriptions.json`, `MusicSoundtrack.json` | Curated Music Manager metadata. Use the production CRLF bytes. Game bank headers lack these annotations. |
-| `stars-emblem.ico` | Original launcher icon. |
-| `ToranFlightRelief.dat` | Original derived relief used by the unified runtime and tracker. |
-| `10arrows.png`, `item_fanfare.wav` | External production pickup media. |
+| `MusicSoundtrack.json` | Curated Music Manager metadata in its production CRLF encoding |
+| `stars-emblem.ico` | Original launcher icon |
+| `10arrows.png` | Original pickup image |
+| `item_fanfare.wav` | Original pickup sound |
 
-Use PowerShell 7 and short paths on Windows. Source checks use Python 3.12+ without the game, Pillow or project inputs. For the exact tracker use CPython 3.13.7 with Pillow 11.0.0 and the matching Windows fonts. In the commands below select that interpreter for `python` during input preparation.
+Use PowerShell 7 and short paths on Windows. Ordinary source checks need only Python 3.12+. Prepare resources using CPython 3.13.7 with Pillow 11.0.0, NumPy 2.1.2, UnityPy 1.25.4 and matching Windows fonts. Use a dedicated environment for these build tools. The archive includes no third-party Python packages. Verify the final hashes even with the same package versions.
+
+Keep the following paths under your supported game root. The two Unity bundles are selected by file name, SHA-256 and asset ID. Their version fields are absent, so the reader specifies the original 2022.3.28f1 fallback. UnityPy may warn about using this fallback.
+
+- `GameAssembly.dll` and the locally generated BepInEx references above
+- `Suikoden I and II HD Remaster_Data/il2cpp_data/Metadata/global-metadata.dat`
+- Both `BGM1` and `BGM2` under `Suikoden I and II HD Remaster_Data/StreamingAssets/Sound`
+- `Suikoden I and II HD Remaster_Data/StreamingAssets/aa/StandaloneWindows64/767d62e1d6c5928ae3e13393a2b63b91.bundle`
+- `Suikoden I and II HD Remaster_Data/StreamingAssets/aa/StandaloneWindows64/700bf7ec8ded4a20613b92988e3f8142.bundle`
 
 ```powershell
 python eng/check_release.py
 $game = Read-Host 'Full path to the supported game folder'
-$project = Read-Host 'Full path to the ten original project files'
+$project = Read-Host 'Full path to the four original project files'
 python -B eng/restore_inputs.py --game $game --project $project
 python eng/check_release.py --inputs
 $media = (Resolve-Path artifacts/inputs).Path
 $tracker = Join-Path $media 'StarsOfDestiny-PopTracker.zip'
 ```
 
-The tool reads the supported GameAssembly and global metadata, fills the save codec template locally and builds MusicCatalog.json from 256 BGM bank names and their loop headers. It reads no saves or mod binaries. It regenerates PopTracker 1.4.1 from project rules, Lua, drawing code and the relief in an empty workspace. It checks all 13 production digests before writing ignored outputs and refuses to overwrite conflicting files. Use a fresh checkout if local inputs differ. Never upload these generated files.
+The tool reads the supported GameAssembly and global metadata, fills the save codec template locally and builds MusicCatalog.json from 256 BGM bank names and their loop headers. It generates four donor tables and MusicDescriptions.json from the verified native files and two game bundles, then renders ToranFlightRelief.dat from the included survey sources. It reads no saves or mod binaries. It regenerates PopTracker 1.4.1 from project rules, Lua, drawing code and the relief in an empty workspace. It checks all 13 production digests before writing ignored outputs and refuses to overwrite conflicting files. Use a fresh checkout if local inputs differ. Never upload these generated files.
 
 ## Build the binaries
 

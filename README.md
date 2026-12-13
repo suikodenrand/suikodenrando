@@ -5,7 +5,7 @@ Disclaimer: to those that it matters. This was vibecoded by me with AI. I came u
 
 [Windows downloads](https://github.com/suikodenrand/suikodenrando/releases/tag/v1.0.1) · [Build and restore inputs](BUILDING.md) · [Release notes](docs/release-1.0.1.md) · [Source provenance](releases/1.0.1/SOURCE.md) · [Licensing](REDISTRIBUTION.md)
 
-Use this tree for the December 12 production implementation. The original v1.0.1 tag records the release against older source. Start with `python eng/check_release.py`. Builds require the supported game and ten separately held project files. No previous mod download is needed. See the [input list](BUILDING.md#prepare-the-local-inputs).
+Use this tree for the December 12 production implementation. The original v1.0.1 tag records the release against older source. Start with `python eng/check_release.py`. Builds require the supported game and four separately held project files. No previous mod download is needed. See the [input list](BUILDING.md#prepare-the-local-inputs).
 
 The combined randomizer supports Shuffle and optional Permanent Death in both games, legacy Nuzlocke saves and Suikoden I’s Seven Seals Open World. The launcher includes Music Manager, save and settings tools, seed previews and [PopTracker integration](docs/poptracker.md). The standalone Dialogue Editor ships alongside it. Steam is the default. **Launch EXE…** selects the supported game executable and is also the fallback when Steam cannot be located.
 
