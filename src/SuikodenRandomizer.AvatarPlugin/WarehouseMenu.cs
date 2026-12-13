@@ -24,6 +24,28 @@ internal static class WarehouseMenu
     private static CanvasGroup? _fieldCanvas;
     private static float _fieldAlpha;
     private static int _previousExitLock;
+    private enum Phase { Native, Opening, Browsing, Closing }
+    private static Phase _phase;
+    private static double _deadline;
+    private static bool _inTick, _waitForRelease;
+    private static GSD1.G_cmd_c.COMMAND_WORK? _lockedWork;
+
+    // The Items menu has no shopkeeper. The two NPC prompts otherwise wait
+    // for a button behind the field menu. Never bypass an inventory decision.
+    internal static bool SkipCounterPrompt(GSD1.KAIWA_BUFFER buffer, int message)
+    {
+        if (!_inTick || _phase is not (Phase.Opening or Phase.Browsing) ||
+            _events?.Pointer != GSD1.OldSrcBase.global_work?.event_c?.Pointer ||
+            GSD1.D_azukar_c.a_work is not { } storage || storage.kaiwa?.Pointer != buffer.Pointer ||
+            storage.data?.message is not { Count: > 12 } messages) return false;
+        bool greeting = _phase == Phase.Opening;
+        if (message != messages[greeting ? 0 : 12]) return false;
+        GSD1.Omise_h.TruncKaiwaBuff(ref buffer);
+        if (_fieldCanvas != null) _fieldCanvas.alpha = 0;
+        _phase = greeting ? Phase.Browsing : Phase.Closing;
+        _deadline = Time.realtimeSinceStartupAsDouble + 10;
+        return true;
+    }
 
     internal static bool RocRecruited
     {
@@ -34,10 +56,19 @@ internal static class WarehouseMenu
         }
     }
 
+    internal static bool StorageAvailable => AvatarRuntime.Current?.HasOpenWorldWarehouse == true || RocRecruited;
+
+    // Row 7 deliberately leaves the native index on the previous row (often
+    // Party Items). Other command_dougu01 prefixes can still run on a frame
+    // claimed by this picker, even when the native method itself is skipped.
+    internal static bool OwnsPicker(IntPtr work) =>
+        _menu != null && work == _owner && (_selected || _lockedWork != null || _waitForRelease);
+
     internal static void EnterItems()
     {
         Reset();
-        if (!S1QualityOfLife.WarehouseMenu || AvatarRuntime.Current?.OwnsExecution != true || !RocRecruited) return;
+        if (AvatarRuntime.Current is not { OwnsExecution: true } runtime ||
+            (!runtime.HasOpenWorldWarehouse && (!S1QualityOfLife.WarehouseMenu || !RocRecruited))) return;
         var menu = GSD1.WindowManager.Instance?.menuWindow?.menuTool;
         var work = GSD1.G_cmd_c.command_work;
         if (menu == null || work == null || menu.partyItemList.Count <= Warehouse) return;
@@ -47,7 +78,7 @@ internal static class WarehouseMenu
         _originalSibling = row.transform.GetSiblingIndex();
         _menu = menu;
         _owner = work.Pointer;
-        row.leftText.text = "Roc's Warehouse";
+        row.leftText.text = runtime.HasOpenWorldWarehouse ? "Warehouse" : "Roc's Warehouse";
         row.transform.SetSiblingIndex(party.transform.GetSiblingIndex() + 1);
         row.gameObject.SetActive(true);
     }
@@ -65,8 +96,17 @@ internal static class WarehouseMenu
         {
             try
             {
-                _warehouseStep = _warehouseStep.Invoke().Item2;
-                if (_warehouseStep == null) ReturnToItems(work);
+                if (_events?.Pointer != GSD1.OldSrcBase.global_work?.event_c?.Pointer ||
+                    (_phase is Phase.Opening or Phase.Closing && Time.realtimeSinceStartupAsDouble >= _deadline))
+                {
+                    AvatarRuntime.Current?.Trace($"WAREHOUSE: interrupted during {_phase}. Restoring Items.");
+                    ReleaseWarehouse(work);
+                    return false;
+                }
+                _inTick = true;
+                try { _warehouseStep = _warehouseStep.Invoke().Item2; }
+                finally { _inTick = false; }
+                if (_warehouseStep == null) ReleaseWarehouse(work);
             }
             catch (Exception error)
             {
@@ -77,6 +117,11 @@ internal static class WarehouseMenu
         }
         if (work.step != 1) return true;
         var pad = GSD1.OldSrcBase.sys_work;
+        if (_waitForRelease)
+        {
+            if (((pad.PadData | pad.PadTrig) & (Confirm | Cancel)) != 0) return false;
+            _waitForRelease = false;
+        }
         if ((pad.PadTrig & Confirm) != 0)
         {
             if (!_selected) return true;
@@ -117,6 +162,7 @@ internal static class WarehouseMenu
             return;
         }
         _previousExitLock = work.exit_kinshi_flg;
+        _lockedWork = work;
         try
         {
             // Drive only the warehouse's own init/main/exit delegates. The castle
@@ -128,10 +174,13 @@ internal static class WarehouseMenu
             var root = GSD1.WindowManager.Instance.menuWindow.gameObject;
             _fieldCanvas = root.GetComponent<CanvasGroup>() ?? root.AddComponent<CanvasGroup>();
             _fieldAlpha = _fieldCanvas.alpha;
-            _fieldCanvas.alpha = 0;
+            _phase = AvatarRuntime.Current?.HasOpenWorldWarehouse == true ? Phase.Opening : Phase.Native;
+            _deadline = Time.realtimeSinceStartupAsDouble + 10;
+            // Leave Items visible until the native storage UI is ready to draw.
+            if (_phase == Phase.Native) _fieldCanvas.alpha = 0;
             work.exit_kinshi_flg = 1;
             GSD1.P_sound_c.Qsd_call(0x503, false);
-            AvatarRuntime.Current?.Trace("WAREHOUSE: opened Roc's Warehouse from Items.");
+            AvatarRuntime.Current?.Trace("WAREHOUSE: opened storage from Items.");
         }
         catch (Exception error)
         {
@@ -152,7 +201,23 @@ internal static class WarehouseMenu
             }
         }
         catch (Exception error) { AvatarRuntime.Current?.Trace("WAREHOUSE: cleanup interrupted: " + error.Message); }
-        finally { ReturnToItems(work); }
+        finally
+        {
+            try
+            {
+                // A live delegate means the native exit never finished. This
+                // includes a deposit or withdrawal failing after the greeting.
+                if (_warehouseStep != null && _phase != Phase.Native &&
+                    _events?.Pointer == GSD1.OldSrcBase.global_work?.event_c?.Pointer &&
+                    GSD1.WindowManager.Instance is { storageWindow: not null } windows)
+                {
+                    windows.CloseStorageWindowUI((Share.UI.Window.StorageMenuType)(-1), 0);
+                    windows.CloseStorageWindowUI((Share.UI.Window.StorageMenuType)(-1), (Share.UI.Window.StorageWindowType)9);
+                }
+            }
+            catch (Exception error) { AvatarRuntime.Current?.Trace("WAREHOUSE: closing storage interrupted: " + error.Message); }
+            finally { ReturnToItems(work); }
+        }
     }
 
     private static void ReturnToItems(GSD1.G_cmd_c.COMMAND_WORK work)
@@ -162,8 +227,12 @@ internal static class WarehouseMenu
         _nameWindow = null;
         if (_fieldCanvas != null) _fieldCanvas.alpha = _fieldAlpha;
         _fieldCanvas = null;
+        _lockedWork = null;
+        _waitForRelease = _phase != Phase.Native &&
+            ((GSD1.OldSrcBase.sys_work.PadData | GSD1.OldSrcBase.sys_work.PadTrig) & (Confirm | Cancel)) != 0;
+        _phase = Phase.Native;
         work.exit_kinshi_flg = _previousExitLock;
-        if (_menu != null) SelectWarehouseRow(_menu);
+        if (_menu != null && GSD1.G_cmd_c.command_work?.Pointer == _owner) SelectWarehouseRow(_menu);
         AvatarRuntime.Current?.Trace("WAREHOUSE: returned to the Items menu.");
     }
 
@@ -176,10 +245,10 @@ internal static class WarehouseMenu
 
     internal static void Reset()
     {
+        if (_lockedWork is { } work) ReleaseWarehouse(work);
+        _waitForRelease = false;
         if (_menu != null)
         {
-            if (_warehouseStep != null && GSD1.G_cmd_c.command_work is { } work && work.Pointer == _owner)
-                ReleaseWarehouse(work);
             var row = _menu.partyItemList[Warehouse];
             row.SetSelect(false);
             row.gameObject.SetActive(false);
@@ -196,6 +265,13 @@ internal static class WarehouseMenu
     }
 }
 
+[HarmonyPatch(typeof(GSD1.D_azukar_c), nameof(GSD1.D_azukar_c.azukari_init_kaiwa_machi))]
+internal static class WarehouseCounterPromptPatch
+{
+    [HarmonyPrefix]
+    internal static bool Prefix(GSD1.KAIWA_BUFFER __0, int __1) => !WarehouseMenu.SkipCounterPrompt(__0, __1);
+}
+
 [HarmonyPatch(typeof(GSD1.G_cmd_c), "command_dougu00")]
 internal static class WarehouseItemsEntryPatch
 {
@@ -205,7 +281,8 @@ internal static class WarehouseItemsEntryPatch
 [HarmonyPatch(typeof(GSD1.G_cmd_c), "command_dougu01")]
 internal static class WarehouseItemsPickerPatch
 {
-    [HarmonyPrefix] internal static bool Prefix(ref int __result)
+    [HarmonyPrefix]
+    internal static bool Prefix(ref int __result)
     {
         if (WarehouseMenu.RunPicker()) return true;
         __result = -1;

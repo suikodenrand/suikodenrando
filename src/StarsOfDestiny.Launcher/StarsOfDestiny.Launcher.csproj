@@ -4,10 +4,21 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>StarsOfDestiny.Launcher</AssemblyName>
-    <Version>1.0.8</Version>
+    <Version>1.0.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>stars-emblem.ico</ApplicationIcon>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="StarsOfDestiny.UpdatePublicKey" Value="$(UpdatePublicKey)" Condition="'$(UpdatePublicKey)' != ''" />
+    <EmbeddedResource Include="stars-emblem.ico" LogicalName="StarsOfDestiny.Emblem.ico" />
+    <EmbeddedResource Include="$(PopTrackerPackPath)" LogicalName="StarsOfDestiny-PopTracker.zip" Condition="'$(PopTrackerPackPath)' != ''" />
+    <EmbeddedResource Include="Tools/Music/Core/Data/MusicCatalog.json" LogicalName="StarsOfDestiny.Music.Catalog.json" />
+    <EmbeddedResource Include="Tools/Music/Manager/Data/MusicSoundtrack.json" LogicalName="StarsOfDestiny.Music.Soundtrack.json" />
+    <EmbeddedResource Include="Tools/Music/Manager/Data/MusicDescriptions.json" LogicalName="StarsOfDestiny.Music.Descriptions.json" />
     <ProjectReference Include="../StarsOfDestiny.Launcher.Core/StarsOfDestiny.Launcher.Core.csproj" />
     <ProjectReference Include="../SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
     <ProjectReference Include="../SuikodenRandomizer.Suikoden2.Core/SuikodenRandomizer.Suikoden2.Core.csproj" />

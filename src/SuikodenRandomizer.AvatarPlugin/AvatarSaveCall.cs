@@ -11,5 +11,6 @@ internal sealed class AvatarSaveCall
     internal bool NativePassthrough;
     internal bool BindingFailed = true;
     internal bool NativeStorageFailed { get; set; }
+    internal string? OpenWorldSnapshot { get; set; }
     internal string Failure = "No verified avatar binding was recorded for the snapshot.";
 }

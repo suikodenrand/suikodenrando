@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "packageVersion": "0.14.6",
+  "packageVersion": "1.0.2",
   "scope": "Redistributed mod-only component notices; BepInEx is external and not bundled.",
   "files": [
     {
@@ -10,8 +10,8 @@
     },
     {
       "file": "Third-party notices.txt",
-      "sha256": "8f4b2883a7c4f4f86ac363c1c729ef41cc81da0d42bba048838ae0357acabcd7",
-      "bytes": 1483
+      "sha256": "ca8881e8d0cda62accc94fd69dd121b56160b68f36565fe5ce2f2e75d9711ebd",
+      "bytes": 1431
     }
   ],
   "launcherRuntimeNotices": [

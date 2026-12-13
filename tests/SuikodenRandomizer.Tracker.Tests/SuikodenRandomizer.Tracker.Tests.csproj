@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Tracker/ToranTrackerState.cs" Link="ToranTrackerState.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Tracker/ToranTrackerRoster.cs" Link="ToranTrackerRoster.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/SealSoulEater.cs" Link="SealSoulEater.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranRosterRecord.cs" Link="ToranRosterRecord.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranWorldSites.cs" Link="ToranWorldSites.cs" />
+  </ItemGroup>
+</Project>

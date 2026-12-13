@@ -4,7 +4,8 @@
 param(
     [ValidateNotNullOrEmpty()]
     [string]$BaseRef = 'HEAD',
-    [switch]$FormatOnly
+    [switch]$FormatOnly,
+    [switch]$PublicChecks
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,11 +42,19 @@ try {
 
     if ($FormatOnly) { return }
 
-    foreach ($project in @(
-        'src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj'
-        'src/StarsOfDestiny.CtbEditor/StarsOfDestiny.CtbEditor.csproj'
-    )) {
-        Invoke-Checked dotnet @('build', $project, '-c', 'Release', '--nologo')
+    if ($PublicChecks) {
+        Write-Host 'Checking the public source without the locally generated game inputs.'
+        Invoke-Checked dotnet @('build', 'src/StarsOfDestiny.CtbEditor/StarsOfDestiny.CtbEditor.csproj', '-c', 'Release', '--nologo')
+    }
+    else {
+        Invoke-Checked python @('eng/check_inputs.py')
+        foreach ($project in @(
+            'src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj'
+            'src/StarsOfDestiny.DialogueEditor/StarsOfDestiny.DialogueEditor.csproj'
+            'src/StarsOfDestiny.CtbEditor/StarsOfDestiny.CtbEditor.csproj'
+        )) {
+            Invoke-Checked dotnet @('build', $project, '-c', 'Release', '--nologo')
+        }
     }
 
     # These executables need native interop, extracted game data, or built release DLLs.
@@ -55,6 +64,15 @@ try {
         'SuikodenRandomizer.PluginInventory.Tests'
         'SuikodenRandomizer.Unified.Metadata.Tests'
     )
+    if ($PublicChecks) {
+        # The desktop tools depend on resources generated from a local game copy.
+        $specialistTests += @(
+            'StarsOfDestiny.Launcher.Tests'
+            'StarsOfDestiny.Launcher.Ui.Tests'
+            'StarsOfDestiny.Launcher.Treasure.Tests'
+            'StarsOfDestiny.DialogueEditor.Tests'
+        )
+    }
     $testProjects = Get-ChildItem -Path 'tests/*/*.csproj' -File |
         Where-Object { $_.BaseName.EndsWith('.Tests') -and $_.BaseName -notin $specialistTests } |
         Sort-Object BaseName

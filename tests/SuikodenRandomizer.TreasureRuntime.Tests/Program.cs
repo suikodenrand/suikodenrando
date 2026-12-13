@@ -180,4 +180,43 @@ Case("An unexpected native grant result restores the script and faults saving", 
     Check(AvatarRuntime.Current!.FaultReason is not null, "An unknown grant result must block saving.");
 });
 
+Case("Open World routes displaced inventory rewards to Medicine chests with either shuffle setting", () =>
+{
+    var world = ToranCampaign.Current = new();
+    try
+    {
+        foreach (bool shuffle in new[] { false, true })
+        {
+            AvatarRuntime.Current!.TreasureProfile = shuffle ? profile : null;
+            var rewards = world.Seals.Rewards(AvatarRuntime.Current.TreasureProfile);
+            int displaced = 0;
+            foreach (var source in S1TreasureCatalog.Chests)
+            {
+                var native = Event(source);
+                var original = native.eventComTMP!;
+                var state = Begin(native);
+                if (!source.IsShuffleEligible)
+                {
+                    // Open World rewrites the room before these scripts reach ITEM.
+                    Check(state == null && ReferenceEquals(original, native.eventComTMP), "Replaced a special chest twice.");
+                    continue;
+                }
+                if (rewards.InventoryItem(source) is not int id)
+                {
+                    Check(state == null, "The ordinary shuffle claimed a key chest.");
+                    continue;
+                }
+                if (id != (shuffle ? profile.Assignments[source.LocationId] : source.OriginalItemId)) displaced++;
+                Check(native.eventComTMP![source.ItemOperandOffset] == id, "Native reward differs from the spoiler.");
+                native.eventKettei = 1;
+                Check(Finish(native, state) == null && ReferenceEquals(original, native.eventComTMP),
+                    "An Open World chest left a changed script in the room.");
+            }
+            Check(displaced > 0, "Test seed did not exercise a displaced reward.");
+        }
+    }
+    finally { ToranCampaign.Current = null; }
+});
+
+Case("Liberation authenticates original event tables and grants keys only after delivery", LiberationChestTests.Run);
 Console.WriteLine(passed + " treasure runtime adapter checks passed.");

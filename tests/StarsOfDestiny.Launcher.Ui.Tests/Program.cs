@@ -6,8 +6,10 @@ using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
 using StarsOfDestiny.Launcher.Core;
+using SuikodenRandomizer.Core;
+using SuikodenRandomizer.Core.Discovery;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     private static int Main(string[] args)
@@ -20,29 +22,57 @@ internal static class Program
         byte[]? originalPreference = File.Exists(preference) ? File.ReadAllBytes(preference) : null;
         Directory.CreateDirectory(config);
         File.WriteAllText(Path.Combine(game, GameInstallation.GameExeName), "Fake executable used only for settings UI tests.");
-        string originalS1 = "# S1 comment must survive\r\n[Shuffle]\r\nSeed = first-seed\r\nMode = Shuffle\r\nCompanions = \r\nIncludeTir = false\r\n\r\n[Treasure]\r\nEnabled = false\r\nShuffleChests = false\r\n\r\n[Custom]\r\nUnrelated = retained\r\n";
+        string originalS1 = "# S1 comment must survive\r\n[Shuffle]\r\nSeed = first-seed\r\nMode = Shuffle\r\nCompanions = \r\nIncludeTir = false\r\n\r\n[Treasure]\r\nEnabled = false\r\nShuffleChests = false\r\n\r\n[Custom]\r\n## Keep this fixture value unchanged.\r\n# Setting type: String\r\nUnrelated = retained\r\n";
         File.WriteAllText(Path.Combine(config, SettingsCatalog.S1File), originalS1);
         File.WriteAllText(Path.Combine(config, SettingsCatalog.S2File), "[Shuffle]\r\nSeed = second-seed\r\nMode = Shuffle\r\nCompanions = \r\nIncludeProtagonist = false\r\n");
         File.WriteAllText(Path.Combine(config, SettingsCatalog.SharedFile), "[General]\r\nEnabled = true\r\n[Interface]\r\nViewMode = Full\r\n");
+        File.WriteAllText(Path.Combine(config, SettingsCatalog.FixFile), "[Audio]\r\nDisableStartledSound = true\r\n");
 
         Form? form = null;
         int passed = 0;
         try
         {
             var type = Assembly.Load("StarsOfDestiny.Launcher").GetType("StarsOfDestiny.Launcher.MainForm", true)!;
+            string previousWorld = Path.Combine(game, "ToranDiscovery", "BepInEx");
+            Directory.CreateDirectory(previousWorld);
+            File.WriteAllText(Path.Combine(previousWorld, OpenWorldProfile.Marker), "Existing playtest.");
+            foreach (bool worldShortcut in new[] { false, true })
+            {
+                using var shared = (Form)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
+                    binder: null, args: new object?[] { game, previousWorld, worldShortcut }, culture: null)!;
+                Call(shared, "LoadInstallation", game);
+                var selection = Field<ComboBox>(shared, "_game");
+                var modes = Field<ComboBox>(shared, "_mode");
+                Check(selection.Items.Count == 2 && selection.SelectedIndex == 0 && modes.Text == (worldShortcut ? "Open World · Seven Seals" : "Shuffle"),
+                    "The shared launcher did not open on the requested campaign.");
+                modes.SelectedIndex = modes.FindStringExact("Open World · Seven Seals");
+                Check(Field<SettingsWorkspace>(shared, "_workspace").OpenWorld?.Root == previousWorld,
+                    "The shared launcher lost the existing Open World save profile.");
+            }
+            Passed("Both project shortcuts open the requested mode and preserve the existing Open World profile");
+            CheckOpenWorldProfiles(type, game, previousWorld);
+            Passed("The installed launcher can remember an existing Open World profile per game and retain pending edits across profiles");
+            string appearance = Path.Combine(game, "ui-theme");
             string versionedTitle = "Stars of Destiny Launcher " + type.Assembly.GetName().Version!.ToString(3);
             var shellRequests = new List<ProcessStartInfo>();
             form = (Form)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
-                binder: null, args: new object?[] { game, (Action<ProcessStartInfo>)shellRequests.Add }, culture: null)!;
+                binder: null, args: new object?[] { game, (Action<ProcessStartInfo>)shellRequests.Add, null, false, appearance }, culture: null)!;
             var discord = Descendants<LinkLabel>(form).Single(link => link.Text == "Join our Discord");
-            Check(discord.TabStop && discord.Enabled && discord.Parent is Panel && discord.Links.Count == 1,
-                "The Discord invite must be a keyboard-accessible link in the launcher header.");
-            typeof(LinkLabel).GetMethod("OnLinkClicked", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(discord, new object[] { new LinkLabelLinkClickedEventArgs(discord.Links[0]) });
-            Check(shellRequests.Count == 1 && shellRequests[0].UseShellExecute
-                && shellRequests[0].FileName == "https://discord.gg/NbjPpcG3Cb" && shellRequests[0].Arguments == "",
-                "The invite did not request the official Discord address in the default browser before game setup.");
-            Passed("The header opens the official Discord invite through the default browser without game setup");
+            var support = Descendants<LinkLabel>(form).Single(link => link.Text == "Support on Ko-fi");
+            Check(discord.Parent is Panel && discord.Parent == support.Parent,
+                "The Discord and Ko-fi links must appear together in the launcher header.");
+            foreach (var (link, url) in new[] { (discord, "https://discord.gg/NbjPpcG3Cb"), (support, "https://ko-fi.com/agilen") })
+            {
+                Check(link.TabStop && link.Enabled && link.Links.Count == 1, link.Text + " must be keyboard accessible.");
+                shellRequests.Clear();
+                typeof(LinkLabel).GetMethod("OnLinkClicked", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .Invoke(link, new object[] { new LinkLabelLinkClickedEventArgs(link.Links[0]) });
+                Check(shellRequests.Count == 1 && shellRequests[0].UseShellExecute && shellRequests[0].FileName == url
+                    && shellRequests[0].Arguments == "", link.Text + " did not open its address in the default browser.");
+            }
+            Passed("Both header links request their intended browser addresses before game setup");
+            CheckUpdateDialog(type, game, appearance);
+            Passed("Update alerts, dialog controls, release link and skip preference work offline");
             Call(form, "LoadInstallation", game);
             var workspace = Field<SettingsWorkspace>(form, "_workspace");
             var seed = Field<TextBox>(form, "_seed");
@@ -50,10 +80,171 @@ internal static class Program
             var tabs = Field<TabControl>(form, "_tabs");
             _ = form.Handle;
             _ = tabs.Handle;
-            Check(seed.Text == "first-seed" && tabs.TabPages.Count == 7, "Actual form did not load its settings and pages.");
+            Check(seed.Text == "first-seed" && tabs.TabPages.Count == 9, "Actual form did not load its settings and pages.");
             Check(form.Text == versionedTitle, "The title does not display the assembly version.");
             Check(!workspace.IsDirty, "Building controls changed the original configuration.");
             Passed("Actual form loads the temporary installation without staging settings");
+            var directLaunch = Field<Button>(form, "_directLaunch");
+            Check(directLaunch.Enabled && directLaunch.TabStop && directLaunch.AccessibleDescription?.Contains("executable", StringComparison.Ordinal) == true,
+                "Direct launch must be available from the launcher and keyboard accessible.");
+            Passed("The launcher exposes an accessible direct EXE action");
+            Form TestForm() => (Form)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null, args: new object?[] { game, (Action<ProcessStartInfo>)(_ => { }), null, false, appearance }, culture: null)!;
+            using (var tooltipForm = TestForm())
+            {
+                Call(tooltipForm, "LoadInstallation", game);
+                CheckLauncherSettingTips(tooltipForm);
+            }
+            Passed("Hover help covers settings across all seven game and mode combinations and survives page rebuilds");
+            using (var tools = TestForm())
+            {
+                File.WriteAllText(Path.Combine(game, "GameAssembly.dll"), "Fixture");
+                string library = Directory.CreateDirectory(Path.Combine(game, "StarsOfDestiny Music")).FullName;
+                string manifest = Path.Combine(library, "library.json");
+                const string playlist = """
+                    {
+                      "SchemaVersion": 2,
+                      "Playlists": [{
+                        "Game": "S1", "Bank": "SD_OPENING", "LoopMode": "Original",
+                        "Tracks": [
+                          { "SourceName": "opening.spc", "Sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+                          { "SourceName": "title.nsf", "Sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+                        ]
+                      }]
+                    }
+                    """;
+                File.WriteAllText(manifest, playlist);
+                tools.Opacity = 0;
+                tools.ShowInTaskbar = false;
+                tools.Show();
+                Application.DoEvents();
+                var themes = Field<ComboBox>(tools, "_theme");
+                Check(themes.SelectedIndex == 0 && themes.Items.Count == 3 && themes.Text == "Stars of Destiny", "Logo theme should be the default.");
+                var colors = new HashSet<int>();
+                for (int index = 0; index < 3; index++) { themes.SelectedIndex = index; colors.Add(tools.BackColor.ToArgb()); }
+                Check(colors.Count == 3, "Changing themes did not repaint the form.");
+                type.GetField("Previewing", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tools, true);
+                Check(!Descendants<Button>(tools).Any(b => b.Text.Contains("CTB", StringComparison.OrdinalIgnoreCase))
+                    && type.Assembly.GetType("StarsOfDestiny.CtbEditor.EditorForm") == null, "CTB tuning is still embedded.");
+                foreach (string name in new[] { "_musicButton", "_bindingButton", "_musicButton" })
+                {
+                    Field<Button>(tools, name).PerformClick();
+                    Application.DoEvents();
+                    var editor = Field<Form>(tools, "_editor");
+                    Check(!editor.TopLevel && editor.Parent != null && editor.Visible && editor.TopLevelControl == tools, "Expected embedded editor " + name);
+                    if (name == "_musicButton")
+                    {
+                        string status = Field<Label>(editor, "_status").Text;
+                        Check(status == "Active soundtrack loaded.", "Could not open the schema 2 library. " + status);
+                        Check(Field<ListBox>(editor, "_playlist").Items.Count == 2, "The opening playlist lost one of its songs.");
+                        Check(Field<TabControl>(editor, "_tabs").TabPages.Cast<TabPage>().Any(page => page.Text == "Console formats"),
+                            "Console format options missing.");
+                        foreach (string button in new[] { "_previewOriginal", "_previewCustom", "_stopPreview" })
+                            Check(Field<Button>(editor, button).Visible, "Missing preview control " + button);
+                        var supports = type.Assembly.GetType("StarsOfDestiny.Music.Manager.RetroAudioService", true)!
+                            .GetMethod("Supports", BindingFlags.NonPublic | BindingFlags.Static)!;
+                        foreach (string extension in new[] { "SPC", "nsf", "nsfe", "psf", "minipsf", "psf2", "minipsf2" })
+                            Check((bool)supports.Invoke(null, new object[] { "track." + extension })!, "Missing console format " + extension);
+                    }
+                    editor.Close();
+                    Application.DoEvents();
+                    Check(tools.Controls.Count == 1 && tools.Controls[0].Visible, "Editor did not return to the launcher.");
+                }
+                Check(File.ReadAllText(manifest) == playlist, "Opening the editor rewrote the playlist.");
+                Passed("The embedded Music Manager reopens schema 2 playlists, offers preview and console formats, and preserves the file");
+                var modes = Field<ComboBox>(tools, "_mode");
+                modes.SelectedIndex = modes.FindStringExact("Vanilla");
+                Check(Field<TabControl>(tools, "_tabs").TabPages.Count == 1 && Field<Button>(tools, "_launch").Text == "Launch vanilla", "Vanilla should show a clean launch.");
+                modes.SelectedIndex = modes.FindStringExact("Plugins Only");
+                var pluginsTabs = Field<TabControl>(tools, "_tabs");
+                Check(pluginsTabs.TabPages[0].Text == "Plugins" && !Field<Button>(tools, "_bindingButton").Enabled &&
+                    !pluginsTabs.TabPages.Cast<TabPage>().Any(page => page.Text == "Difficulty"), "Extras-only pages exposed Shuffle rules.");
+                Field<ComboBox>(tools, "_game").SelectedIndex = 1;
+                Check(modes.FindStringExact("Open World · Seven Seals") < 0 && modes.FindStringExact("Liberation Campaign") < 0, "S2 must not offer Open World.");
+            }
+            using (var reopened = TestForm())
+                Check(Field<ComboBox>(reopened, "_theme").SelectedIndex == 2, "Theme choice did not persist.");
+            Passed("Both editors open in place, close cleanly and respect the selected theme");
+            Passed("Vanilla, Plugins Only and per-game mode selectors show only supported options");
+
+            string equipmentGame = Directory.CreateDirectory(Path.Combine(game, "equipment-lock-settings-game")).FullName;
+            File.Copy(Path.Combine(game, GameInstallation.GameExeName), Path.Combine(equipmentGame, GameInstallation.GameExeName));
+            using (var settings = (Form)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null, args: new object?[] { equipmentGame, (Action<ProcessStartInfo>)(_ => { }), null, false, appearance }, culture: null)!)
+            {
+                Call(settings, "LoadInstallation", equipmentGame);
+                type.GetField("Previewing", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(settings, true);
+                settings.Show();
+                Application.DoEvents();
+                var modes = Field<ComboBox>(settings, "_mode");
+                var games = Field<ComboBox>(settings, "_game");
+                var qualityTabs = Field<TabControl>(settings, "_tabs");
+                const string label = "Unlock character equipment and runes";
+                const string shopLabel = "Buy and equip gear directly in shops";
+                CheckBox Unlock() => Descendants<CheckBox>(settings).Single(box => box.Text == label);
+                foreach (var (gameIndex, mode) in new[]
+                    { (0, "Shuffle"), (1, "Shuffle"), (0, "Open World · Seven Seals"), (0, "Plugins Only"), (1, "Plugins Only") })
+                {
+                    games.SelectedIndex = gameIndex;
+                    modes.SelectedIndex = modes.FindStringExact(mode);
+                    var current = Field<SettingsWorkspace>(settings, "_workspace");
+                    Check(Unlock().Enabled && Unlock().Checked, mode + " should enable equipment and rune unlocking by default.");
+                    CheckSettingsLayout(settings, qualityTabs, $"S{gameIndex + 1} {mode}");
+                    if (current.OpenWorld is not null)
+                    {
+                        void ChooseProfile(string title)
+                        {
+                            qualityTabs.SelectedTab = qualityTabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Difficulty");
+                            Descendants<Button>(qualityTabs.SelectedTab!).Single(button => button.Text == title).PerformClick();
+                        }
+                        ChooseProfile("Custom");
+                        Check(current.CustomDifficulty, "The visible Difficulty tab did not switch to Custom.");
+                        CheckSettingsLayout(settings, qualityTabs, "Seven Seals Custom");
+                        ChooseProfile("Original (Default)");
+                        Check(!current.CustomDifficulty, "The visible Difficulty tab did not restore Original.");
+                    }
+                    var shop = Descendants<CheckBox>(settings).SingleOrDefault(box => box.Text == shopLabel);
+                    if (gameIndex == 0)
+                    {
+                        Check(shop is { Enabled: true, Checked: true }, mode + " should enable shop equipping by default.");
+                        shop!.Checked = false;
+                    }
+                    else Check(shop is null, "Suikoden II offered the Suikoden I shop option.");
+                    string? permanentDeaths = null;
+                    if (mode == "Shuffle")
+                    {
+                        permanentDeaths = (gameIndex == 0 ? "s1" : "s2") + ".story.PermanentRosterLosses";
+                        if (gameIndex == 1) current.Set("s2.joiningWeaponLevel", "MatchRole");
+                        current.SetBoolean(permanentDeaths, true);
+                    }
+                    Unlock().Checked = true;
+                    Call(settings, "ApplySettings", false);
+                    var reloaded = SettingsWorkspace.LoadProfile(current.Campaign!, () => false);
+                    Check(reloaded.GetBoolean(EquipmentLockOptions.SettingId) && Unlock().Checked,
+                        mode + " lost the option after Apply and reload.");
+                    if (shop is not null)
+                    {
+                        Check(!reloaded.GetBoolean(S1ShopEquipmentOptions.SettingId), mode + " lost the disabled shop setting.");
+                        shop.Checked = true;
+                    }
+                    if (permanentDeaths is not null) Check(reloaded.GetBoolean(permanentDeaths), "Apply changed the selected permanent-death rules.");
+                    Unlock().Checked = false;
+                    if (permanentDeaths is not null) current.SetBoolean(permanentDeaths, false);
+                    Call(settings, "ApplySettings", false);
+                    Check(!SettingsWorkspace.LoadProfile(current.Campaign!, () => false).GetBoolean(EquipmentLockOptions.SettingId),
+                        mode + " did not preserve the explicit equipment opt-out.");
+                }
+                for (int gameIndex = 0; gameIndex < 2; gameIndex++)
+                {
+                    games.SelectedIndex = gameIndex;
+                    modes.SelectedIndex = modes.FindStringExact("Vanilla");
+                    Check(!Descendants<CheckBox>(settings).Any(box => box.Text is label or shopLabel), "Vanilla offered a mod option.");
+                    CheckSettingsLayout(settings, qualityTabs, $"S{gameIndex + 1} Vanilla");
+                }
+            }
+            Passed("The installed launcher applies and reloads equipment lock preferences across both games and campaign modes");
+            Passed("Suikoden I shop equipment is enabled by default, profile-scoped, and absent in Suikoden II and Vanilla");
+            Passed($"Settings pages fit both test sizes at {form.DeviceDpi} DPI across both games and all offered modes");
 
             var weaponChoice = WeaponChoice(tabs);
             Check(!weaponChoice.Enabled && weaponChoice.Parent!.Parent!.Text.Contains("requires plug-in 0.8.14", StringComparison.Ordinal),
@@ -63,8 +254,8 @@ internal static class Program
             Check(!Descendants<GroupBox>(tabs).Single(group => group.Text.StartsWith("Suikoden I inventory and quick start", StringComparison.Ordinal)).Enabled,
                 "A missing host exposed S1 equipment and quick-start controls.");
             gameChoice.SelectedIndex = 1;
-            Check(Descendants<LinkLabel>(form).Single(link => link.Text == "Join our Discord") == discord
-                && !tabs.Contains(discord), "Changing games replaced the shared header link or moved it inside a settings page.");
+            Check(form.Contains(discord) && form.Contains(support) && !tabs.Contains(discord) && !tabs.Contains(support),
+                "Changing games removed a shared header link or moved it inside a settings page.");
             Check(!WeaponChoice(tabs).Enabled && WeaponChoice(tabs).Parent!.Parent!.Text.Contains("requires plug-in 0.14.3", StringComparison.Ordinal),
                 "A missing host did not disable S2 joining weapon selection with the RiouVariance minimum.");
             Check(!EquipmentChoice(tabs).Enabled, "Missing S2 host incorrectly exposed original-role inventory support.");
@@ -72,8 +263,12 @@ internal static class Program
             string plugins = Path.Combine(game, "BepInEx", "plugins");
             Directory.CreateDirectory(plugins);
             string host = Path.Combine(plugins, "SuikodenRandomizer.dll");
+            string preview = Path.Combine(plugins, "SuikodenRandomizer.S1BattlePreview.dll");
+            File.Copy(args.Length > 0 ? Path.GetFullPath(args[0]) : type.Assembly.Location, preview);
+            File.WriteAllText(Path.Combine(game, "BepInEx", Path.GetFileName(preview)), "dormant preview");
+            File.WriteAllText(Path.Combine(config, SettingsCatalog.AtbFile), "[Preview]\nEnabled=true\n[CTB]\nEnabled=true\n");
             // Only assembly metadata is inspected; these fixtures are never loaded as plug-ins.
-            File.Copy(typeof(SettingsWorkspace).Assembly.Location, host, true);
+            File.Copy(typeof(Program).Assembly.Location, host, true);
             Check(Version.Parse(GameInstallation.Inspect(game).HostVersion!) < new Version(0, 11, 2), "Older-host fixture must remain below the feature version.");
             Call(form, "LoadInstallation", game);
             Check(!WeaponChoice(tabs).Enabled, "An older host did not disable joining weapon selection.");
@@ -88,24 +283,25 @@ internal static class Program
             Check(!workspace.IsDirty, "Host compatibility checks staged configuration changes.");
             Passed("Joining weapon controls require the appropriate host version for each game without changing settings");
 
-            var treasurePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Treasure");
-            var chestSwitch = Descendants<CheckBox>(treasurePage).Single();
-            Check(chestSwitch.Text == "Enable chest shuffle for new campaigns" && !chestSwitch.Checked,
-                "Treasure must have one clearly named new-campaign checkbox.");
+            var randomization = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Randomization");
+            var chestSwitch = Descendants<CheckBox>(randomization).Single(box => box.Text == "Shuffle treasure chests");
+            Check(!chestSwitch.Checked && Descendants<CheckBox>(tabs).Count(box => box.Text == chestSwitch.Text) == 1,
+                "Randomization must have exactly one new-campaign chest checkbox.");
             Check(!workspace.GetBoolean("s1.treasureEnabled") && !workspace.IsDirty,
                 "Loading the new treasure controls changed a legacy paused configuration.");
             chestSwitch.Checked = true;
             Check(workspace.GetBoolean("s1.chests"), "Checking the new-campaign option did not stage chest shuffle.");
             chestSwitch.Checked = false;
             Check(!workspace.GetBoolean("s1.chests"), "Unchecking the new-campaign option did not stage original rewards.");
-            Check(Descendants<ListView>(treasurePage).Count() == 1
-                && Descendants<Button>(treasurePage).Any(button => button.Text == "Reset selected save's chest settings"),
-                "The separate saved-policy controls are missing.");
+            Check(!tabs.TabPages.Cast<TabPage>().Any(page => page.Text == "Treasure")
+                && !Descendants<ListView>(tabs).Any()
+                && !Descendants<Button>(tabs).Any(button => button.Text.Contains("chest settings", StringComparison.OrdinalIgnoreCase)),
+                "The launcher still exposes a saved-policy control.");
             Check(!Field<DataGridView>(form, "_advanced").Rows.Cast<DataGridViewRow>().Any(candidate =>
                 candidate.Tag is ValueTuple<string, string, string> field && field.Item1 == SettingsCatalog.S1File
                 && field.Item2 == "Treasure" && field.Item3 == "Enabled"),
                 "Advanced still exposes the removed chest master switch.");
-            Passed("One new-campaign chest checkbox preserves saved-policy controls and hides the legacy master gate");
+            Passed("Randomization has one chest checkbox, with no saved-policy controls or legacy master gate");
 
             var qos = Descendants<GroupBox>(tabs).Single(group => group.Text == "Suikoden I inventory and quick start");
             var switches = Descendants<CheckBox>(qos).ToArray();
@@ -116,7 +312,7 @@ internal static class Program
             var click = typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!;
             click.Invoke(all, new object[] { EventArgs.Empty });
             Check(features.All(key => !workspace.GetBoolean("s1." + key)) && all.Text == "Enable all four"
-                && workspace.GetBoolean("shared.enabled") && !workspace.GetBoolean("ctb.Enabled"),
+                && workspace.GetBoolean("shared.enabled") && !workspace.Documents.ContainsKey(SettingsCatalog.AtbFile),
                 "Disabling the four S1 features modified unrelated settings or missed a feature.");
             click.Invoke(all, new object[] { EventArgs.Empty });
             var warehouse = switches.Single(check => check.Text.Contains("Warehouse", StringComparison.Ordinal));
@@ -139,49 +335,23 @@ internal static class Program
             Check(workspace.Get("s1.joiningEquipment") == "Donor", "S1 inventory choice was not staged.");
             Passed("Original-role and replacement starting inventory choices stage independently from weapon level");
 
-            var battlePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle & ATB");
+            var battlePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle");
             var uniteSwitch = Descendants<CheckBox>(battlePage).Single(control => control.Text == "Enable shuffled-character Unite attacks");
             Check(uniteSwitch.Enabled, "The supported host did not enable S1 Unite selection.");
             uniteSwitch.Checked = true;
             Check(workspace.GetBoolean("s1.unites"), "The S1 Unite control did not stage its setting.");
-            Check(!Descendants<CheckBox>(battlePage).Single(control => control.Text is "Enable ATB preview" or "Enable battle preview component").Enabled,
-                "An absent optional ATB component still exposed its enable control.");
-            Passed("Native Unite control stages per-game settings while absent optional ATB controls remain disabled");
-
-            string dormant = Path.Combine(game, "BepInEx", "SuikodenRandomizer.S1BattlePreview.dll");
-            File.WriteAllText(dormant, "unreviewed test fixture");
-            try
+            void CheckReleasePages()
             {
-                Call(form, "ActivateAtbPreview");
-                throw new InvalidOperationException("An unreviewed ATB fixture was activated.");
+                Check(!Descendants<Control>(form).Any(c => new[] { "ATB", "CTB", "Battle preview", "Fixed roster", "Random roster", "S1BattlePreview" }
+                    .Any(label => c.Text.Contains(label, StringComparison.OrdinalIgnoreCase))), "An archived control is visible.");
+                var fields = Field<DataGridView>(form, "_advanced").Rows.Cast<DataGridViewRow>()
+                    .Select(row => ((string File, string Section, string Key))row.Tag!);
+                Check(!fields.Any(f => f.File == SettingsCatalog.AtbFile || (f.Section == "Shuffle" && f.Key is "Companions" or "Mode")),
+                    "Advanced settings exposed an archived option.");
+                Check(Descendants<CheckBox>(tabs).Any(c => c.Text == "Remember battle speed"), "Battle conveniences missing.");
             }
-            catch (InvalidDataException) { }
-            File.Delete(dormant);
-            Check(workspace.IsDirty && workspace.GetBoolean("s1.unites")
-                && File.ReadAllText(Path.Combine(config, SettingsCatalog.S1File)) == originalS1
-                && !Directory.Exists(Path.Combine(config, "StarsOfDestiny.Launcher", "backups")),
-                "ATB activation committed unrelated staged settings or made a config backup.");
-            Passed("Rejected ATB activation preserves unapplied edits and the original config");
-
-            // Metadata-only fixture: never loaded into the game or activated as a reviewed ATB build.
-            string atbFixture = Path.Combine(plugins, "SuikodenRandomizer.S1BattlePreview.dll");
-            File.Copy(type.Assembly.Location, atbFixture);
-            Call(form, "RebuildPages");
-            battlePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle & ATB");
-            var atbSwitch = Descendants<CheckBox>(battlePage).Single(control => control.Text is "Enable ATB preview" or "Enable battle preview component");
-            Check(atbSwitch.Enabled && !atbSwitch.Checked, "Installed optional ATB did not start with an enabled control and disabled setting.");
-            atbSwitch.Checked = true;
-            var activeAtb = Descendants<CheckBox>(battlePage).Single(control => control.Text == "Schedule actions with SPD meters");
-            activeAtb.Checked = true;
-            Check(workspace.Validate().Any(error => error.Contains("standard turn-based", StringComparison.Ordinal)), "Actual ATB controls did not detect the S1 Unite incompatibility.");
-            uniteSwitch = Descendants<CheckBox>(battlePage).Single(control => control.Text == "Enable shuffled-character Unite attacks");
-            uniteSwitch.Checked = false;
-            Check(workspace.Validate().Count == 0, "Turning off S1 Unites did not make the optional ATB configuration valid.");
-            atbSwitch.Checked = false;
-            activeAtb.Checked = false;
-            uniteSwitch.Checked = true;
-            File.Delete(atbFixture);
-            Passed("Installed optional ATB controls expose and resolve the native Unite incompatibility");
+            CheckReleasePages();
+            Passed("Battle retains Unites and conveniences with active and dormant legacy previews present");
 
             seed.Text = "";
             Check(workspace.Get("s1.seed") == "" && workspace.Validate().Count > 0, "An empty intermediate seed was not staged for later validation.");
@@ -190,23 +360,37 @@ internal static class Program
             Check(form.Text == versionedTitle + " *", "Dirty status reverted the title to a stale version.");
             Passed("Seed editing tolerates an empty intermediate value and recovers before Apply");
 
-            var characters = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Characters");
-            var chosen = Descendants<RadioButton>(characters).Single(control => control.Text.Contains("choose five", StringComparison.Ordinal));
-            chosen.Checked = true;
-            var roster = Descendants<GroupBox>(characters).Single(group => group.Text == "Fixed roster companions");
-            var companions = Descendants<ComboBox>(roster).ToArray();
-            Check(companions.Length == 5 && roster.Enabled, "Fixed roster controls did not enable.");
-            for (int index = 0; index < companions.Length; index++)
+            var modeChoice = Field<ComboBox>(form, "_mode");
+            void Pick(string label)
             {
-                companions[index].SelectedIndex = index;
-                int stagedCount = workspace.Get("s1.companions").Split(',', StringSplitOptions.RemoveEmptyEntries).Length;
-                Check(stagedCount == index + 1, "Partial roster edits were rejected or incorrectly serialized.");
+                modeChoice.SelectedIndex = modeChoice.FindStringExact(label);
+                Check(modeChoice.Text == label, "Missing profile " + label);
             }
-            Check(workspace.Get("s1.mode") == "FixedChosen" && workspace.Validate().Count == 0, "Five valid companion selections were not accepted.");
-            Check(EquipmentChoice(tabs).Enabled && SelectedWeaponPolicy(EquipmentChoice(tabs)) == "Donor",
-                "Fixed roster mode disabled or reset the first-join inventory choice.");
-            string rosterValue = workspace.Get("s1.companions");
-            Passed("Five fixed companions can be selected through intermediate incomplete states");
+            var legacyButton = Field<Button>(form, "_legacySaves");
+            Check(modeChoice.FindStringExact("Nuzlocke") < 0 && legacyButton.Text == "Legacy Nuzlocke saves" &&
+                new CampaignProfile(game, 1, PlayMode.Nuzlocke).HasLegacyNuzlocke == false,
+                "A fresh installation offered a separate Nuzlocke profile.");
+            var previousLossProfile = new CampaignProfile(game, 1, PlayMode.Nuzlocke);
+            Directory.CreateDirectory(previousLossProfile.Saves);
+            string previousSave = Path.Combine(previousLossProfile.Saves, "legacy-save-fixture");
+            File.WriteAllText(previousSave, "preserve");
+            Call(form, "SelectCampaign");
+            var clickLegacy = typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            clickLegacy.Invoke(legacyButton, new object[] { EventArgs.Empty });
+            Check(!modeChoice.Enabled && legacyButton.Text == "Return to campaigns" &&
+                Field<Button>(form, "_launch").Text == "Launch legacy saves" &&
+                !tabs.TabPages.Cast<TabPage>().Any(page => page.Text == "Difficulty"),
+                "Legacy saves did not open through their own launcher view.");
+            var lossWorkspace = Field<SettingsWorkspace>(form, "_workspace");
+            Check(lossWorkspace != workspace && seed.Text == "first-seed" && SelectedWeaponPolicy(EquipmentChoice(tabs)) == "MatchRole",
+                "Nuzlocke inherited staged Shuffle edits.");
+            seed.Text = "loss-seed";
+            Call(form, "ApplySettings", false);
+            Check(!lossWorkspace.IsDirty && workspace.IsDirty && File.ReadAllText(previousSave) == "preserve",
+                "Applying legacy settings affected staged Shuffle settings or the legacy save.");
+            clickLegacy.Invoke(legacyButton, new object[] { EventArgs.Empty });
+            Check(modeChoice.Enabled && modeChoice.Text == "Shuffle", "Returning from legacy saves did not restore the campaign selector.");
+            Passed("Legacy Nuzlocke saves open separately and keep staged Shuffle settings independent");
 
             gameChoice.SelectedIndex = 1;
             Check(seed.Text == "second-seed", "Changing to S2 showed S1's seed.");
@@ -218,14 +402,15 @@ internal static class Program
                 "The S2 default does not explain the Riou weapon reference and variance.");
             Check(EquipmentChoice(tabs).Enabled && SelectedWeaponPolicy(EquipmentChoice(tabs)) == "MatchRole",
                 "S2 inventory default inherited S1's staged replacement choice.");
-            battlePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle & ATB");
+            battlePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle");
             uniteSwitch = Descendants<CheckBox>(battlePage).Single(control => control.Text == "Enable shuffled-character Unite attacks");
-            Check(uniteSwitch.Enabled && !uniteSwitch.Checked, "S2 Unite control inherited S1's value or was disabled with S1 ATB.");
+            Check(uniteSwitch.Enabled && !uniteSwitch.Checked, "S2 Unite control inherited S1's value or was disabled.");
             uniteSwitch.Checked = true;
-            Check(workspace.GetBoolean("s2.unites") && workspace.GetBoolean("s1.unites"), "Unite switches did not preserve independent per-game settings.");
+            var secondWorkspace = Field<SettingsWorkspace>(form, "_workspace");
+            Check(secondWorkspace.GetBoolean("s2.unites") && workspace.GetBoolean("s1.unites"), "Unite switches did not preserve independent per-game settings.");
             seed.Text = "edited-second-seed";
             gameChoice.SelectedIndex = 0;
-            Check(seed.Text == "edited-first-seed" && workspace.Get("s1.companions") == rosterValue,
+            Check(seed.Text == "edited-first-seed" && lossWorkspace.Get("s1.seed") == "loss-seed",
                 "Changing games lost S1 seed or roster edits.");
             Check(SelectedWeaponPolicy(WeaponChoice(tabs)) == "Level1", "Changing games lost S1's joining weapon selection.");
             Check(SelectedWeaponPolicy(EquipmentChoice(tabs)) == "Donor", "Changing games lost S1's joining inventory selection.");
@@ -245,13 +430,14 @@ internal static class Program
             var equipmentRow = advanced.Rows.Cast<DataGridViewRow>().Single(candidate => candidate.Tag is ValueTuple<string, string, string> field
                 && field.Item1 == SettingsCatalog.S2File && field.Item2 == "Shuffle" && field.Item3 == "JoiningEquipment");
             EditCell(advanced, equipmentRow, "Donor");
-            Check(workspace.Get("s2.seed") == "second-from-advanced", "Advanced edit was not staged in the document.");
+            Check(secondWorkspace.Get("s2.seed") == "second-from-advanced", "Advanced edit was not staged in the document.");
             tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Characters");
             Check(seed.Text == "second-from-advanced", "Leaving Advanced did not refresh the seed control.");
             Check(SelectedWeaponPolicy(WeaponChoice(tabs)) == "Level1", "Advanced did not refresh the joining weapon control.");
             Check(SelectedWeaponPolicy(EquipmentChoice(tabs)) == "Donor", "Advanced did not refresh the first-join inventory control.");
             EquipmentChoice(tabs).SelectedIndex = 0;
-            Check(workspace.Get("s2.joiningEquipment") == "MatchRole", "S2 original-role inventory was not staged after an Advanced edit.");
+            Check(secondWorkspace.Get("s2.joiningEquipment") == "MatchRole", "S2 original-role inventory was not staged after an Advanced edit.");
+            Call(form, "ApplySettings", false);
             gameChoice.SelectedIndex = 0;
             Check(seed.Text == "edited-first-seed", "Advanced S2 edit changed the S1 seed.");
             Passed("Advanced values and dedicated controls synchronize in both directions");
@@ -264,15 +450,17 @@ internal static class Program
             Call(form, "ApplySettings", false);
             Check(!workspace.IsDirty, "Applying valid UI settings did not finish successfully.");
             Check(form.Text == versionedTitle, "Successful Apply did not restore the versioned clean title.");
-            string savedS1 = File.ReadAllText(Path.Combine(config, SettingsCatalog.S1File));
-            string savedS2 = File.ReadAllText(Path.Combine(config, SettingsCatalog.S2File));
-            var restored = SettingsWorkspace.Load(game, () => false);
+            Check(File.ReadAllText(Path.Combine(config, SettingsCatalog.S1File)) == originalS1,
+                "Editing a profile changed the original installation.");
+            string savedS1 = File.ReadAllText(Path.Combine(workspace.ConfigDirectory, SettingsCatalog.S1File));
+            string savedS2 = File.ReadAllText(Path.Combine(secondWorkspace.ConfigDirectory, SettingsCatalog.S2File));
+            var restored = SettingsWorkspace.LoadProfile(workspace.Campaign!, () => false);
             Check(!restored.GetBoolean("s1.WarehouseMenu") && features.Skip(1).All(key => restored.GetBoolean("s1." + key))
                 && !savedS2.Contains("[QualityOfLife]", StringComparison.Ordinal),
                 "Applying and reopening the launcher lost the selected S1 feature settings or wrote them into S2.");
             Check(savedS1.Contains("# S1 comment must survive\r\n", StringComparison.Ordinal)
                 && savedS1.Contains("Seed = edited-first-seed", StringComparison.Ordinal)
-                && savedS1.Contains("Companions = " + rosterValue, StringComparison.Ordinal)
+                && File.ReadAllText(Path.Combine(lossWorkspace.ConfigDirectory, SettingsCatalog.S1File)).Contains("Seed = loss-seed", StringComparison.Ordinal)
                 && savedS1.Contains("Unrelated = edited unknown key", StringComparison.Ordinal), "Saved S1 config lost staged settings or comments.");
             Check(savedS2.Contains("Seed = second-from-advanced", StringComparison.Ordinal), "Saved S2 config lost the Advanced edit.");
             Check(IniDocument.Parse(savedS1).Get("Treasure", "Enabled") == "true"
@@ -282,60 +470,439 @@ internal static class Program
                 && savedS2.Contains("JoiningWeaponLevel = Level1", StringComparison.Ordinal), "Joining weapon policies were not saved for both games.");
             Check(savedS1.Contains("JoiningEquipment = Donor", StringComparison.Ordinal)
                 && savedS2.Contains("JoiningEquipment = MatchRole", StringComparison.Ordinal), "First-join inventory policies were not saved independently.");
-            string backupRoot = Path.Combine(config, "StarsOfDestiny.Launcher", "backups");
+            string backupRoot = Path.Combine(workspace.ConfigDirectory, "StarsOfDestiny.Launcher", "backups");
             string backup = Directory.GetDirectories(backupRoot).Single();
             Check(File.ReadAllText(Path.Combine(backup, SettingsCatalog.S1File)) == originalS1, "UI Apply did not create the exact pre-edit backup.");
             Check(File.Exists(preference), "UI Apply did not remember the selected game folder.");
             Passed("Actual Apply writes the staged files, preserves comments and creates original backups");
 
-            if (args.Length > 0)
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Advanced");
+            Pick("Open World · Seven Seals");
+            var world = Field<SettingsWorkspace>(form, "_workspace");
+            Check(world.OpenWorld is not null && tabs.SelectedTab?.Text == "Open World"
+                && tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(
+                    new[] { "Open World", "Randomization", "Difficulty", "Tracker", "Battle", "Quality of Life", "Display & Sound", "Dialogue & UI", "Plugins", "Advanced" }),
+                "Selecting Open World did not open its campaign rules and compatible settings pages.");
+            var partyChoices = Descendants<RadioButton>(tabs.TabPages[0]).ToArray();
+            Check(partyChoices.Select(button => button.Text).SequenceEqual(new[] { "Keep a roster and change your party", "Keep a roster with permanent losses" })
+                && partyChoices[0].Checked && world.Get("world.RecruitmentMode") == "Roster",
+                "Seven Seals did not offer only the two roster options with Roster selected.");
+            var varietyPage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Randomization");
+            var expanded = Descendants<CheckBox>(varietyPage).Single(box => box.Text == "Expanded boss pool");
+            Check(expanded.Checked && expanded.Enabled &&
+                !Descendants<Control>(varietyPage).Any(control => control.Text.Contains("Vary enemy attacks", StringComparison.OrdinalIgnoreCase)) &&
+                expanded.AccessibleDescription!.Contains("seven distinct"),
+                "Only the expanded boss pool should be visible.");
+            expanded.Checked = false;
+            Check(!world.GetBoolean("world.ExpandedBossPool"), "Expanded boss pool did not update.");
+            expanded.Checked = true;
+            ComboBox BattleXp() => Descendants<ComboBox>(tabs).Single(box => box.AccessibleName == "Battle experience multiplier");
+            int savedXp = BattleXp().SelectedIndex;
+            Check(Descendants<Label>(tabs).Any(label => label.Text == "Presets keep " + world.Get("world.ExperienceMultiplier") + "× XP"),
+                "The Difficulty page did not show the initial XP setting.");
+            BattleXp().SelectedIndex = 3;
+            var difficulty = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Difficulty");
+            tabs.SelectedTab = difficulty;
+            CheckBox Weapons() => Descendants<CheckBox>(tabs).Single(box => box.Text == "Starting weapon levels");
+            CheckBox AdvancedDifficulty() => Descendants<CheckBox>(tabs).Single(box => box.Name == "AdvancedDifficulty");
+            Label Summary() => Descendants<Label>(tabs).Single(label => label.Name == "DifficultySummary");
+            CheckBox Ceiling() => Descendants<CheckBox>(tabs).Single(box => box.Text == "Graduated XP ceiling");
+            void SelectDifficulty(string title)
             {
-                // Inspect the real preview's version metadata only; never load it into this process.
-                File.Copy(Path.GetFullPath(args[0]), Path.Combine(plugins, "SuikodenRandomizer.S1BattlePreview.dll"), true);
-                Call(form, "LoadInstallation", game);
-                workspace = Field<SettingsWorkspace>(form, "_workspace");
-                gameChoice = Field<ComboBox>(form, "_game");
-                tabs = Field<TabControl>(form, "_tabs");
-                var ctb = Descendants<GroupBox>(tabs).Single(group => group.Text == "Suikoden I experimental CTB");
-                var enabledCtb = Descendants<CheckBox>(ctb).Single(control => control.Text.StartsWith("Enable CTB", StringComparison.Ordinal));
-                Check(enabledCtb.Enabled, "Actual CTB preview did not enable its dedicated controls.");
-                workspace.SetBoolean("atb.Enabled", true);
-                workspace.SetBoolean("s1.unites", false);
-                workspace.SetBoolean("s1.talismanPreview", false);
-                enabledCtb.Checked = true;
-                Descendants<TextBox>(ctb).Single().Text = "35,17";
-                var breakSwitch = Descendants<CheckBox>(ctb).Single(control => control.Text.StartsWith("Enable Break", StringComparison.Ordinal));
-                breakSwitch.Checked = false;
-                Check(workspace.GetBoolean("ctb.Enabled") && !workspace.GetBoolean("ctb.Break")
-                    && workspace.Get("ctb.ReserveRoleIds") == "35,17" && workspace.Validate().Count == 0,
-                    "CTB controls failed to stage independent settings.");
-                Passed("CTB preview metadata enables controls and stages CTB, Break and reserve identities");
-                gameChoice.SelectedIndex = 1;
-                Check(!Descendants<GroupBox>(tabs).Any(group => group.Text == "Suikoden I experimental CTB")
-                    && workspace.GetBoolean("ctb.Enabled"), "S1 CTB leaked into S2 or lost its staged configuration.");
-                gameChoice.SelectedIndex = 0;
-                Passed("CTB controls remain S1-only and survive switching games");
-                workspace.SaveChanges();
-                var savedCtb = IniDocument.Parse(File.ReadAllText(Path.Combine(config, SettingsCatalog.AtbFile)));
-                Check(savedCtb.Get("CTB", "Enabled") == "true" && savedCtb.Get("CTB", "ReserveRoleIds") == "35,17",
-                    "The supported CTB preview did not accept and persist its settings.");
-                Passed("Supported preview accepts CTB settings through the normal backed-up transaction");
-                if (args.Length > 1)
+                var button = Descendants<Button>(tabs.SelectedTab!).Single(b => b.Text == title);
+                typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(button, [EventArgs.Empty]);
+                difficulty = tabs.SelectedTab!;
+            }
+            Check(Summary().Text.StartsWith("Original (Default)", StringComparison.Ordinal) && Ceiling().Checked &&
+                Ceiling().AccessibleDescription!.Contains("1,250") && !Descendants<TrackBar>(difficulty).Any(),
+                "New Seven Seals games must start on Original with the graduated XP ceiling.");
+            var originalSize = form.Size;
+            form.Size = form.MinimumSize;
+            form.PerformLayout();
+            foreach (var control in Ceiling().Parent!.Controls.Cast<Control>())
+                Check(control.Parent!.ClientRectangle.Contains(control.Bounds), "The new difficulty row clipped " + control.Text);
+            form.Size = originalSize;
+            world.SetBoolean("world.ShuffleEnemies", false);
+            world.SetBoolean("world.ShuffleBosses", true);
+            world.Set("world.RecruitmentMode", "Nuzlocke");
+            Weapons().Checked = true;
+            Ceiling().Checked = false;
+            foreach (var (title, enemies, bosses, hp) in new[] { ("Hard", "105–115%", "108–118%", "35,400"),
+                ("Expert", "115–125%", "120–130%", "39,000"), ("Original (Default)", "100%", "100%", "30,000") })
+            {
+                SelectDifficulty(title);
+                var info = Descendants<Label>(difficulty).Select(item => item.Text).ToArray();
+                Check(Descendants<GroupBox>(difficulty).Any(box => box.Text == "Above party level 60") &&
+                    info.Any(s => s.Contains("median") && s.Contains("Hydra") && s.Contains("level 99") && s.Contains("STR and MAG")),
+                    title + " did not explain high-level boss and guardian scaling.");
+                var hpLimit = Descendants<Label>(difficulty).Single(label => label.Name == "EndgameBossHp");
+                Check(hpLimit.Text.Contains("Above party level 60") && hpLimit.Text.Contains(hp + " HP") &&
+                    hpLimit.AccessibleDescription is string tip && tip.Contains("HD difficulty") && tip.Contains("Suikoden Fix") &&
+                    tip.Contains("1×") && tip.Contains("32,767"), title + " lost the endgame HP cap or multiplier guidance.");
+                Check(Summary().Text.StartsWith(title, StringComparison.Ordinal) && info.Any(s => s.StartsWith(enemies, StringComparison.Ordinal)) &&
+                    info.Any(s => s.StartsWith(bosses, StringComparison.Ordinal)) && !Ceiling().Checked &&
+                    !world.GetBoolean("world.ShuffleEnemies") && world.GetBoolean("world.ShuffleBosses") &&
+                    world.Get("world.RecruitmentMode") == "Nuzlocke" && world.Get("world.ExperienceMultiplier") == "4" &&
+                    Weapons().Checked && Weapons().Enabled && !world.ChallengeWeaponLock,
+                    title + " failed to show its stat ranges or changed independent run settings.");
+            }
+            world.SetBoolean("world.ShuffleEnemies", true);
+            world.Set("world.RecruitmentMode", "Roster");
+            Weapons().Checked = false;
+            Ceiling().Checked = true;
+            SelectDifficulty("Custom");
+            string beforeViewChange = world.ExportPreset();
+            Check(!Descendants<GroupBox>(difficulty).Any(box => box.Text == "Above party level 60") &&
+                !Descendants<Label>(difficulty).Any(label => label.Name == "EndgameBossHp"),
+                "Custom claimed to use the named profiles' high-level boss rules.");
+            Check(!AdvancedDifficulty().Checked && Summary().Text.StartsWith("Custom · Standard", StringComparison.Ordinal) &&
+                Descendants<Label>(difficulty).Any(label => label.Text.Contains("middle level of your living fighters")) &&
+                !Descendants<Label>(difficulty).Any(label => label.Text.Contains("stat offset")) &&
+                Descendants<Label>(difficulty).Any(label => label.Name == "EnemyExample" && label.Text.Contains("median 10")),
+                "New Seven Seals campaigns should open with a preset and a worked example.");
+            AdvancedDifficulty().Checked = true;
+            Check(world.ExportPreset() == beforeViewChange &&
+                Descendants<Label>(difficulty).Any(label => label.Text.Contains("8, 10 and 16") && label.Text.Contains("105%")),
+                "Advanced tuning must show a worked example and preserve the campaign.");
+            Weapons().Checked = true;
+            var sliders = Descendants<TrackBar>(difficulty).ToDictionary(control => control.Name);
+            static string DisplayValue(TrackBar track)
+            {
+                var group = (TableLayoutPanel)track.Parent!;
+                return group.GetControlFromPosition(2, group.GetRow(track))!.Text;
+            }
+            var adaptiveStat = sliders["EnemyAdaptiveStatMax"];
+            int previousStat = adaptiveStat.Value;
+            adaptiveStat.Value = 5;
+            Check(DisplayValue(adaptiveStat) == "105%" && world.Get("world.EnemyAdaptiveStatMax") == "5" &&
+                Descendants<Label>(difficulty).Any(label => label.Name == "EnemyExample" && label.Text.Contains("105%")),
+                "The adaptive stat slider must show the calculated percentage and retain its saved offset.");
+            adaptiveStat.Value = previousStat;
+            Check(sliders.Count == 16 && sliders["EnemyLevelMax"].Value == EncounterDifficulty.Enemies.Level.Maximum &&
+                sliders["BossLevelMax"].Value == EncounterDifficulty.Bosses.Level.Maximum &&
+                sliders["BossStatMax"].Value == EncounterDifficulty.Bosses.Stat.Maximum &&
+                sliders["EnemyAdaptiveLevelMin"].Enabled && sliders["BossAdaptiveLevelMin"].Enabled,
+                "Difficulty limits or adaptive defaults are missing.");
+            CheckBox BossVariation() => Descendants<CheckBox>(tabs.SelectedTab!).Single(box => box.Text == "Vary boss levels and stats");
+            bool savedVariation = BossVariation().Checked;
+            BossVariation().Checked = false;
+            Check(BossVariation().AccessibleDescription!.Contains("guardians always") &&
+                Descendants<GroupBox>(difficulty).Any(box => box.Text == "Bosses · guardians only"),
+                "Disabling boss variation hid the Seven Seals guardian exception.");
+            Descendants<CheckBox>(difficulty).Single(box => box.Text == "Adapt bosses").Checked = false;
+            string seedBeforeDifficulty = world.Get("s1.seed");
+            sliders["EnemyLevelMax"].Value = 66;
+            sliders["EnemyLevelMin"].Value = 77;
+            Check(sliders["EnemyAdaptiveLevelMin"].Enabled && !sliders["BossAdaptiveLevelMin"].Enabled &&
+                sliders["EnemyLevelMax"].Value == 77 && world.Get("world.EnemyLevelMax") == "77" &&
+                sliders["EnemyLevelMin"].Parent!.Controls.OfType<Label>().Any(label => label.Text == "77") &&
+                world.Get("world.BossLevelMax") == EncounterDifficulty.Bosses.Level.Maximum.ToString(),
+                "Sliders lost their ranges, values or independent adaptive toggles.");
+            var difficultySize = form.Size;
+            form.Size = form.MinimumSize;
+            form.PerformLayout();
+            foreach (var track in sliders.Values)
+                Check(track.Parent!.ClientRectangle.Contains(track.Bounds),
+                    $"Difficulty slider {track.Name} at {track.Bounds} exceeds {track.Parent.ClientRectangle}.");
+            foreach (var button in Descendants<Button>(difficulty))
+                Check(button.Parent!.ClientRectangle.Contains(button.Bounds), $"Difficulty preset {button.Text} exceeds its row.");
+            var xpSummary = Descendants<Label>(difficulty).Single(label => label.Text == "Presets keep 4× XP");
+            Check(xpSummary.Parent!.ClientRectangle.Contains(xpSummary.Bounds), "Staged XP is clipped at minimum width.");
+            form.Size = difficultySize;
+            foreach (var (presetName, enemies, bosses) in new[]
+            {
+                ("Challenge", EncounterDifficulty.ChallengeEnemies, EncounterDifficulty.ChallengeBosses),
+                ("Near Vanilla", EncounterDifficulty.Enemies, EncounterDifficulty.Bosses),
+                ("Relaxed", EncounterDifficulty.RelaxedEnemies, EncounterDifficulty.RelaxedBosses),
+                ("Standard", EncounterDifficulty.Enemies, EncounterDifficulty.Bosses)
+            })
+            {
+                var presetButton = Descendants<Button>(tabs.SelectedTab!).Single(button => button.Text == presetName);
+                typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(presetButton, [EventArgs.Empty]);
+                bool near = presetName == "Near Vanilla";
+                bool locked = presetName == "Challenge";
+                Check(tabs.SelectedTab?.Text == "Difficulty" && AdvancedDifficulty().Checked &&
+                    Summary().Text.StartsWith("Custom · " + presetName, StringComparison.Ordinal) &&
+                    world.GetBoolean("world.NearVanilla") == near &&
+                    world.ChallengeWeaponLock == locked && Weapons().Enabled == !locked && Weapons().Checked == !locked &&
+                    EncounterDifficulty.Settings(false, enemies).Concat(EncounterDifficulty.Settings(true, bosses))
+                        .All(setting => world.Get("world." + setting.Key) == setting.Value.ToString()) &&
+                    world.GetBoolean("world.EnemyAdaptive") && world.GetBoolean("world.BossAdaptive") &&
+                    !BossVariation().Checked && world.Get("world.ExperienceMultiplier") == "4" &&
+                    Descendants<GroupBox>(tabs.SelectedTab).Any(box => box.Text == "Bosses · guardians only") &&
+                    Descendants<Label>(tabs.SelectedTab).Any(label => label.Text == "Presets keep 4× XP") &&
+                    world.Get("s1.seed") == seedBeforeDifficulty && world.Validate().Count == 0,
+                    presetName + " did not stage the expected bounds or changed another campaign setting.");
+                if (locked)
                 {
-                    tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle & ATB");
-                    form.ClientSize = new System.Drawing.Size(1100, 820);
-                    form.StartPosition = FormStartPosition.Manual;
-                    form.Location = new System.Drawing.Point(-20000, -20000);
-                    form.ShowInTaskbar = false;
-                    form.Show(); // Off-screen fixture only; allows child controls to paint.
-                    Application.DoEvents();
-                    form.PerformLayout();
-                    using var bitmap = new System.Drawing.Bitmap(form.Width, form.Height);
-                    form.DrawToBitmap(bitmap, new System.Drawing.Rectangle(System.Drawing.Point.Empty, form.Size));
-                    string snapshot = Path.GetFullPath(args[1]);
+                    var adapt = Descendants<CheckBox>(tabs.SelectedTab!).Single(box => box.Text == "Adapt enemies");
+                    adapt.Checked = false;
+                    Check(world.ChallengeWeaponLock && !Weapons().Enabled && !Weapons().Checked,
+                        "Changing adaptation bypassed Challenge weapon protection.");
+                    var limit = Descendants<TrackBar>(tabs.SelectedTab!).Single(bar => bar.Name == "EnemyLevelMax");
+                    limit.Value--;
+                    Check(!world.ChallengeWeaponLock && Weapons().Enabled && Weapons().Checked &&
+                        Summary().Text.StartsWith("Custom · Your own", StringComparison.Ordinal), "Leaving Challenge did not restore the weapon preference.");
+                    limit.Value++;
+                    Check(world.ChallengeWeaponLock && !Weapons().Enabled && !Weapons().Checked,
+                        "Returning to Challenge bounds did not lock the weapon preference.");
+                    tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Advanced");
+                    var rows = Field<DataGridView>(form, "_advanced").Rows.Cast<DataGridViewRow>().ToArray();
+                    var lockedRow = rows.Single(row => (string?)row.Cells[2].Value == "ShuffleRecruitWeaponLevels" &&
+                        (string?)row.Cells[1].Value == "OpenWorld");
+                    Check(lockedRow.Cells[3].ReadOnly && (string?)lockedRow.Cells[3].Value == "false" &&
+                        !rows.Any(row => (string?)row.Cells[2].Value == "NearVanilla"), "Advanced exposed a locked switch or preset marker.");
+                    tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Difficulty");
+                }
+                if (near)
+                {
+                    Descendants<TrackBar>(tabs.SelectedTab!).Single(bar => bar.Name == "BossLevelMax").Value--;
+                    Descendants<CheckBox>(tabs.SelectedTab!).Single(box => box.Text == "Adapt bosses").Checked = false;
+                    Check(world.GetBoolean("world.NearVanilla") && Summary().Text.Contains("Near Vanilla (modified)") &&
+                        Summary().Text.Contains("HD difficulty") && Weapons().Checked,
+                        "Editing Near Vanilla lost the underlying regional rules or changed the weapon roll.");
+                }
+            }
+            AdvancedDifficulty().Checked = false;
+            Weapons().Checked = false;
+            BossVariation().Checked = savedVariation;
+            BattleXp().SelectedIndex = savedXp;
+            SelectDifficulty("Original (Default)");
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Display & Sound");
+            Call(form, "RebuildPages");
+            Check(tabs.SelectedTab?.Text == "Display & Sound", "Refreshing the profile lost the selected settings tab.");
+            tabs.SelectedIndex = 0;
+            var airship = Descendants<ComboBox>(tabs.TabPages[0]).Single(box => box.AccessibleName == "Airship map");
+            Check(airship.Text == "Original overworld" && airship.Items.Count == 3 &&
+                world.Get("world.AirshipMap") == "Original" && !world.GetBoolean("world.SharpContinuousMap"),
+                "Seven Seals did not default to the original airship map.");
+            airship.SelectedIndex = 1;
+            Check(airship.Text == "Continuous world" && world.Get("world.AirshipMap") == "Continuous" &&
+                !world.GetBoolean("world.SharpContinuousMap") && world.GetBoolean("world.ProgressiveTravel"),
+                "Changing the flight map affected detail or travel progression.");
+            airship.SelectedIndex = 2;
+            Check(airship.Text == "Continuous (sharper)" && world.Get("world.AirshipMap") == "Continuous" &&
+                world.GetBoolean("world.SharpContinuousMap"), "The sharper option did not enable detail for Continuous.");
+            airship.SelectedIndex = 0;
+            Check(world.Get("world.AirshipMap") == "Original", "Selecting Original kept Continuous enabled.");
+            airship.SelectedIndex = 1;
+            Check(!world.GetBoolean("world.SharpContinuousMap"), "Selecting regular Continuous kept the sharper map enabled.");
+            airship.SelectedIndex = 2;
+            var worldSwitches = Descendants<CheckBox>(tabs).ToDictionary(box => box.Text!);
+            Check(worldSwitches["Mute startled sound"].Checked && !worldSwitches.ContainsKey("Enable battle preview component")
+                && !worldSwitches.ContainsKey("Warehouse in Items after recruiting Roc"),
+                "Open World did not inherit sound settings or exposed a conflicting campaign switch.");
+            worldSwitches["Mute startled sound"].Checked = false;
+            worldSwitches["Share active party items in battle"].Checked = false;
+            worldSwitches["Use shuffled character names in supported dialogue"].Checked = false;
+            var advancedFields = Field<DataGridView>(form, "_advanced").Rows.Cast<DataGridViewRow>()
+                .Select(row => ((string File, string Section, string Key))row.Tag!).ToHashSet();
+            Check(advancedFields.Contains((SettingsCatalog.FixFile, "Display", "FPS"))
+                && !advancedFields.Contains((SettingsCatalog.FixFile, "Cheat", "MoneyMultiplier"))
+                && !advancedFields.Contains((SettingsCatalog.FixFile, "Cheat", "ExperienceMultiplier"))
+                && !advancedFields.Contains((SettingsCatalog.S1File, "Start", "Point"))
+                && advancedFields.All(entry => entry.File != SettingsCatalog.AtbFile && entry.File != SettingsCatalog.S2File),
+                "Open World Advanced is missing Fix settings or exposes conflicting reward, battle or campaign settings.");
+            Check(form.Contains(discord) && form.Contains(support) && !tabs.Contains(discord) && !tabs.Contains(support),
+                "Changing to Open World removed a shared header link or moved it inside a settings page.");
+            var itemStock = Descendants<CheckBox>(tabs).Single(box => box.Text == "Shuffle item shop stock");
+            itemStock.Checked = false;
+            var recruitGroup = Descendants<GroupBox>(tabs).Single(group => group.Text == "Recruit randomization");
+            var recruitChoices = new[] { ("Starting runes", "ShuffleRecruitRunes"), ("Starting equipment", "ShuffleRecruitEquipment"),
+                ("Starting items", "ShuffleRecruitItems"), ("Starting stats", "ShuffleRecruitStats"),
+                ("Starting weapon levels", "ShuffleRecruitWeaponLevels") };
+            var checkboxes = Descendants<CheckBox>(recruitGroup).ToDictionary(box => box.Text);
+            var encounters = Descendants<CheckBox>(tabs).Where(box => box.Text is "Shuffle enemy drops" or "Shuffle drop rarity" or
+                "Play Chinchirorin with Gaspar in Kaku" or "Shuffle treasure chests").ToArray();
+            Check(encounters.Length == 4 && encounters.All(box => !box.Checked && box.Enabled), "World options must start independently unchecked.");
+            var levelMatch = checkboxes["Join at Tir's level"];
+            Check(checkboxes.Count == recruitChoices.Length + 1 && levelMatch.Checked && levelMatch.Enabled &&
+                recruitChoices.All(choice => !checkboxes[choice.Item1].Checked && checkboxes[choice.Item1].Enabled),
+                "Only matching Tir's level should be enabled by default in Recruit randomization.");
+            levelMatch.Checked = false;
+            Check(!world.GetBoolean("world.MatchRecruitLevelsToTir"), "Level matching switch missed its setting.");
+            var previousSize = form.Size;
+            CheckRewardAlignment(tabs);
+            form.Size = form.MinimumSize;
+            form.PerformLayout();
+            CheckRewardAlignment(tabs);
+            int linkGap = Math.Max(discord.Left, support.Left) - Math.Min(discord.Right, support.Right);
+            Check(linkGap is >= 0 and <= 16 && discord.Top == support.Top && support.Parent!.ClientRectangle.Contains(support.Bounds)
+                && discord.Parent!.ClientRectangle.Contains(discord.Bounds), "Header links must fit side by side at the minimum window size.");
+            Check(checkboxes.Values.All(box => box.Parent!.ClientRectangle.Contains(box.Bounds)), "Recruit switches extend outside the minimum-size launcher window.");
+            var travelRow = airship.Parent!;
+            Check(travelRow.Controls.Cast<Control>().All(c => travelRow.ClientRectangle.Contains(c.Bounds)) &&
+                travelRow.Controls.Cast<Control>().All(c => travelRow.Controls.Cast<Control>().All(other => c == other || !other.Bounds.IntersectsWith(c.Bounds))),
+                "Travel settings overlap or overflow at minimum window size.");
+            Check(encounters.All(box => box.Parent!.ClientRectangle.Contains(box.Bounds)) &&
+                Descendants<ComboBox>(tabs.TabPages[0]).All(box => box.Parent!.ClientRectangle.Contains(box.Bounds)), "Reward or exploration controls exceed the minimum window size.");
+            form.Size = previousSize;
+            foreach (var (label, key) in recruitChoices)
+            {
+                checkboxes[label].Checked = true;
+                Check(recruitChoices.All(choice => world.GetBoolean("world." + choice.Item2) == (choice.Item2 == key)), "Recruit switch controls the wrong setting: " + label);
+                checkboxes[label].Checked = false;
+            }
+            checkboxes["Starting equipment"].Checked = true;
+            checkboxes["Starting weapon levels"].Checked = true;
+            Descendants<RadioButton>(tabs).Single(button => button.Text.Contains("permanent losses", StringComparison.Ordinal)).Checked = true;
+            Check(Descendants<Label>(tabs).Any(label => label.Text.Contains("Tir returns alone with 1 HP", StringComparison.Ordinal)),
+                "Selecting permanent losses did not show the party-wipe rule.");
+            foreach (var option in encounters) option.Checked = true;
+            Descendants<ComboBox>(tabs).Single(box => box.AccessibleName == "Battle experience multiplier").SelectedIndex = 3;
+            Descendants<ComboBox>(tabs).Single(box => box.AccessibleName == "Battle potch multiplier").SelectedIndex = 2;
+            seed.Text = "New Gregminster seed";
+            gameChoice.SelectedIndex = 1;
+            Check(Field<SettingsWorkspace>(form, "_workspace") == secondWorkspace && seed.Text == secondWorkspace.Get("s2.seed"), "Changing campaigns mixed the private seed into S2.");
+            gameChoice.SelectedIndex = 0;
+            Check(seed.Text == "New Gregminster seed" && world.IsDirty, "A campaign switch dropped pending Open World edits.");
+            shellRequests.Clear();
+            foreach (string label in new[] { "Generate spoiler", "Spoiler folder" })
+            {
+                var button = Descendants<Button>(tabs).Single(b => b.Text == label);
+                typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .Invoke(button, new object[] { EventArgs.Empty });
+            }
+            Check(shellRequests.Count == 2 && shellRequests.All(r => r.UseShellExecute) &&
+                shellRequests[1].FileName == world.OpenWorld!.SpoilerDirectory &&
+                Path.GetDirectoryName(shellRequests[0].FileName) == shellRequests[1].FileName &&
+                File.ReadAllText(shellRequests[0].FileName).Contains("New Gregminster seed") && world.IsDirty,
+                "Open World did not open the preview and its folder while preserving pending settings.");
+            Passed("Open World previews and opens the staged seed without applying it");
+            Call(form, "ApplySettings", false);
+            var privateConfig = IniDocument.Parse(File.ReadAllText(Path.Combine(world.ConfigDirectory, SettingsCatalog.S1File)));
+            var worldFix = IniDocument.Parse(File.ReadAllText(Path.Combine(world.ConfigDirectory, SettingsCatalog.FixFile)));
+            var worldInterface = IniDocument.Parse(File.ReadAllText(Path.Combine(world.ConfigDirectory, SettingsCatalog.SharedFile)));
+            Check(worldFix.Get("Audio", "DisableStartledSound") == "false" && worldInterface.Get("Dialogue", "ReplaceCharacterMentions") == "false"
+                && privateConfig.Get("QualityOfLife", "SharedBattleItems") == "false" && workspace.GetBoolean("fix.DisableStartledSound")
+                && workspace.GetBoolean("s1.SharedBattleItems") && workspace.GetBoolean("shared.dialogue"),
+                "Applying Open World settings failed to preserve shared QoL, audio or dialogue overrides independently of the ordinary campaign.");
+            Passed("Open World shares compatible settings pages and saves profile overrides alongside its campaign rules");
+            Check(privateConfig.Get("OpenWorld", "MatchRecruitLevelsToTir") == "false", "Level-one mode was lost on Apply.");
+            Check(privateConfig.Get("OpenWorld", "AirshipMap") == "Continuous", "The selected map was lost on Apply.");
+            Check(privateConfig.Get("OpenWorld", "SharpContinuousMap") == "true", "The sharper map was lost on Apply.");
+            Passed("Airship map defaults to Original and saves Continuous and its detail setting independently of progression");
+            Check(privateConfig.Get("OpenWorld", "PotchMultiplier") == "3" && privateConfig.Get("OpenWorld", "ShuffleEnemyDrops") == "true" &&
+                privateConfig.Get("OpenWorld", "ShuffleDropRarity") == "true" && privateConfig.Get("OpenWorld", "GasparInKaku") == "true" &&
+                privateConfig.Get("Treasure", "ShuffleChests") == "true", "Reward, chest or Kaku options did not survive an actual Apply.");
+            Check(recruitChoices.All(choice => privateConfig.Get("OpenWorld", choice.Item2) ==
+                (choice.Item2 is "ShuffleRecruitEquipment" or "ShuffleRecruitWeaponLevels" ? "true" : "false")),
+                "Applying settings did not save the selected recruit switches independently.");
+            Check(privateConfig.Get("Start", "Point") == "ToranDiscovery" && privateConfig.Get("OpenWorld", "ExperienceMultiplier") == "4" &&
+                privateConfig.Get("OpenWorld", "RecruitmentMode") == "Nuzlocke" && privateConfig.Get("OpenWorld", "ShuffleItemShops") == "false" &&
+                privateConfig.Get("OpenWorld", "ShuffleEquipmentShops") == "true" && File.ReadAllText(Path.Combine(workspace.ConfigDirectory, SettingsCatalog.S1File)) == savedS1,
+                "Applying Open World settings failed to persist just the chosen private settings.");
+            Check(modeChoice.FindStringExact("Liberation Campaign") < 0 &&
+                !Descendants<ComboBox>(tabs).Any(box => box.AccessibleName == "Liberation Start"),
+                "A shelved campaign is still offered.");
+            var travel = Descendants<CheckBox>(tabs).Single(box => box.Text.StartsWith("Start on foot", StringComparison.Ordinal));
+            Check(travel.Checked && world.GetBoolean("world.ProgressiveTravel"), "Progressive travel must be the new default.");
+            travel.Checked = false;
+            Check(!world.GetBoolean("world.ProgressiveTravel") && world.Get("world.AirshipMap") == "Continuous",
+                "Free travel selection changed the flight map or was ignored.");
+            travel.Checked = true;
+            var keys = world;
+            var trackerPage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Tracker");
+            tabs.SelectedTab = trackerPage;
+            var visibility = Descendants<ComboBox>(trackerPage).Single(box => box.AccessibleName == "Tracker visibility");
+            var live = Descendants<CheckBox>(trackerPage).Single(box => box.Text == "Send live progress to PopTracker");
+            var autoOpen = Descendants<CheckBox>(trackerPage).Single(box => box.Text == "Open PopTracker when I launch this mode");
+            Check(live.Checked && !autoOpen.Checked && visibility.Text == "Standard", "The tracker exposed spoilers on first use.");
+            form.Size = form.MinimumSize;
+            form.PerformLayout();
+            Check(Descendants<Button>(trackerPage).Count() == 2 && Descendants<Button>(trackerPage).All(button =>
+                button.Parent!.ClientRectangle.Contains(button.Bounds)) && visibility.Parent!.ClientRectangle.Contains(visibility.Bounds),
+                "Tracker controls are clipped at minimum window size.");
+            form.Size = previousSize;
+            visibility.SelectedIndex = 1;
+            autoOpen.Checked = true;
+            live.Checked = false;
+            Check(!autoOpen.Enabled && !visibility.Enabled && !PopTrackerLaunch.ShouldAutoOpen(keys), "Disabled tracker retained automatic launch.");
+            live.Checked = true;
+            Check(keys.Get("tracker.mode") == "blind" && PopTrackerLaunch.ShouldAutoOpen(keys),
+                "Tracker preferences were not retained.");
+            Passed("Seven Seals has travel options and tracker controls, with Liberation shelved");
+            Pick("Shuffle");
+            Check(!tabs.TabPages.Cast<TabPage>().Any(page => page.Text == "Tracker"), "Tracker page leaked into story modes.");
+            Check(!Descendants<ComboBox>(tabs).Any(c => c.AccessibleName == "Airship map"), "Airship map leaked into story modes.");
+            Passed("Open World controls fit at minimum size and retain recruit, shop, treasure, drop, Potch, XP and Kaku settings");
+            foreach (int gameIndex in new[] { 0, 1 })
+            {
+                gameChoice.SelectedIndex = gameIndex;
+                Pick("Shuffle");
+                var story = Field<SettingsWorkspace>(form, "_workspace");
+                string id = gameIndex == 0 ? "s1" : "s2";
+                var characters = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Characters");
+                tabs.SelectedTab = characters;
+                var permanent = Descendants<CheckBox>(characters).Single(box => box.Text == "Permanent Death");
+                var hero = Descendants<CheckBox>(characters).Single(box => box.Text == (gameIndex == 0
+                    ? "Include Tir in character shuffle" : "Include Riou in character shuffle"));
+                string lossesKey = id + ".story.PermanentRosterLosses";
+                Check(!permanent.Checked && hero.Enabled, "New Shuffle must allow the protagonist option and default to Permanent Death off.");
+                hero.Checked = true;
+                permanent.Checked = true;
+                Check(!hero.Checked && !hero.Enabled && !story.GetBoolean(id + ".includeHero") && story.GetBoolean(lossesKey),
+                    "Permanent Death did not fix the protagonist in the original role.");
+                Call(form, "ApplySettings", false);
+                Call(form, "SelectCampaign");
+                characters = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Characters");
+                permanent = Descendants<CheckBox>(characters).Single(box => box.Text == "Permanent Death");
+                hero = Descendants<CheckBox>(characters).Single(box => box.Text.StartsWith("Include ", StringComparison.Ordinal));
+                Check(permanent.Checked && !hero.Checked && !hero.Enabled && story.GetBoolean(lossesKey),
+                    "Reopening Shuffle lost Permanent Death or enabled the protagonist option.");
+                CheckStoryRandomization(tabs, story, id);
+                Call(form, "RebuildPages");
+                CheckStoryDifficulty(form, tabs, story, id);
+                characters = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Characters");
+                permanent = Descendants<CheckBox>(characters).Single(box => box.Text == "Permanent Death");
+                hero = Descendants<CheckBox>(characters).Single(box => box.Text.StartsWith("Include ", StringComparison.Ordinal));
+                permanent.Checked = false;
+                hero.Checked = true;
+                Call(form, "ApplySettings", false);
+                Check(hero.Enabled && story.GetBoolean(id + ".includeHero") && !story.GetBoolean(lossesKey),
+                    "Turning off Permanent Death did not restore the protagonist option.");
+                CheckReleasePages();
+                Check(modeChoice.Items.Count == (gameIndex == 0 ? 4 : 3)
+                    && modeChoice.FindStringExact("Fixed Roster") < 0 && modeChoice.FindStringExact("Random Roster") < 0
+                    && modeChoice.FindStringExact("Nuzlocke") < 0, "Archived roster mode still offered.");
+            }
+            gameChoice.SelectedIndex = 0;
+            Passed("Both Shuffle profiles round-trip difficulty presets and switches with Permanent Death");
+
+            Passed("Both games exclude archived modes, editor, battle controls and advanced settings");
+            if (args.Length > 1)
+            {
+                // A fresh window loads the fixture without prompting about staged tracker edits.
+                using var previewForm = TestForm();
+                previewForm.ClientSize = new System.Drawing.Size(1100, 820);
+                previewForm.StartPosition = FormStartPosition.Manual;
+                previewForm.Location = new System.Drawing.Point(-20000, -20000);
+                previewForm.ShowInTaskbar = false;
+                previewForm.Show();
+                Application.DoEvents();
+                var previewTabs = Field<TabControl>(previewForm, "_tabs");
+                previewTabs.SelectedTab = previewTabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle");
+                void Capture(string file)
+                {
+                    previewForm.PerformLayout();
+                    using var bitmap = new System.Drawing.Bitmap(previewForm.Width, previewForm.Height);
+                    previewForm.DrawToBitmap(bitmap, new System.Drawing.Rectangle(System.Drawing.Point.Empty, previewForm.Size));
+                    string snapshot = Path.GetFullPath(file);
                     Directory.CreateDirectory(Path.GetDirectoryName(snapshot)!);
                     bitmap.Save(snapshot, System.Drawing.Imaging.ImageFormat.Png);
-                    form.Hide();
+                }
+                Capture(args[1]);
+                if (args.Length > 2)
+                {
+                    var modes = Field<ComboBox>(previewForm, "_mode");
+                    modes.SelectedIndex = modes.FindString("Open World");
+                    previewTabs.SelectedIndex = 0;
+                    previewForm.Size = previewForm.MinimumSize;
+                    var view = Descendants<ComboBox>(previewTabs.TabPages[0]).Single(box => box.AccessibleName == "Airship map");
+                    Check(view.Text == "Continuous (sharper)", "The reopened launcher lost the chosen airship map and detail.");
+                    view.SelectedIndex = 0;
+                    Application.DoEvents();
+                    Capture(args[2]);
                 }
             }
 
@@ -358,9 +925,206 @@ internal static class Program
         void Passed(string name) { passed++; Console.WriteLine("PASS " + name); }
     }
 
+    private static void CheckSettingsLayout(Form form, TabControl tabs, string profile)
+    {
+        string? previews = Environment.GetEnvironmentVariable("STARS_SETTINGS_PREVIEWS");
+        var pages = tabs.TabPages.Cast<TabPage>().Where(page => page.Text != "Advanced").ToArray();
+        foreach (var size in new[] { form.MinimumSize, new System.Drawing.Size(1920, 1080), form.MinimumSize })
+        {
+            form.Size = size;
+            Application.DoEvents();
+            foreach (var button in new[] { Field<Button>(form, "_launch"), Field<Button>(form, "_apply") }.Where(button => button.Visible))
+                Check(button.Parent!.ClientRectangle.Contains(button.Bounds) && button.Width >= TextRenderer.MeasureText(button.Text, button.Font).Width,
+                    $"{profile} at {size}: {button.Text} exceeds the campaign actions column.");
+            foreach (var page in pages)
+            {
+                tabs.SelectedTab = page;
+                Application.DoEvents();
+                string location = $"{profile}/{page.Text} at {size}";
+                Check(!page.VerticalScroll.Visible && !page.HorizontalScroll.Visible, $"{location} requires page scrolling.");
+                Check(!Descendants<ScrollableControl>(page).Any(control => control.AutoScroll), $"{location} has a nested scroll container.");
+                if (page.Text == "Difficulty" && Descendants<Button>(page).Any(control => control.Text == "Custom") &&
+                    !Field<SettingsWorkspace>(form, "_workspace").CustomDifficulty)
+                {
+                    Check(!Descendants<TrackBar>(page).Any() && Descendants<Label>(page).Any(control => control.Name == "DifficultySummary"),
+                        $"{location} must show the named profile without custom sliders.");
+                }
+                else if (page.Text == "Difficulty")
+                {
+                    var advanced = Descendants<CheckBox>(page).Single(control => control.Name == "AdvancedDifficulty");
+                    var tracks = Descendants<TrackBar>(page).ToArray();
+                    Check(!advanced.Checked && tracks.Length == 16 && tracks.All(track => !track.Visible),
+                        $"{location} must start in the simple view.");
+                    advanced.Checked = true;
+                    Application.DoEvents();
+                    Check(tracks.All(track => track.Visible) && !page.VerticalScroll.Visible && !page.HorizontalScroll.Visible,
+                        $"{location} Advanced tuning lost sliders or needs scrolling.");
+                    foreach (var control in Descendants<Control>(page).Where(control =>
+                        control.Visible && control is (CheckBox or Button or Label or TrackBar or GroupBox)))
+                    {
+                        var bounds = page.RectangleToClient(control.Parent!.RectangleToScreen(control.Bounds));
+                        Check(page.ClientRectangle.Contains(bounds) && control.Parent.ClientRectangle.Contains(control.Bounds),
+                            $"{location} Advanced tuning clipped {control.Name} {control.Text} at {bounds}.");
+                    }
+                    advanced.Checked = false;
+                    Application.DoEvents();
+                }
+                foreach (var control in Descendants<Control>(page)
+                    .Where(control => control.Visible && control is (CheckBox or Button or NumericUpDown or Label or ComboBox or RadioButton or TrackBar)))
+                {
+                    var parent = control.Parent!;
+                    Check(control.Width > 0 && control.Height > 0 && parent.ClientRectangle.Contains(control.Bounds),
+                        $"{location}: {control.Text} at {control.Bounds} exceeds {parent.ClientRectangle}.");
+                    if (control is CheckBox or RadioButton)
+                        Check(control.Width >= control.GetPreferredSize(System.Drawing.Size.Empty).Width, $"{location}: {control.Text} has clipped text.");
+                }
+                if (previews is not null && size == form.MinimumSize)
+                {
+                    string directory = Directory.CreateDirectory(Path.Combine(previews, profile)).FullName;
+                    using var bitmap = new System.Drawing.Bitmap(form.Width, form.Height);
+                    form.DrawToBitmap(bitmap, new System.Drawing.Rectangle(System.Drawing.Point.Empty, form.Size));
+                    bitmap.Save(Path.Combine(directory, page.Text + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+        }
+    }
+
+    private static void CheckStoryRandomization(TabControl tabs, SettingsWorkspace settings, string game)
+    {
+        string original = settings.ExportPreset();
+        string prefix = game + ".story.";
+        var rules = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Randomization");
+        var difficulty = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Difficulty");
+        var chest = Descendants<CheckBox>(rules).Single(box => box.Text == "Shuffle treasure chests");
+        var switches = Descendants<CheckBox>(rules).Where(box => box != chest).Concat(Descendants<CheckBox>(difficulty)
+            .Where(box => box.Text.StartsWith("Vary ", StringComparison.Ordinal))).ToDictionary(box => box.Text);
+        var keys = new[] {
+            ("Shuffle regular enemies", "ShuffleEnemies"), ("Shuffle bosses", "ShuffleBosses"),
+            ("Vary enemy levels and stats", "ShuffleEnemyStats"), ("Vary boss levels and stats", "ShuffleBossStats"),
+            ("Shuffle enemy drops", "ShuffleEnemyDrops"), ("Shuffle drop rarity", "ShuffleDropRarity"),
+            ("Shuffle item shop stock", "ShuffleItemShops"), ("Shuffle equipment shop stock", "ShuffleEquipmentShops"),
+            ("Randomize shop prices", "ShufflePrices"), ("Starting runes", "ShuffleRecruitRunes"),
+            ("Starting equipment", "ShuffleRecruitEquipment"), ("Starting items", "ShuffleRecruitItems"),
+            ("Starting stats", "ShuffleRecruitStats"), ("Starting weapon levels", "ShuffleRecruitWeaponLevels") };
+        Check(switches.Count == keys.Length && switches.Values.All(box => !box.Checked), "Story shuffles must be opt-in on an existing installation.");
+        foreach (var (label, key) in keys)
+        {
+            switches[label].Checked = true;
+            Check(settings.GetBoolean(prefix + key), label + " did not set the matching " + game + " story rule.");
+        }
+        var xp = Descendants<ComboBox>(rules).Single(box => box.AccessibleName == "Battle experience multiplier");
+        var potch = Descendants<ComboBox>(rules).Single(box => box.AccessibleName == "Battle potch multiplier");
+        Check(xp.SelectedIndex == 0 && potch.SelectedIndex == 0, "Legacy stories should retain their original reward multipliers.");
+        xp.SelectedIndex = 3;
+        potch.SelectedIndex = 2;
+        bool originalChest = chest.Checked;
+        chest.Checked = !originalChest;
+        Check(settings.Validate().Count == 0 && settings.GetBoolean(prefix + "PermanentRosterLosses"),
+            "The selected Shuffle profile lost Permanent Death.");
+        settings.SaveChanges();
+        var persisted = IniDocument.Parse(File.ReadAllText(Path.Combine(settings.ConfigDirectory, game == "s1" ? SettingsCatalog.S1File : SettingsCatalog.S2File)));
+        Check(keys.All(pair => persisted.Get("StoryRandomizer", pair.Item2) == "true")
+            && persisted.Get("StoryRandomizer", "ExperienceMultiplier") == "4" && persisted.Get("StoryRandomizer", "PotchMultiplier") == "3"
+            && persisted.Get("Treasure", "ShuffleChests") == (originalChest ? "false" : "true")
+            && persisted.Get("StoryRandomizer", "PermanentRosterLosses") == "true", "Story settings did not reach the ordinary game config.");
+        settings.StagePreset(original);
+        settings.SaveChanges();
+        Check(keys.All(pair => !settings.GetBoolean(prefix + pair.Item2)) && settings.Get(prefix + "PotchMultiplier") == "1"
+            && settings.GetBoolean(game + ".chests") == originalChest
+            && settings.GetBoolean(prefix + "PermanentRosterLosses"), "A preset exported from an older, unconfigured install did not reset the story options.");
+
+    }
+
+    private static void CheckStoryDifficulty(Form form, TabControl tabs, SettingsWorkspace story, string game)
+    {
+        string prefix = game + ".story.";
+        string file = game == "s1" ? SettingsCatalog.S1File : SettingsCatalog.S2File;
+        string original = story.ExportPreset();
+        TabPage Page() => tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Difficulty");
+        TrackBar Slider(string key) => Descendants<TrackBar>(Page()).Single(track => track.Name == key);
+        void Preset(string name)
+        {
+            tabs.SelectedTab = Page();
+            var button = Descendants<Button>(Page()).Single(control => control.Text == name);
+            typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(button, [EventArgs.Empty]);
+            Check(tabs.SelectedTab == Page() && story.GetBoolean(prefix + "PermanentRosterLosses"),
+                "The Difficulty preset lost the selected page or Permanent Death.");
+        }
+        var size = form.Size;
+        form.Size = form.MinimumSize;
+        form.PerformLayout();
+        tabs.SelectedTab = Page();
+        Check(!Descendants<Button>(Page()).Any(button => button.Text == "Near Vanilla") &&
+            Descendants<TrackBar>(Page()).All(track => !track.Enabled),
+            "A fresh Shuffle profile exposed Seven Seals rules or active tuning.");
+        Descendants<CheckBox>(Page()).Single(box => box.Name == "AdvancedDifficulty").Checked = true;
+        Check(Descendants<TrackBar>(Page()).Count() == 16 && Descendants<TrackBar>(Page()).All(track =>
+            track.Parent!.ClientRectangle.Contains(track.Bounds)), "Shuffle sliders do not fit the minimum-size launcher.");
+        form.Size = size;
+        Preset("Relaxed");
+        Check(Slider("EnemyStatMin").Value == 65 && Slider("BossLevelMax").Value == 85, "The Relaxed preset did not refresh the sliders.");
+        Preset("Challenge");
+        Check(Slider("BossStatMax").Value == 165 && Slider("BossLevelMax").Value == 99 &&
+            !story.ChallengeWeaponLock && Descendants<CheckBox>(tabs).Single(box => box.Text == "Starting weapon levels").Enabled &&
+            Descendants<GroupBox>(Page()).Count(box => box.Text.EndsWith(" · inactive", StringComparison.Ordinal)) == 2 &&
+            Descendants<Label>(Page()).Any(label => label.Text.Contains("Presets leave variation switches unchanged")),
+            "The Challenge preset did not explain that both Shuffle groups are inactive.");
+        Preset("Standard (Default)");
+        Check(Slider("BossStatMax").Value == 115 && Slider("EnemyStatMin").Value == 85 &&
+            !Slider("BossAdaptiveLevelMin").Enabled && !story.GetBoolean(prefix + "ShuffleBossStats"),
+            "Standard did not restore Shuffle defaults or changed the variation switch.");
+        Descendants<CheckBox>(Page()).Single(box => box.Text == "Vary boss levels and stats").Checked = true;
+        Check(Slider("BossLevelMin").Enabled && !Slider("BossAdaptiveLevelMin").Enabled && !Slider("EnemyLevelMin").Enabled,
+            "Inactive Shuffle groups or offsets stayed enabled.");
+        Descendants<CheckBox>(Page()).Single(box => box.Text == "Adapt bosses").Checked = true;
+        Check(Slider("BossAdaptiveLevelMin").Enabled, "Boss adaptation did not enable its offsets.");
+        Slider("BossLevelMin").Value = 14;
+        Slider("BossLevelMax").Value = 81;
+        Slider("BossStatMax").Value = 255;
+        Slider("BossAdaptiveLevelMin").Value = -9;
+        Check(Descendants<GroupBox>(Page()).Any(box => box.Text == "Bosses · active") &&
+            Descendants<GroupBox>(Page()).Any(box => box.Text == "Ordinary enemies · inactive"),
+            "The Shuffle difficulty indicators did not follow their own variation switches.");
+        string picked = story.ExportPreset();
+        story.SaveChanges();
+        var written = IniDocument.Parse(File.ReadAllText(Path.Combine(story.ConfigDirectory, file)));
+        Check(written.Get("StoryRandomizer", "BossLevelMin") == "14" && written.Get("StoryRandomizer", "BossLevelMax") == "81" &&
+            written.Get("StoryRandomizer", "BossStatMax") == "255" && written.Get("StoryRandomizer", "BossAdaptiveLevelMin") == "-9" &&
+            written.Get("StoryRandomizer", "BossAdaptive") == "true" && written.Get("StoryRandomizer", "ShuffleBossStats") == "true" &&
+            !story.GetBoolean(prefix + "EnemyAdaptive"), "Shuffle difficulty did not persist independently.");
+        var reopened = SettingsWorkspace.LoadProfile(story.Campaign!, () => false);
+        string otherGame = game == "s1" ? "s2" : "s1";
+        Check(reopened.Get(prefix + "BossLevelMax") == "81" && reopened.GetBoolean(prefix + "BossAdaptive") &&
+            reopened.Get(otherGame + ".story.BossLevelMax") == "99", "Reopening the profile changed an independent game setting.");
+        story.Set(prefix + "BossLevelMin", "90");
+        Check(story.Validate().Any(error => error.Contains("boss difficulty", StringComparison.Ordinal)),
+            "The advanced settings accepted an inverted boss range.");
+        story.StagePreset(original);
+        story.StagePreset(picked);
+        Check(story.Get(prefix + "BossStatMax") == "255" && story.Get(prefix + "BossAdaptiveLevelMin") == "-9",
+            "The profile preset lost custom difficulty values.");
+        story.StagePreset(original);
+        story.SaveChanges();
+        Call(form, "RebuildPages");
+    }
+
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static void CheckRewardAlignment(TabControl tabs)
+    {
+        var rewards = Descendants<GroupBox>(tabs).Single(group => group.Text == "Battle rewards");
+        foreach (string name in new[] { "Experience", "Potch" })
+        {
+            var label = Descendants<Label>(rewards).Single(control => control.Text == name);
+            var choice = Descendants<ComboBox>(rewards).Single(control => control.AccessibleName == "Battle " + name.ToLowerInvariant() + " multiplier");
+            int labelCenter = label.Top + label.Height / 2;
+            int choiceCenter = choice.Top + choice.Height / 2;
+            Check(label.Parent == choice.Parent && label.Right <= choice.Left && Math.Abs(labelCenter - choiceCenter) <= 2,
+                name + " must line up with its multiplier.");
+        }
     }
 
     private static T Field<T>(Form form, string name) =>

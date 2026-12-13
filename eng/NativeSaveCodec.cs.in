@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace SaveBindingEditor.Core;
+
+/// <summary>
+/// Reads the HD Remaster's ordinary GR_DATA save files without the game or a plugin.
+/// Decoded JSON is returned verbatim: Suikoden II binds the exact native JSON text.
+/// Filesystem writes belong to guarded transactions; encoding is limited to converted copies.
+/// </summary>
+public static class NativeSaveCodec
+{
+    private const string Header = "GR_DATA:";
+    private const string FormatPassword = "__LOCAL_FORMAT_CONSTANT__";
+    public const int MaximumFileBytes = 16 * 1024 * 1024;
+    private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+    public static string ReadJson(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.Length > MaximumFileBytes)
+            throw new InvalidDataException("The selected file is too large to be a supported native save.");
+        return Decode(File.ReadAllBytes(path));
+    }
+
+    /// <summary>Encodes a reviewed converted copy; callers must never overwrite its source snapshot.</summary>
+    internal static byte[] EncodeJson(string json)
+    {
+        using var parsed = JsonDocument.Parse(json);
+        if (parsed.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Expected a native save object.");
+        byte[] plaintext = StrictUtf8.GetBytes(json);
+        if (plaintext.Length > MaximumFileBytes / 2) throw new InvalidDataException("Converted save exceeds its size bound.");
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+        byte[] password = StrictUtf8.GetBytes(FormatPassword);
+        byte[] first = [.. password, .. salt];
+        byte[] key = SHA256.HashData(first);
+        byte[] iv = SHA256.HashData([.. key, .. first])[..16];
+        using var aes = Aes.Create(); aes.Key = key; aes.IV = iv; aes.Mode = CipherMode.CBC; aes.Padding = PaddingMode.PKCS7;
+        using var encryptor = aes.CreateEncryptor();
+        byte[] cipher = encryptor.TransformFinalBlock(plaintext, 0, plaintext.Length);
+        return [.. Encoding.UTF8.GetPreamble(), .. StrictUtf8.GetBytes(Header + Convert.ToBase64String([.. salt, .. cipher]))];
+    }
+
+    public static string Decode(byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (bytes.Length > MaximumFileBytes)
+            throw new InvalidDataException("The selected file is too large to be a supported native save.");
+        using var stream = new MemoryStream(bytes, false);
+        using var reader = new StreamReader(stream, StrictUtf8, true);
+        return DecodeText(reader.ReadToEnd());
+    }
+
+    internal static bool HasNativeHeader(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes, false);
+        using var reader = new StreamReader(stream, StrictUtf8, true);
+        char[] header = new char[Header.Length];
+        return reader.ReadBlock(header, 0, header.Length) == header.Length
+            && header.AsSpan().SequenceEqual(Header.AsSpan());
+    }
+
+    public static string DecodeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        // File.ReadAllText consumes the outer BOM; this also supports in-memory text.
+        if (text.StartsWith('\uFEFF')) text = text[1..];
+        if (text.Length > MaximumFileBytes)
+            throw new InvalidDataException("The selected file is too large to be a supported native save.");
+
+        string json = text.StartsWith(Header, StringComparison.Ordinal)
+            ? Decrypt(text[Header.Length..]) : text;
+
+        // A StreamReader in the native codec consumes an optional plaintext UTF-8 BOM.
+        if (json.StartsWith('\uFEFF')) json = json[1..];
+        try
+        {
+            using var parsed = JsonDocument.Parse(json);
+            if (parsed.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("The save JSON must contain an object.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Choose a normal GR_DATA game save or its original decoded JSON export.", ex);
+        }
+        return json;
+    }
+
+    private static string Decrypt(string encoded)
+    {
+        byte[] payload;
+        try { payload = Convert.FromBase64String(encoded); }
+        catch (FormatException ex)
+        {
+            throw new InvalidDataException("The native save contains invalid Base64 data.", ex);
+        }
+        // The first 16 bytes are a salt; the remainder is whole AES blocks.
+        if (payload.Length < 32 || (payload.Length - 16) % 16 != 0)
+            throw new InvalidDataException("The native save is truncated or has an unsupported payload length.");
+
+        byte[] password = StrictUtf8.GetBytes(FormatPassword);
+        byte[] firstInput = new byte[password.Length + 16];
+        password.CopyTo(firstInput, 0);
+        payload.AsSpan(0, 16).CopyTo(firstInput.AsSpan(password.Length));
+        byte[] key = SHA256.HashData(firstInput);
+        byte[] secondInput = new byte[key.Length + firstInput.Length];
+        key.CopyTo(secondInput, 0);
+        firstInput.CopyTo(secondInput, key.Length);
+        byte[] iv = SHA256.HashData(secondInput)[..16];
+
+        try
+        {
+            using var aes = Aes.Create();
+            aes.Key = key;
+            aes.IV = iv;
+            aes.Mode = CipherMode.CBC;
+            aes.Padding = PaddingMode.PKCS7;
+            using var decryptor = aes.CreateDecryptor();
+            byte[] plaintext = decryptor.TransformFinalBlock(payload, 16, payload.Length - 16);
+            return StrictUtf8.GetString(plaintext);
+        }
+        catch (Exception ex) when (ex is CryptographicException or DecoderFallbackException)
+        {
+            throw new InvalidDataException("The native save could not be decoded. It may be corrupt or from an unsupported game format.", ex);
+        }
+    }
+}

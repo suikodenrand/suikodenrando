@@ -4,7 +4,7 @@ Close the game and launcher before editing CFG files in BepInEx/config.
 Keep each key under its named [Section]; do not add duplicate keys. Use true
 or false for toggles. Save as plain text with the existing .cfg extension.
 Back up Save and the entire config folder together. Do not edit campaign
-binding/sidecar files. Launcher 1.0.7 is an optional graphical editor.
+binding/sidecar files. Launcher 1.0.8 is an optional graphical editor.
 
 PER-GAME FILES
 S1: agilen.suikoden.recruitment_randomizer.cfg
@@ -16,10 +16,8 @@ Mode = Shuffle
 JoiningEquipment = MatchRole
 JoiningWeaponLevel = TirVariance
 
-Mode accepts Shuffle, FixedChosen or FixedRandom. FixedChosen needs exactly
-five distinct eligible comma-separated numeric IDs in Companions. S1 reserves
-Tir; S2 reserves Riou and accepts only one-slot companions. Use the optional
-launcher or source catalogs to select valid IDs; do not guess them.
+Keep Mode set to Shuffle. The launcher manages permanent losses in the
+Nuzlocke profile and protects the protagonist.
 Under [Shuffle], IncludeTir=true/false (S1) or IncludeProtagonist=true/false
 (S2) controls protagonist shuffle; both are false in the supplied defaults.
 Under [Start], Point accepts Opening or BeforeViktor (S1), or Opening or
@@ -62,8 +60,7 @@ In each game's file:
 ShuffledUnitesPreview = true
 
 Set false to disable that game's shuffled-character Unite support. S1 also
-has the legacy ShuffledTalismanPreview key; leave it false. Turn BOTH S1
-preview keys off before enabling the separate optional ATB plugin.
+has the legacy ShuffledTalismanPreview key. Leave it false.
 
 SHARED RANDOMIZER / DIALOGUE / DISPLAY
 File: agilen.starsofdestiny.cfg
@@ -75,28 +72,11 @@ ReplaceCharacterMentions = true
 ViewMode = Hidden
 
 General/Enabled=false disables the combined randomizer engine, not the
-separate Suikoden Fix or ATB plugin. Dialogue/ReplaceCharacterMentions=false
+separate Suikoden Fix plugin. Dialogue/ReplaceCharacterMentions=false
 disables supported English dialogue mention replacement. Interface/ViewMode
 selects startup Hidden, Compact or Full. F6 cycles the view for the session.
 The visible panel is text only. Dialogue support is curated; unsupported
 messages and languages retain their original text.
-
-OPTIONAL S1 ATB (EXPERIMENTAL; OFF BY DEFAULT)
-1. Close the game. Back up existing plugins/configs.
-2. In S1 agilen.suikoden.recruitment_randomizer.cfg, set under [Battle]:
-     ShuffledUnitesPreview = false
-     ShuffledTalismanPreview = false
-3. The packaged DLL is dormant outside the active plugins tree:
-     BepInEx/SuikodenRandomizer.S1BattlePreview.dll
-   Copy it to BepInEx/plugins/SuikodenRandomizer.S1BattlePreview.dll.
-   Keep exactly ONE active copy anywhere under BepInEx/plugins.
-4. In agilen.suikoden1.battle-preview.cfg, under [Preview], set Enabled=true.
-   Keep OneShotAttack=false and the supplied remaining options: ActiveAtb,
-   RepeatTurns, ReadyCommands, NativeReadyMenus, NativeSpdMeters, ActiveInput,
-   EnemyDexCharge and OpeningCharge all true. Relaunch normally through Steam.
-5. To return to turn-based combat, close the game and set ATB Enabled=false.
-   Then re-enable S1 ShuffledUnitesPreview if desired. Never run the ATB or
-   one-shot probe together with S1 shuffled Unites. S2 ATB is not implemented.
 
 S1 QUALITY OF LIFE
 In agilen.suikoden.recruitment_randomizer.cfg these switches start true.
@@ -109,14 +89,8 @@ MatchViktorStarterLevels = true
 [Inventory]
 OptimizeSources = PartyAndWarehouse
 
-S1 CTB PREVIEW 0.5.2
-Follow steps 1-4 for the battle component above, then set Enabled=true in
-[CTB] of agilen.suikoden1.battle-preview.cfg. To return to native combat,
-set Enabled=false in both [Preview] and [CTB]. For the full guide:
-https://github.com/suikodenrand/suikodenrando/blob/v0.14.6/docs/CTB-PROTOTYPE.md
-
 OTHER OPTIONS
-The optional launcher exposes fixed rosters, companion choices, protagonist
+The launcher offers Shuffle, Nuzlocke, optional protagonist
 shuffle, quick starts and upstream Suikoden Fix display/audio/QoL options.
 After a launch BepInEx adds comments to recognized configuration entries.
 For manual advanced values, consult the source or use the optional launcher

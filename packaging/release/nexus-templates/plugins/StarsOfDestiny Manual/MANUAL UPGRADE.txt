@@ -21,22 +21,20 @@ STARS OF DESTINY 0.14.6 - PLUGINS-ONLY MANUAL UPGRADE / REMOVAL
    Back up and remove an old standalone SuikodenRandomizer.Suikoden2.dll.
    Move other duplicate/renamed randomizer copies OUTSIDE the entire plugins
    tree. Renaming a folder inside plugins does not stop BepInEx loading it.
-   Keep one Suikoden_Fix.dll and at most one active ATB DLL. Older Fix builds
+   Keep one Suikoden_Fix.dll. Older Fix builds
    containing an embedded randomizer also conflict. Keep unrelated mods.
 5. Copy this package's binaries and support files into the game folder,
    preserving the configs from step 2. Record newly added files. This package
    does not replace, remove or require an existing optional launcher.
-6. Existing ATB installations stay active if previously enabled: this manual
-   package does not remove them. Keep their configs. The bundled ATB copy
-   directly under BepInEx is dormant. Keep S1 shuffled Unites off while ATB
-   is enabled; read SETTINGS.txt before activating or disabling ATB.
+6. Keep previous campaign profiles together with their settings and saves.
+   Use the launcher to select a supported profile.
 7. Review settings with the game closed. Seed, roster, weapon and inventory
    choices for new campaigns do not rewrite bound saves. Existing settings
    may retain older defaults; configure new-campaign choices deliberately.
 
 JOINING EQUIPMENT
-MatchRole is the fresh joining-inventory default in both games and all three
-roster modes. It copies the original role's starting inventory and substitutes
+MatchRole is the default for new Shuffle and Nuzlocke campaigns in both
+games. It copies the original role's starting inventory and substitutes
 comparable wearable gear where needed. Existing campaigns without saved
 equipment-policy metadata keep Donor behavior. Upgrading does not retrofit
 inventory or reset equipment. Joining weapon levels are a separate policy.
@@ -51,8 +49,7 @@ MANUAL UNDO / REMOVAL
 Close the game. Back up configurations and saves changed since installation.
 Restore overwritten files from your backup. Remove newly added package-owned
 files using your added-file record and FILES.txt. If a file existed before,
-restore its backup instead of deleting it. If you activated ATB, disable it
-and account for its copied active DLL under plugins during removal.
+restore its backup instead of deleting it.
 
 Do not delete the entire BepInEx folder: it may contain the shared loader,
 other mods, configs and campaign data. Do not delete binding sidecars to

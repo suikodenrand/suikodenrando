@@ -1,0 +1,54 @@
+{
+  "src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorStats.json": {
+    "origin": "donor",
+    "sha256": "d01982f4f1c540acc1fe153ea591c9d7c7e7b0b0d1ac456edb2947f4827ab8ef"
+  },
+  "src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorWeapons.json": {
+    "origin": "donor",
+    "sha256": "8adb9cba7d2614f83891b07e49b0cb1ca45274e6629a9e3c9a5fb845baaa4f0e"
+  },
+  "src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-stats.json": {
+    "origin": "donor",
+    "sha256": "e37f2048897a55340cc21b7620b4118d4972ad0a65c1aee2c36d77df35659379"
+  },
+  "src/StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-weapons.json": {
+    "origin": "donor",
+    "sha256": "6079c863fa82cbe0955e72252424e50ff584703eed6fec25c78044cf0a57cbeb"
+  },
+  "src/StarsOfDestiny.Launcher/Tools/Music/Core/Data/MusicCatalog.json": {
+    "origin": "banks",
+    "sha256": "2cc9474821943f2098fb188324c3aa4f0654c7e29e6298c02535e4b49d05a32d"
+  },
+  "src/StarsOfDestiny.Launcher/Tools/Music/Manager/Data/MusicDescriptions.json": {
+    "origin": "gallery",
+    "sha256": "6ff7754d2acda2b18611caf1e140da999fe1c245798420e172545577806fe485"
+  },
+  "src/StarsOfDestiny.Launcher/Tools/Music/Manager/Data/MusicSoundtrack.json": {
+    "origin": "annotations",
+    "sha256": "0c695b52a48fb06a18d92f77d8ae17f345509e85b9b8920fd1f6bae520a11638"
+  },
+  "src/StarsOfDestiny.Launcher/stars-emblem.ico": {
+    "origin": "project",
+    "sha256": "e664d1078847c2222870ee3934750d316179b5617dce42153cdaaa4d4c16c5e6"
+  },
+  "src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightRelief.dat": {
+    "origin": "relief",
+    "sha256": "3e18010163d4519152f789cc8715954abfe7b473a2d8809127c1a66d379be515"
+  },
+  "artifacts/inputs/10arrows.png": {
+    "origin": "project",
+    "sha256": "aecc1dc232bcf5e8814e58a862436cff0bbb533d5f1e750058e0a0134283959c"
+  },
+  "artifacts/inputs/item_fanfare.wav": {
+    "origin": "project",
+    "sha256": "def64b05c21cff6d78ab0c19bcc76f983ad312b1214a0d9af390c4c7d54bfc9d"
+  },
+  "artifacts/inputs/StarsOfDestiny-PopTracker.zip": {
+    "origin": "tracker",
+    "sha256": "5a9d5e00927eb43df7151cc478648c012aa62154a4ce9a979dcb61d0d8f8408c"
+  },
+  "src/StarsOfDestiny.Launcher.Core/SaveBindings/NativeSaveCodec.cs": {
+    "origin": "metadata",
+    "sha256": "9f9a6e76b4d5f5ee71f25f8178a0119cdfeec05274a27b09d813c996a011da29"
+  }
+}

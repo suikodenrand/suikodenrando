@@ -1,4 +1,4 @@
-STARS OF DESTINY 0.14.6 - TROUBLESHOOTING
+STARS OF DESTINY 1.0.2 - TROUBLESHOOTING
 
 SETUP CANNOT FIND THE GAME
 In Steam, right-click the game > Manage > Browse local files. Select that
@@ -29,9 +29,9 @@ the game directory before replacing a conflicting loader. Do not merge an
 old core/runtime into the new one. Preserve campaign configs and bindings;
 ask the package sender for help if you cannot identify a conflicting file.
 
-DUPLICATE RANDOMIZER, ATB OR FIX
+DUPLICATE RANDOMIZER OR FIX
 The four combined randomizer DLLs belong together in
-BepInEx/plugins/SuikodenRandomizer. Keep only one ATB DLL and one Suikoden_Fix
+BepInEx/plugins/SuikodenRandomizer. Keep only one Suikoden_Fix
 DLL in the plugins tree. A renamed folder under plugins still loads DLLs.
 Move duplicate copies outside plugins. Old Fix builds with an embedded
 randomizer conflict with the standalone combined host. Setup reports known
@@ -49,7 +49,7 @@ This is the fresh default. Focus the game and press F6 to display
 the text panel. Further presses cycle Full, Compact and Hidden. Visible text
 has no black background. F6 changes are for this session. To choose a startup
 view, change Interface/ViewMode in the launcher with the game closed.
-If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 0.14.6
+If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 1.0.2
 and errors. Verify winhttp.dll, doorstop_config.ini and BepInEx are beside
 the game executable and that the randomizer is enabled in the launcher.
 
@@ -82,34 +82,18 @@ Saved campaigns keep their policy, acquired items and first-join history.
 Campaigns predating this feature keep Donor; they are not retrofitted. Do not
 delete sidecars to force a new policy, or repeatedly recruit to reset items.
 Report unexpected gear with game, seed/mode, original role, replacement and
-log lines. This feature requires the combined 0.14.6 plugin. Launcher 1.0.8
+log lines. This feature requires the combined 1.0.2 plugin. Launcher 1.0.2
 manages the option; manual CFG editing also works.
 
-UNITES ARE MISSING OR ATB IS NOT ACTIVE
-Use normal turn-based battles for shuffled Unites. In S1, disable ATB and
-OneShotAttack before enabling shuffled Unites. All actual required fighters
-must be available in the active party and satisfy native conditions.
-If you want ATB instead, select "Experimental S1 ATB (installed disabled)"
-when running setup, turn off S1's "Enable shuffled-character Unite attacks"
-in the launcher's Battle & ATB tab, enable ATB,
-apply and relaunch. Merely installing ATB does not enable it. An upgrade
-preserves existing ATB configs; review old dependent options in Battle & ATB.
-To return to standard battles, turn ATB off, then re-enable shuffled Unites
-if desired. S2 does not implement ATB. Every scripted encounter and Unite
-recipe has not been tested in-game.
+SHUFFLED UNITES ARE MISSING
+Check the Battle tab for the chosen profile. Enable shuffled-character
+Unite attacks, save and relaunch. Check the actual fighters in your party.
 
 CHESTS STILL HAVE ORIGINAL REWARDS
-S1 chest shuffle is off by default. Tick Enable chest shuffle for new
-campaigns in Treasure and Apply before starting a new game. Existing saves
-keep their stored policy. To change one, choose checked (shuffled) or
-unchecked (original), Apply, select its snapshot and reset its chest
-settings, then load that save. The reset creates a backup and keeps acquired
-items and opened chest flags. Launcher 1.0.8 automatically clears the older
-global pause on Apply, allowing saved shuffled policies to resume. Unticking
-the new-campaign checkbox does not pause an existing shuffled save.
-Manual Treasure/Enabled=false still pauses replacement, but the next launcher
-Apply clears that pause. Protected recruitment items, potch and special
-rewards remain original. S2 chest shuffle is not implemented.
+Chest shuffle is off by default. Select Randomization > Shuffle treasure
+chests and Apply before starting a new game. Existing saves keep their
+stored policy. On Apply, the launcher lifts the older S1 global pause so
+saved shuffles can resume. Protected and special rewards stay original.
 
 DIALOGUE IS UNCHANGED OR WRAPS BADLY
 Only admitted English messages are rewritten. Ambiguous names, unsupported
@@ -118,12 +102,19 @@ original role/replacement if a line is wrong. To disable replacement, turn
 off Replace character mentions in Dialogue & UI, apply and relaunch.
 
 LAUNCHER WILL NOT OPEN
-The entire StarsOfDestiny Launcher folder must stay together, including
-runtime DLLs and subfolders. Its private Windows Desktop runtime is separate
-from BepInEx's dotnet folder. Do not mix those folders. Run on Windows x64.
+Open StarsOfDestiny.Launcher.exe beside the game EXE on Windows x64.
+It bundles its Windows Desktop runtime and language resources. Check that
+the user's temporary directory is writable and has room for the .NET cache.
 If Windows blocked a downloaded file, verify its sender/checksum before
 using Properties > Unblock. Re-run setup if required launcher files are
-missing; do not copy only the EXE from an old version.
+missing. Keep StarsOfDestiny Launcher for the dialogue editor and preferences.
+
+UPGRADE FROM AN EARLIER LAUNCHER
+Setup backs up old launcher runtime files when their paths and hashes match
+a completed setup receipt or the previous manual package manifest. Files
+with no matching record stay in place, including separate tools and settings.
+If you restore a transaction that reinstates the old launcher, open its EXE
+from StarsOfDestiny Launcher and update any shortcut you use.
 
 UNDO THIS INSTALLATION
 Close the game and launcher. Open the Start Menu support folder shortcut or
@@ -148,13 +139,19 @@ and -TransactionPath "<full FullPreview backup folder>". The installed tool
 can infer its game folder; omit -TransactionPath to be prompted for it.
 
 UNDO A LAUNCHER SETTINGS CHANGE
-Changed configs are backed up under
-BepInEx/config/StarsOfDestiny.Launcher/backups. Close the game and restore
-the desired original CFG. Keep campaign sidecars and native save data paired.
+For each configuration file the launcher edits, its previous version is in
+StarsOfDestiny.Launcher/backups/previous inside that profile's config folder.
+Close the game and copy the desired CFG back to the config folder.
+
+IF AN UPDATE IS UNAVAILABLE
+Open the launcher in the game folder. If the launcher reports a missing
+receipt, changed files or mixed versions, check your installation type and
+follow the instructions for the same distribution. A standalone launcher
+requires matching plugins. If signature or file checks fail, stop and
+review the release on GitHub. Keep the previous version and your backups.
 
 REPORT A PROBLEM
-Include S1/S2, randomizer and optional ATB versions, seed, mode, scene and
+Include S1/S2, randomizer version, seed, mode, scene and
 the actions that triggered the issue. Supply BepInEx/LogOutput.log and a
 screenshot where useful. Review shared logs/configs for personal local paths.
-Package test coverage and limits are recorded in the companion
-Verification.json in the download ZIP; it is not installed in this folder.
+See Release notes.md in StarsOfDestiny Setup for test coverage and limits.

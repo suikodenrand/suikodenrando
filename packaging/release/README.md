@@ -1,31 +1,48 @@
 # Release packaging
 
-Package revision 0.14.6-r2 pairs launcher 1.0.8 with the reviewed 0.14.6 gameplay binaries.
-The 0.14.6-r3 setup adds Repair and Uninstall to that package. Select the
-installed game folder when you rerun setup. The Uninstall page offers to keep
-configuration and campaign bindings. See the included `START HERE.txt`.
-The release builds battle preview 0.15.2 and pairs its hash with the launcher. Use the same release outputs when packaging the optional CTB 0.5.2 download.
-The release tag and published checksums identify the source and downloads.
+Stars of Destiny 1.0.2 bundles the combined runtime and matching single-file launcher. Setup includes Repair and Uninstall; the mod-only ZIP requires BepInEx separately. Build with the approved public pickup media as documented in BUILDING.md.
 
 `build.py` assembles packages from already-built project binaries. It never
 installs into or launches the game. Start with the repository's
 [BUILDING.md](../../BUILDING.md) and `packaging/Build-Release.ps1`.
 
-Use the original 0.14.6 plugins-only download for r2. The standalone 1.0.8 launcher and 0.5.2-r2 CTB downloads use `package_launcher.py` and `package_ctb.py`. The [release build instructions](../../BUILDING.md#produce-the-public-downloads) include the commands and component source tags.
+## Update signing and release checks
+
+Keyless builds are for local testing only. They omit installation receipts and
+default to manual update checks. The Python command below exercises packaging
+locally. Use the [release owner's signing procedure](../../docs/launcher-updates.md#for-release-maintainers)
+for distribution.
+
+Build the reviewed source with PowerShell 7.4 or later and
+`packaging/Build-Release.ps1 -PackageMode All`. Pass the exact source commit
+to `-SourceCommit`, the verified tracker pack to `-PopTrackerPackPath`, the
+approved pickup media and the permanent publisher's public key via
+`-UpdatePublicKey`. Only the owner controls the signing key. Compare the
+embedded public key to the approved one. Check each `update-install.json`
+against the installed launcher, editor and four runtime DLLs.
+
+Review the matching standalone launcher ZIP and checksum alongside Setup
+and the mod-only ZIP. On the owner's signing machine use
+`packaging/Sign-Update.ps1` with `-IncludeStandalone` for all three assets.
+Verify the resulting `update.json` and `update.json.sig`. Complete a signed
+two-version upgrade in a disposable installation before publication.
+Never ship a local test build or temporary signing material.
+
+## Local assembly
+
+Use the original 0.14.6 plugins-only download for r2. For the published r2 through r4 payloads, follow the [historical build instructions](../../BUILDING.md#reproduce-historical-public-downloads) from their source tags. This checkout stages the current launcher in the game root and the standalone dialogue editor in `StarsOfDestiny Launcher`.
 
 Requirements are Python 3.12 or later, the .NET SDK pinned in global.json, the four combined runtime DLLs, the
-optional ATB DLL, and a complete self-contained `win-x64` launcher publish.
+two self-contained `win-x64` desktop EXEs, and the .NET runtime notices.
 NSIS 3.11 is additionally required to compile the full setup.
 
 ```powershell
 python packaging/release/build.py --mode setup `
-  --runtime-dir artifacts/0.14.6/runtime `
-  --atb-dll artifacts/0.14.6/atb/SuikodenRandomizer.S1BattlePreview.dll `
-  --launcher-dir artifacts/0.14.6/launcher `
-  --reviewed-atb-sha256 <reviewed-ATB-SHA256-used-to-publish-that-launcher> `
+  --runtime-dir artifacts/1.0.2/runtime `
+  --launcher-dir artifacts/1.0.2/launcher `
   --dependencies artifacts/dependencies `
   --download-dependencies `
-  --output artifacts/0.14.6-r3/packages `
+  --output artifacts/1.0.2/packages `
   --makensis C:/Tools/NSIS/makensis.exe
 ```
 
@@ -37,6 +54,7 @@ For automated fixture testing, pass `/S /MODE=repair` or `/S /MODE=uninstall`.
 Uninstall keeps configuration by default. Pass `/KEEPCONFIG=0` to remove it.
 Use `/CHECKONLY=1` to preview the operation. End the command with `/D=` and
 the absolute fixture game path without quotes, following NSIS syntax.
+Silent setup leaves Start Menu shortcuts alone.
 
 `--runtime-dir` must contain exactly the required four file names (other
 files in that directory are not copied):
@@ -62,8 +80,8 @@ downloading missing archives with `--download-dependencies`. Mismatched
 existing or downloaded files fail; they are not silently accepted.
 
 The manual package needs only the pinned Suikoden Fix archive. It includes
-the project plugins, defaults, complete launcher/runtime and notices, with
-ATB dormant outside the plugins tree. Users must install BepInEx separately.
+the project plugins, defaults, bundled desktop EXEs and their notices.
+Users install BepInEx separately.
 No BepInEx core, root `dotnet`, `winhttp.dll` or Doorstop files are bundled.
 
 The full setup additionally needs the BepInEx archive and three matching
@@ -89,12 +107,12 @@ retain Donor behavior without an inventory retrofit. Weapon-level policies
 remain separate, and optional ATB stays disabled. Run the static metadata
 checks with `python -m unittest discover -s packaging/release/tests -v`.
 
-- `Stars-of-Destiny-0.14.6-r2-Mod-Only-Windows.zip` is an ordinary Deflate ZIP
+- `Stars-of-Destiny-1.0.2-Mod-Only-Windows.zip` is an ordinary Deflate ZIP
   with game-folder-relative paths. It has no setup executable or product
   install/restore scripts.
-- `Stars-of-Destiny-0.14.6-r2-Setup.exe` includes BepInEx and uses the unchanged
-  transactional install/restore implementation. ATB remains an optional
-  setup component and is installed disabled when selected.
+- Full setup includes BepInEx and uses recoverable transactions for install and
+  repair. During upgrades, setup backs up loose legacy launcher files whose
+  hashes match a previous package record.
 - SHA-256 sidecars and `build-verification.json` record the local outputs.
   The manual ZIP also contains a file list and internal checksum list.
 

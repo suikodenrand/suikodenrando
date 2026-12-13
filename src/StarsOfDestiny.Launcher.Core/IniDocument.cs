@@ -113,6 +113,59 @@ public sealed class IniDocument
 
     public string Render() => string.Concat(_lines.Select(line => line.Text + line.Ending));
 
+    public IReadOnlyDictionary<(string Section, string Key), string> Descriptions()
+    {
+        var descriptions = new Dictionary<(string, string), string>();
+        var comments = new List<string>();
+        string section = "";
+        foreach (var line in _lines)
+        {
+            string text = line.Text.Trim();
+            if (text.StartsWith("## ", StringComparison.Ordinal))
+            {
+                comments.Add(text[3..]);
+                continue;
+            }
+            if (text.StartsWith('#')) continue; // BepInEx type/default metadata belongs to the same setting.
+            if (TrySection(text, out string name)) section = name;
+            else if (TryKey(text, out string key, out _) && comments.Count > 0)
+                descriptions[(section, key)] = string.Join(" ", comments);
+            comments.Clear();
+        }
+        return descriptions;
+    }
+
+    internal Dictionary<(string Section, string Key), string> NativeDefaults()
+    {
+        const string prefix = "# Default value:";
+        var defaults = new Dictionary<(string, string), string>();
+        string section = "";
+        string? value = null;
+        foreach (var line in _lines)
+        {
+            string text = line.Text.Trim();
+            if (text.StartsWith(prefix, StringComparison.Ordinal)) value = text[prefix.Length..].Trim();
+            else if (TrySection(text, out string name)) { section = name; value = null; }
+            else if (TryKey(text, out string key, out _))
+            {
+                if (value is not null) defaults[(section, key)] = value;
+                value = null;
+            }
+            else if (text.Length == 0) value = null;
+        }
+        return defaults;
+    }
+
+    internal void Remove(string section, string key)
+    {
+        string current = "";
+        _lines.RemoveAll(line =>
+        {
+            if (TrySection(line.Text, out string name)) current = name;
+            return Same(current, section) && TryKey(line.Text, out string candidate, out _) && Same(candidate, key);
+        });
+    }
+
     private void EnsureLastLineEnding()
     {
         if (_lines.Count > 0 && _lines[^1].Ending.Length == 0)

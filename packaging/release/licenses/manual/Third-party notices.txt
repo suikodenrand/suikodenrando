@@ -1,4 +1,4 @@
-THIRD-PARTY SOFTWARE IN STARS OF DESTINY 0.14.6 MOD-ONLY PACKAGE
+THIRD-PARTY SOFTWARE IN STARS OF DESTINY 1.0.2 MOD-ONLY PACKAGE
 
 Suikoden Fix 1.5.2b by d3xMachina
 The unchanged Suikoden_Fix.dll is included under its MIT license.
@@ -6,8 +6,8 @@ See Suikoden-Fix-LICENSE.txt.
 https://github.com/d3xMachina/Suikoden-Fix/releases/tag/v1.5.2b
 
 Microsoft .NET 10.0.14
-The self-contained Windows launcher includes its own runtime. Its original
-notices remain alongside it in StarsOfDestiny Launcher:
+The Windows launcher and dialogue editor each bundle a runtime. Their
+original notices are in the StarsOfDestiny Launcher folder.
   dotnet10-Core-LICENSE.txt
   dotnet10-Core-THIRD-PARTY-NOTICES.txt
   dotnet10-WindowsDesktop-LICENSE.txt
@@ -17,8 +17,8 @@ EXTERNAL DEPENDENCY: BEPINEX
 BepInEx is required separately and is not redistributed in this ZIP.
 The loader's core libraries, Dobby, Unity Doorstop files, root dotnet runtime,
 and corresponding loader source bundles are not part of this distribution.
-The BepInEx folder here contains Stars of Destiny/Fix plugins, mod settings
-and the optional dormant ATB plugin, rather than a BepInEx installation.
+The BepInEx folder here contains the Stars of Destiny and Suikoden Fix
+plugins and their settings.
 
 Tested prerequisite: BepInEx 6.0.0-be.697, commit 5362580,
 Unity IL2CPP Windows x64. Obtain it from the official distribution and keep

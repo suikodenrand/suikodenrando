@@ -1,7 +1,17 @@
-STARS OF DESTINY 0.14.6 - MOD-ONLY MANUAL WINDOWS PACKAGE
+STARS OF DESTINY 1.0.2 - MOD-ONLY MANUAL WINDOWS PACKAGE
 Suikoden I & II HD Remaster | Steam | Windows x64
-Launcher 1.0.8
+Launcher 1.0.2
 Choose Discord in the launcher to open the community server invite.
+
+UPDATES
+If you have 1.0.1 or earlier, install this version using the instructions
+below. Open Updates in the new launcher to check GitHub for later releases.
+In official builds, clear Check GitHub daily to turn off background checks.
+The launcher can verify an available update ZIP and open its folder.
+Close the launcher and follow StarsOfDestiny Manual/MANUAL UPGRADE.txt
+to replace the mod files. Keep your separate BepInEx installation.
+Keep each campaign's Save and BepInEx/config folders together. Back up
+external profiles and custom files separately before changing versions.
 
 REQUIRED FIRST: BEPINEX, DOWNLOADED SEPARATELY
 This ZIP contains the mod and launcher. BepInEx is required and is NOT bundled.
@@ -11,7 +21,7 @@ See REQUIREMENTS.txt for the exact file name, checksum and official guide.
 Do not substitute BepInEx 5, Unity Mono, x86 or an unreviewed newer build.
 
 FRESH INSTALL
-1. Close the game and launcher. In Steam, right-click the game > Manage >
+1. Close the game, launcher and editors. In Steam, right-click the game > Manage >
    Browse local files. This is the folder containing
    Suikoden I and II HD Remaster.exe and GameAssembly.dll.
 2. If the game already has mods, BepInEx or a randomized campaign, read
@@ -23,13 +33,17 @@ FRESH INSTALL
    game folder first. Its BepInEx/core, dotnet, winhttp.dll, doorstop_config.ini
    and .doorstop_version belong beside the game EXE as supplied upstream.
 5. Extract THIS mod ZIP into that same game folder. Its BepInEx folder adds
-   mod plugins, default settings and dormant ATB; it is not the loader itself.
-   StarsOfDestiny Launcher also goes directly beside the game EXE. Do not
+   mod plugins and default settings. Install the loader separately.
+   StarsOfDestiny.Launcher.exe goes directly beside the game EXE. Do not
    create an extra mod-named folder around either package's contents.
-6. Run StarsOfDestiny Launcher/StarsOfDestiny.Launcher.exe. Choose S1 or S2,
+   For Suikoden I Open World dialogue, run the separate editor
+   StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe.
+   Save your edits before launching. Back up the custom text in
+   StarsOfDestiny/Suikoden I/Open World/Dialogue.json.
+6. Run StarsOfDestiny.Launcher.exe. Choose S1 or S2,
    your seed and options. Use Apply settings or Save & launch game with the
-   game closed. All launcher files and its private .NET 10 runtime must stay
-   together. A separate .NET installation, compiler or SDK is not required.
+   game closed. The EXE includes the Windows Desktop runtime and language
+   resources. A separate .NET installation, compiler or SDK is unnecessary.
 7. Keep Steam and internet access available on the first modded game launch.
    BepInEx downloads Unity reference libraries and generates interop files;
    this can take several minutes. Wait for the title screen. Progress and
@@ -40,11 +54,11 @@ FRESH INSTALL
 
 This ZIP includes the combined randomizer, launcher and Suikoden Fix, but no
 BepInEx core, loader runtime, Doorstop files, setup EXE or install script.
-There is no automatic backup, transaction or Start Menu shortcut.
+Copying the ZIP creates no backup, transaction or Start Menu shortcut.
 
 FRESH DEFAULTS
 Character Shuffle, normal opening, English dialogue replacement and shuffled
-Unites are on. Protagonist shuffle, chest shuffle and ATB are off. F6 starts
+Unites are on. Protagonist and chest shuffling start off. F6 starts
 Hidden with text only. First joining weapons follow Tir in S1 or Riou in S2
 with seeded -3 to +3 variance, including an exact match. Existing campaigns
 retain their own mapping and weapon policy.
@@ -57,7 +71,7 @@ full starting inventory, including consumables such as Medicine and equipped
 items. Incompatible armor and accessories use comparable equipment the
 replacement can wear. The replacement keeps its own weapon identity and
 rune setup. Joining weapon-level choices remain separate.
-This works in Shuffle, chosen companions and random fixed-roster modes.
+This applies to Shuffle, including campaigns with Permanent Death.
 Replacement's starting inventory (Donor) preserves the previous behavior.
 The policy and first-join history are saved with the campaign. Acquired
 items, consumption and equipment changes survive later joins and reloads.
@@ -69,15 +83,10 @@ replacing Viktor at first join and a subsequent native save. Reload was not
 observed in that test. Broader S1/S2 join, compatibility and rejoin coverage
 remains limited; managed tests cover saved-policy persistence.
 
-OPTIONAL S1 CHESTS
-In Treasure, tick "Enable chest shuffle for new campaigns" and Apply settings
-before starting a new game. Existing saves keep their stored chest policy.
-To change one, choose checked (shuffled) or unchecked (original), Apply,
-select its saved snapshot and use Reset selected save's chest settings.
-The next load adopts that policy. The manager keeps a backup; acquired items
-and opened chest flags stay put. On Apply, launcher 1.0.8 clears the older
-global pause and resumes saved shuffles. Unticking the new-campaign option
-does not pause an existing shuffled policy. S2 chest shuffle is unavailable.
+OPTIONAL CHEST SHUFFLE
+In Randomization, tick "Shuffle treasure chests" and Apply settings before
+starting a new campaign. Existing saves keep their stored chest policy.
+In Suikoden I, Apply also lifts an older global chest-shuffle pause.
 
 SUIKODEN I QUALITY OF LIFE
 The four options start enabled. In the launcher, open Suikoden I > Quality of
@@ -91,32 +100,23 @@ Life to switch any option off or disable the group.
 - The Viktor quick start matches starting companions to Tir's level with
   each companion's own stat growth.
 
-S1 COUNT TIME BATTLE (OPTIONAL PREVIEW 0.5.2)
-The battle plugin supports CTB and ATB. Both start off. With the component
-installed, open Suikoden I > Battle & ATB, disable shuffled Unites and the
-legacy Talisman preview, activate the component if needed, then enable the
-battle preview and CTB. The CTB tuning editor opens from the same tab.
-Guide: https://github.com/suikodenrand/suikodenrando/blob/package-v0.14.6-r2/docs/CTB-PROTOTYPE.md
-
-OPTIONAL S1 ATB
-The optional plugin is bundled dormant at
-BepInEx/SuikodenRandomizer.S1BattlePreview.dll, outside the active plugins
-tree. With the game closed, open S1's Battle & ATB tab in the launcher. Turn
-off Enable shuffled-character Unite attacks, use Activate ATB / CTB preview, then
-enable ATB, apply and relaunch. The launcher checks and copies the reviewed
-DLL into plugins. Fresh default settings remain disabled after activation;
-existing enabled ATB configs stay enabled. Keep only one active ATB DLL
-inside plugins. To return to normal battles, disable ATB before
-re-enabling shuffled Unites. S2 has no ATB implementation.
+CAMPAIGNS
+Choose Shuffle for either game. Enable Permanent Death to keep the hero
+in the original role and record permanent losses. Use Legacy Nuzlocke
+saves for an existing separate profile. Suikoden I also offers Open
+World - Seven Seals with its own saves and settings.
+Vanilla and Plugins Only use the ordinary Steam saves.
 
 HELP, NOTICES AND RECOVERY
 Read Troubleshooting.txt and MANUAL UPGRADE.txt inside StarsOfDestiny Manual.
 Manual undo uses the backup you made and this mod package's file list.
 Redistributed-component notices are in StarsOfDestiny Manual/Licenses and
-beside the launcher runtime. BepInEx is obtained separately from its publisher.
+in StarsOfDestiny Launcher. BepInEx is obtained separately from its publisher.
 
-This is the 0.14.6 release package. Wider campaign, encounter and Unite
-playtesting is still needed. S1 chest shuffle and ATB remain experimental; Riou-based joining
+This is the 1.0.2 release package. Wider campaign, encounter and Unite
+playtesting is still needed. S1 chest shuffle remains experimental. Riou-based joining
 weapons have managed regression coverage, with native first-join playtesting
 pending. Local scan results do not establish Nexus acceptance or replace
 review of a specific antivirus detection.
+
+Steam is the default. Use Launch EXE... to choose the Suikoden I and II HD Remaster executable directly. If Steam is not found, the main launch button opens the same picker.

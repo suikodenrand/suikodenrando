@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.2
+
+- Added launcher update checks and signed package verification. Install this version conventionally when upgrading from 1.0.1.
+- Updated Seven Seals difficulty, XP options, boss and guardian scaling, palace access and patrols.
+- Fixed shop availability, tower actors, travel clues and returns, tracker access, version display and pickup audio.
+- See the [release notes and airship workaround](docs/release-1.0.2.md).
+
+## 1.0.1
+
+- The launcher adds **Launch EXE…** for the supported Windows HD Remaster executable. Steam remains the default. If Steam cannot be located, the main launch button opens the executable picker.
+- The selected campaign still controls loader settings. Existing saves and campaign rules continue to work with the same profile.
+
+## 1.0.0
+
+See [the first stable release](docs/release-1.0.0.md).
+
 ## [Windows package revision 0.14.6-r4](https://github.com/suikodenrand/suikodenrando/releases/tag/package-v0.14.6-r4) — 2026-11-24
 
 - Fix a freeze in the Suikoden I ending after Cleo’s line in Gregminster. The cutscene uses Hix’s and Gen’s original sprites so their scripted animations can play.

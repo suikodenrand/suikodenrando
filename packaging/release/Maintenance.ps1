@@ -41,7 +41,7 @@ function Test-BundledLoaderLayout([object[]]$Files, [string]$Root) {
 
 function Get-UninstallPlan([object[]]$Payload, [string]$Root) {
     $markers = @("$pluginFolder\SuikodenRandomizer.dll", "$pluginFolder\$legacyDll",
-        "$launcherFolder\$launcherExe", "$supportFolder\Install.ps1", $activeAtb, $dormantAtb)
+        $launcherExe, "$launcherFolder\$launcherExe", "$launcherFolder\$dialogueExe", "$supportFolder\Install.ps1", $activeAtb, $dormantAtb)
     $installed = $false
     foreach ($name in $markers) {
         if ($null -ne (Assert-PlainPath (Join-Path $Root $name) $false)) { $installed = $true; break }
@@ -66,21 +66,27 @@ function Get-UninstallPlan([object[]]$Payload, [string]$Root) {
 
     $targets = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $folders = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $hasNewLauncher = $null -ne (Assert-PlainPath (Join-Path $Root $launcherExe) $false)
     foreach ($file in $Payload) {
         $name = $file.Target
         $loaderFile = $name -in @('winhttp.dll', '.doorstop_version', 'doorstop_config.ini', 'changelog.txt') -or
             $name -match '^(?:BepInEx\\core|dotnet)\\'
         if (($loaderFile -and $keepLoader) -or (-not $RemoveConfig -and $name -like 'BepInEx\config\*')) { continue }
         $path = Join-Path $Root $name
+        if (-not $hasNewLauncher -and $name -in $desktopFiles -and
+            $null -ne (Assert-PlainPath $path $false) -and (Get-Hash $path) -ine $file.Hash) { continue }
         if ($name -ieq 'changelog.txt' -and $null -ne (Assert-PlainPath $path $false) -and
             (Get-Hash $path) -ine $file.Hash) { continue }
         $null = $targets.Add($path)
     }
+    foreach ($entry in Get-OwnedLegacyLauncherFiles $Root @()) {
+        $null = $targets.Add((Join-Path $Root $entry.Target))
+    }
 
-    $additionalFiles = @($dormantAtb, "$pluginFolder\$legacyDll") + $retiredSupportFiles
+    $additionalFiles = @($activeAtb, $dormantAtb, "$pluginFolder\$legacyDll") + $retiredSupportFiles
     $generatedFolders = @()
     if ($RemoveConfig) {
-        $additionalFiles += @("$launcherFolder\launcher-preferences.json",
+        $additionalFiles += @("$launcherFolder\launcher-preferences.json", $atbConfig,
             'BepInEx\config\s1-ctb-tuning.json', 'BepInEx\config\s1-ctb-last-party.json')
         $generatedFolders += @('BepInEx\config\SuikodenRandomizer', 'BepInEx\config\StarsOfDestiny.Launcher')
     }
@@ -141,17 +147,33 @@ function Remove-SetupShortcuts([string]$Root) {
     $directory = Join-Path $programs 'Stars of Destiny'
     if ($null -eq (Assert-PlainPath $directory $true)) { return }
     $targets = @{
-        'Stars of Destiny Launcher.lnk' = Join-Path $Root "$launcherFolder\$launcherExe"
-        'Setup and recovery.lnk' = Join-Path $Root $supportFolder
+        'Stars of Destiny Launcher.lnk' = @((Join-Path $Root $launcherExe), (Join-Path $Root "$launcherFolder\$launcherExe"))
+        'Dialogue Editor.lnk' = @(Join-Path $Root "$launcherFolder\$dialogueExe")
+        'Setup and recovery.lnk' = @(Join-Path $Root $supportFolder)
     }
     $shell = New-Object -ComObject WScript.Shell
     foreach ($name in $targets.Keys) {
         $path = Join-Path $directory $name
-        if ($null -ne (Assert-PlainPath $path $false) -and $shell.CreateShortcut($path).TargetPath -ieq $targets[$name]) {
+        if ($null -ne (Assert-PlainPath $path $false) -and $shell.CreateShortcut($path).TargetPath -iin $targets[$name]) {
             [IO.File]::Delete($path)
         }
     }
     if (-not [IO.Directory]::EnumerateFileSystemEntries($directory).GetEnumerator().MoveNext()) {
         [IO.Directory]::Delete($directory)
+    }
+}
+
+function Update-SetupLauncherShortcut([string]$Root) {
+    $programs = [Environment]::GetFolderPath([Environment+SpecialFolder]::Programs)
+    if (-not $programs) { return }
+    $path = Join-Path $programs 'Stars of Destiny\Stars of Destiny Launcher.lnk'
+    if ($null -eq (Assert-PlainPath $path $false)) { return }
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($path)
+    $oldFolder = Join-Path $Root $launcherFolder
+    if ($shortcut.TargetPath -ieq (Join-Path $oldFolder $launcherExe)) {
+        $shortcut.TargetPath = Join-Path $Root $launcherExe
+        if ($shortcut.WorkingDirectory -ieq $oldFolder) { $shortcut.WorkingDirectory = $Root }
+        $shortcut.Save()
     }
 }

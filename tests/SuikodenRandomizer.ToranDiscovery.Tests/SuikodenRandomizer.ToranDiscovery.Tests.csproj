@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="GameFixtures/**/*.cs" />
+    <ProjectReference Include="GameFixtures/GameFixtures.csproj" Aliases="global,GSD1" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryWorld.cs" Link="ToranDiscoveryWorld.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDialogueInput.cs" Link="ToranDialogueInput.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranNativeDialogue.cs" Link="ToranNativeDialogue.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranArrowPickup.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranArrowSound.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDialoguePages.cs" Link="ToranDialoguePages.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDialogueText.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryFinale.cs" Link="ToranDiscoveryFinale.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFountainContact.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranIslandPassage.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryDock.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryBoss*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryFieldDraw.cs" Link="ToranDiscoveryFieldDraw.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryFieldMap.cs" Link="ToranDiscoveryFieldMap.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranAirshipPose.cs" Link="ToranAirshipPose.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranAirshipInput.cs" Link="ToranAirshipInput.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranAirshipHeights*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryPassages.cs" Link="ToranDiscoveryPassages.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoverySettlements.cs" Link="ToranDiscoverySettlements.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranSpecialChests.cs" Link="ToranSpecialChests.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranPayoutScript.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoverySupport.cs" Link="ToranDiscoverySupport.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryAutomaticRecruits.cs" Link="ToranDiscoveryAutomaticRecruits.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranPiratesFortress.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryGaspar.cs" Link="ToranDiscoveryGaspar.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryKamandol.cs" Link="ToranDiscoveryKamandol.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryRecruit.cs" Link="ToranDiscoveryRecruit.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranCastleRecruitRequirements*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryStoryParty.cs" Link="ToranDiscoveryStoryParty.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryRapids.cs" Link="ToranDiscoveryRapids.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryPlan.cs" Link="ToranDiscoveryPlan.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranLiberationBinding.cs" Link="ToranLiberationBinding.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranWorldSites.cs" Link="ToranWorldSites.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoverySeals.cs" Link="ToranDiscoverySeals.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFieldMusic.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFieldMusicPatch.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightRoutes.cs" Link="ToranFlightRoutes.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightWorld.cs" Link="ToranFlightWorld.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranMapChunk.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranWorldComposite.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranWorldMotion.cs" Link="ToranWorldMotion.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightScenery.cs" Link="ToranFlightScenery.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightTerrain.cs" Link="ToranFlightTerrain.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightHandoff.cs" Link="ToranFlightHandoff.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightAlignment.cs" Link="ToranFlightAlignment.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightBorders.cs" Link="ToranFlightBorders.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFlightMinimap.cs" Link="ToranFlightMinimap.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranLandingTerrain*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranAirshipBerths.cs" Link="ToranAirshipBerths.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranAirshipGround.cs" Link="ToranAirshipGround.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranIslandMoorings*.cs" Link="%(Filename)%(Extension)" />
+    <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
+  </ItemGroup>
+</Project>

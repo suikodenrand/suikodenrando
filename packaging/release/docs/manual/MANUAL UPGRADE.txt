@@ -1,8 +1,12 @@
-STARS OF DESTINY 0.14.6 - MOD-ONLY MANUAL UPGRADE
+STARS OF DESTINY 1.0.2 - MOD-ONLY MANUAL UPGRADE
 
 Read this before copying into any game folder with existing mods or saves.
 This ZIP does not run conflict checks, back up replaced files or merge CFGs.
 BepInEx is an external prerequisite; see REQUIREMENTS.txt at the game root.
+
+Keep using the same distribution. If you installed through Setup, use the
+new Setup and choose Repair. If you use Nexus plugins, update those through
+Nexus and use the matching standalone launcher.
 
 1. Close the game and launcher. Keep a paired copy of Save and BepInEx/config
    outside the game directory. Back up the current randomizer, launcher,
@@ -33,35 +37,34 @@ BepInEx is an external prerequisite; see REQUIREMENTS.txt at the game root.
    BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Suikoden2.dll
    Back up and move other duplicate or renamed randomizer copies outside
    the entire BepInEx/plugins tree. Renaming a folder inside plugins does
-   not disable its DLLs. Keep only one Suikoden_Fix.dll and one active ATB DLL.
+   not disable its DLLs. Keep only one Suikoden_Fix.dll.
    An old Fix build containing an embedded randomizer also conflicts. Keep
    unrelated mods; seek help if you cannot identify a possible conflict.
-5. Copy the current mod plugins, complete launcher and other files from
+5. Copy the current mod plugins, launcher EXE and other files from
    the extracted MOD PACKAGE into the game folder. Replace package-owned
    files as intended, while keeping existing BepInEx/config files from step 2.
-   Do not copy just the launcher EXE; replace its folder as a complete set.
+   Include the StarsOfDestiny Manual support folder. The official launcher's
+   update check needs the matching update-install.json receipt. Put the
+   new launcher EXE beside the game EXE. Keep the old manifest
+   before copying. You can move old launcher runtime files and language
+   DLLs to your backup when their paths and SHA-256 hashes match that
+   manifest or your verified copy of the previous ZIP. Keep the existing
+   launcher-preferences.json, supporting tools and any files you cannot
+   verify. Re-create any custom shortcut that points to the old launcher.
    This mod copy must not remove or overwrite the separately installed
    BepInEx/core, root dotnet, winhttp.dll or Doorstop configuration/version.
-6. Existing ATB installations are not removed or disabled by this manual
-   package. Keep your existing ATB config. If ATB was enabled, leave S1
-   shuffled Unites off. A fresh optional ATB DLL is dormant directly under
-   BepInEx, outside active plugins. Use Activate ATB preview in the launcher
-   only if needed, after disabling S1 shuffled Unites.
+6. Keep existing settings, profile folders and saves together. The launcher
+   preserves older profiles and uses standard turn-based battles.
 7. Open the updated launcher with the game closed and review settings before
    launch. New-campaign choices do not rewrite an existing campaign's seed,
    mapping, weapon or joining-inventory policy. Existing settings may retain their old values;
    choose Riou's weapon level +/-3 for new S2 campaigns if desired.
 
-LAUNCHER 1.0.8 CHEST SETTINGS
-The updated Treasure page has one new-campaign checkbox and retains the
-saved-policy list/reset controls. Existing stored policies stay intact.
-Applying settings clears the legacy Treasure/Enabled=false global pause,
-so previously paused saved shuffles resume. An unchecked new-campaign box
-keeps new campaigns on original rewards; it does not pause an existing
-shuffled campaign. To change one save's policy, choose the checkbox value,
-Apply, select its snapshot and reset, then load that save. The manager keeps
-a backup; acquired items and opened chest flags stay intact. Review these
-settings before applying if your old configuration deliberately paused chests.
+CHEST SETTINGS
+The new-campaign "Shuffle treasure chests" checkbox is in Randomization.
+Existing saves retain their chest policy. Applying settings clears the
+legacy S1 Treasure/Enabled=false pause so saved shuffles resume. An unchecked
+box keeps original rewards for new campaigns.
 
 JOINING INVENTORY UPGRADE
 JoiningEquipment=MatchRole is the fresh default for new campaigns in all
@@ -100,8 +103,3 @@ in place. Other mods may require them. Do not delete the entire BepInEx
 folder; it can contain shared loader files, other mods and campaign data.
 If you separately changed BepInEx itself, restore that loader/runtime only
 from its own complete matching backup. Ask for help if ownership is unclear.
-
-The optional ATB DLL copied into BepInEx/plugins is also mod-package-owned,
-although its original package location is directly under BepInEx, outside
-plugins. Disable ATB and close the game before removing that active DLL.
-Existing ATB files from an earlier installation need their matching backup.

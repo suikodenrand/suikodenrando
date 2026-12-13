@@ -35,13 +35,6 @@ Keep one Suikoden Fix; older embedded-randomizer Fix builds conflict. Check
 other mods individually and preserve backups. Do not rename a duplicate
 folder inside plugins and assume it is disabled.
 
-ATB DOES NOT APPEAR / CONFLICTS WITH UNITES
-ATB is dormant under BepInEx, outside plugins, and disabled by config. Follow
-SETTINGS.txt to copy it into plugins and enable it. Disable BOTH S1
-ShuffledUnitesPreview and legacy ShuffledTalismanPreview before ATB. Keep only
-one active ATB DLL. Turn ATB off before re-enabling shuffled Unites. S2 ATB
-is not included. These experimental features need wider encounter testing.
-
 OPTIONAL LAUNCHER FAILS TO OPEN / CANNOT FIND GAME
 Download the separate optional launcher ZIP from the 0.14.6 GitHub release.
 Extract the entire StarsOfDestiny Launcher folder beside the game EXE; do not

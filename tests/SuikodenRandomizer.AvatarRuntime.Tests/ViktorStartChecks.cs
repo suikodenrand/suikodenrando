@@ -8,6 +8,8 @@ internal static partial class Program
 {
     private static void RunViktorStartChecks()
     {
+        RunOpenWorldStartChecks();
+        RunOpenWorldGrowthChecks();
         Case("Disabling companion leveling preserves the Viktor checkpoint with its original party levels", () =>
         {
             var world = FreshViktorWorld();

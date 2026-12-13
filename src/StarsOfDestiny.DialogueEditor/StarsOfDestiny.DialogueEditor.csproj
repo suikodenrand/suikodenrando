@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>StarsOfDestiny.DialogueEditor</AssemblyName>
+    <Version>1.0.2</Version>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../StarsOfDestiny.Launcher/LauncherColors.cs" Link="LauncherColors.cs" />
+    <ProjectReference Include="../StarsOfDestiny.Launcher.Core/StarsOfDestiny.Launcher.Core.csproj" />
+    <ProjectReference Include="../SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
+    <InternalsVisibleTo Include="StarsOfDestiny.DialogueEditor.Tests" />
+  </ItemGroup>
+</Project>

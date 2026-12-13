@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/Pannu*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranLiberationBinding.cs" Link="ToranLiberationBinding.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranLiberationRoutes.cs" Link="ToranLiberationRoutes.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranLiberationSites.cs" Link="ToranLiberationSites.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranLiberationScenes*.cs" Link="%(Filename)%(Extension)" />
+    <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -47,14 +47,10 @@ internal static class Gsd2EquipmentBalance
         return distance;
     }
 
-    internal static Gsd2EquipmentSnapshot Plan(GSD2.GAME_WORK game, GSD2.CHARA_DATA baseline,
-        int role, int donor, Gsd2EquipmentSnapshot original)
+    internal static IReadOnlyDictionary<int, Armor> ReadCatalog(GSD2.GAME_WORK game)
     {
-        if (game is null || baseline is null) throw new InvalidOperationException("Equipment metadata is unavailable.");
-        original.Validate();
         var native = game.ovit_data?.bogu_data ?? throw new InvalidOperationException("Suikoden II armor catalog is missing.");
-        if (native.Count < 2 || native.Count > 256 || donor <= 0 || donor >= baseline.c_kotei_dat.Count
-            || donor >= baseline.ckd_info.Count || baseline.ckd_info[donor].Count < 2)
+        if (native.Count < 2 || native.Count > 256)
             throw new InvalidOperationException("Suikoden II equipment metadata is incomplete.");
         var catalog = new Dictionary<int, Armor>();
         for (int index = 1; index < native.Count; index++)
@@ -64,19 +60,44 @@ internal static class Gsd2EquipmentBalance
                 || item.set_status?.Count != 3 || item.blk_status?.Count != 3)
                 throw new InvalidOperationException("Suikoden II armor catalog dimensions are incomplete.");
             if (item.info[1] == 0) continue; // Empty reserved master-table rows.
-            catalog.Add(index, new Armor {
-                Id = index, Classes = item.info[0], SlotMask = item.info[1],
-                Category = item.info[1] & 0x3f, Defense = item.def_val, Price = item.botch,
+            catalog.Add(index, new Armor
+            {
+                Id = index,
+                Classes = item.info[0],
+                SlotMask = item.info[1],
+                Category = item.info[1] & 0x3f,
+                Defense = item.def_val,
+                Price = item.botch,
                 Bonuses = item.bonus.Select(value => (int)value).ToArray(),
                 Ordinary = item.atrb.All(value => value == 0) && item.set_status.All(value => value == 0)
-                    && item.blk_status.All(value => value == 0) });
+                    && item.blk_status.All(value => value == 0)
+            });
         }
+        return catalog;
+    }
+
+    internal static Gsd2EquipmentSnapshot Plan(GSD2.GAME_WORK game, GSD2.CHARA_DATA baseline,
+        int role, int donor, Gsd2EquipmentSnapshot original, Func<int, int>? roll = null,
+        IReadOnlyDictionary<int, Armor>? catalog = null, bool donorStart = false)
+    {
+        if (game is null || baseline is null || donor <= 0 || donor >= baseline.c_kotei_dat.Count
+            || donor >= baseline.ckd_info.Count || baseline.ckd_info[donor].Count < 2)
+            throw new InvalidOperationException("Suikoden II equipment metadata is incomplete.");
+        original.Validate();
+        catalog ??= ReadCatalog(game);
         var result = original.Copy();
         var transfers = new List<byte>(); var decisions = new List<string>();
         int mask = baseline.c_kotei_dat[donor].soubi_kanou;
         int accessoryClass = (baseline.ckd_info[donor][1] & 15) switch
         {
-            0 => 0x40, 1 => 0x10, 2 => 4, 3 => 0x20, 4 => 8, 5 => 2, 7 => 1, _ => 0
+            0 => 0x40,
+            1 => 0x10,
+            2 => 4,
+            3 => 0x20,
+            4 => 8,
+            5 => 2,
+            7 => 1,
+            _ => 0
         };
         int boots = 0, gloves = 0;
         for (int place = 1; place <= 6; place++)
@@ -101,7 +122,7 @@ internal static class Gsd2EquipmentBalance
                     && ((candidate.SlotMask & 0x20) == 0 || gloves < 2);
             }
             Armor? selected = item;
-            if (!CanWear(item))
+            if (!donorStart && !CanWear(item))
             {
                 selected = Comparable(item, catalog.Values, CanWear, out bool exceeded);
                 if (selected is null)
@@ -111,6 +132,16 @@ internal static class Gsd2EquipmentBalance
                 }
                 else decisions.Add("place=" + place + "; original=" + id + "; substitute=" + selected.Id
                     + (exceeded ? "; closest compatible fallback above original tier" : "; comparable compatible equipment"));
+            }
+            // The ordinary armor pool contains wearable pieces in the same slot/category.
+            // Retain fixed armor, flagged accessories and pieces with a special effect.
+            bool fixedPiece = accessory ? (original.ItemUses[slot] & 0x80) != 0
+                : (baseline.c_kotei_dat[donor].soubi_henkou & (1 << slot)) != 0;
+            if (roll is not null && !fixedPiece && selected is { Ordinary: true } && CanWear(selected))
+            {
+                var choices = catalog.Values.Where(candidate => candidate.Ordinary && candidate.Category == selected.Category
+                    && candidate.Price > 0 && CanWear(candidate)).OrderBy(candidate => candidate.Id).ToArray();
+                if (choices.Length != 0) selected = choices[roll(choices.Length)];
             }
             byte selectedId = (byte)(selected?.Id ?? 0);
             if (accessory)

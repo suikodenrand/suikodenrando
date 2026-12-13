@@ -31,10 +31,10 @@ ATB_NAME = "SuikodenRandomizer.S1BattlePreview.dll"
 CFG_NAMES = {
     "agilen.starsofdestiny.cfg", "agilen.suikoden.recruitment_randomizer.cfg",
     "agilen.suikoden2.recruitment_randomizer.cfg",
-    "agilen.suikoden1.battle-preview.cfg", "d3xMachina.suikoden_fix.cfg",
+    "d3xMachina.suikoden_fix.cfg",
 }
 PLUGIN_PATHS = ({"BepInEx/plugins/SuikodenRandomizer/" + x for x in RUNTIME_NAMES}
-                | {"BepInEx/plugins/Suikoden_Fix.dll", "BepInEx/" + ATB_NAME}
+                | {"BepInEx/plugins/Suikoden_Fix.dll"}
                 | {"BepInEx/config/" + x for x in CFG_NAMES})
 ARCHIVES = {".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".cab", ".nupkg"}
 SCRIPTS_EXES = {".exe", ".cmd", ".bat", ".ps1", ".psm1", ".vbs", ".js", ".jse",
@@ -105,11 +105,10 @@ def read_source(path: Path, expected_hash: str) -> dict[str, bytes]:
     manifest = json.loads(files[PLUGIN_SUPPORT + "payload-manifest.json"])
     receipt = json.loads(files[PLUGIN_SUPPORT + "Verification.json"])
     if (manifest.get("schema") != "stars-of-destiny-mod-only-manual-v1"
-            or manifest.get("packageVersion") != VERSION or manifest.get("launcherVersion") != "1.0.7"
-            or manifest.get("optionalAtbDormant") is not True or manifest.get("bepInExFilesIncluded") is not False
-            or receipt.get("status") != "passed" or receipt.get("packageVersion") != VERSION
-            or receipt.get("reviewedAtbSha256") != digest(files["BepInEx/" + ATB_NAME])):
-        raise ValueError("Expected the verified current manual release and matching optional ATB")
+            or manifest.get("packageVersion") != VERSION or manifest.get("launcherVersion") != "1.0.8"
+            or manifest.get("bepInExFilesIncluded") is not False
+            or receipt.get("status") != "passed" or receipt.get("packageVersion") != VERSION):
+        raise ValueError("Expected the verified current manual release without a battle preview")
     records = manifest["files"]
     if (len(records) != len(files) - len(metadata)
             or {entry["path"] for entry in records} != set(files) - metadata):
@@ -160,15 +159,14 @@ def check_defaults(files: dict[str, bytes]):
                 or not config.getboolean("Battle", "ShuffledUnitesPreview")):
             raise ValueError("Release default policy changed: " + name)
     s1 = configuration(files, "agilen.suikoden.recruitment_randomizer.cfg")
-    atb = configuration(files, "agilen.suikoden1.battle-preview.cfg")
     shared = configuration(files, "agilen.starsofdestiny.cfg")
     if (s1.getboolean("Treasure", "Enabled") or s1.getboolean("Treasure", "ShuffleChests")
-            or atb.getboolean("Preview", "Enabled") or shared["Interface"]["ViewMode"] != "Hidden"):
-        raise ValueError("Chest, ATB or F6 defaults changed")
-    if (atb.getboolean("CTB", "Enabled") or s1["Inventory"]["OptimizeSources"] != "PartyAndWarehouse"
+            or shared["Interface"]["ViewMode"] != "Hidden"):
+        raise ValueError("Chest or F6 defaults changed")
+    if (s1["Inventory"]["OptimizeSources"] != "PartyAndWarehouse"
             or not all(s1.getboolean("QualityOfLife", key) for key in
                        ("WarehouseMenu", "SharedBattleItems", "OptimizeEquipment", "MatchViktorStarterLevels"))):
-        raise ValueError("S1 inventory, quick-start or CTB defaults changed")
+        raise ValueError("S1 inventory or quick-start defaults changed")
 
 
 def verify_payload(files: dict[str, bytes], source: dict[str, bytes], kind: str):
@@ -193,7 +191,7 @@ def verify_payload(files: dict[str, bytes], source: dict[str, bytes], kind: str)
     if actual != expected:
         raise ValueError("Split runtime/configuration bytes or member set changed: " + kind)
     if kind == "plugins":
-        if any(n.startswith(LAUNCHER) or (n.lower().endswith(".dll") and n not in PLUGIN_PATHS) for n in files):
+        if set(actual) != PLUGIN_PATHS or any(n.startswith(LAUNCHER) or (n.lower().endswith(".dll") and n not in PLUGIN_PATHS) for n in files):
             raise ValueError("Unexpected binary in plugins distribution")
         check_defaults(files)
     elif kind == "launcher":
@@ -213,15 +211,12 @@ def add_metadata(files: dict[str, bytes], kind: str, recipe_sha256: str, source_
     manifest = {
         "schema": "stars-of-destiny-split-distribution-v1", "packageVersion": VERSION,
         "distribution": "plugins-only-nexus" if kind == "plugins" else "optional-launcher-windows",
-        "launcherVersion": "1.0.7" if kind == "launcher" else None,
+        "launcherVersion": "1.0.8" if kind == "launcher" else None,
         "binarySource": SOURCE_TAG, "sourceManualZipSha256": source_hash,
         "packagingRecipeSha256": recipe_sha256,
         "bepInExFilesIncluded": False, "files": records,
-        "optionalAtbDormant": kind == "plugins",
         "claim": "Exact released binary bytes repackaged; no gameplay or platform-approval claim.",
     }
-    if kind == "plugins":
-        manifest["reviewedAtbSha256"] = digest(files["BepInEx/" + ATB_NAME])
     add(files, support + "payload-manifest.json", json_bytes(manifest))
     all_names = sorted([*files, support + "FILES.txt", support + "SHA256SUMS.txt"])
     add(files, support + "FILES.txt", ("Paths relative to the game directory; retain backups before manual installation.\n"
@@ -286,8 +281,8 @@ def build(manual_zip: Path, output: Path, template_root: Path, source_hash: str)
         "status": "passed", "artifacts": artifacts,
         "checks": ["Pinned source ZIP SHA-256", "Safe paths and no duplicate, linked, encrypted or nested archive members",
                    "Exact released binary/configuration bytes", "No EXE or scripts in Nexus plugins ZIP",
-                   "Complete launcher private runtime and notices", "Optional ATB outside active plugins tree",
-                   "Original disabled ATB/chest and per-game joining defaults", "Final ZIP CRC and every member hash"],
+                   "Complete launcher private runtime and notices", "Standard battle system only",
+                   "Original chest and per-game joining defaults", "Final ZIP CRC and every member hash"],
         "claim": "Packaging checks only; no installation, game execution, native playtesting or platform approval claimed.",
     }
     (output / "build-verification.json").write_bytes(json_bytes(report))

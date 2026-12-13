@@ -18,10 +18,11 @@ namespace SuikodenRandomizer.Unified;
 internal enum PanelView { Full, Compact, Hidden }
 
 [BepInPlugin(PluginGuid, "Stars of Destiny - Suikoden I & II", Version)]
+[BepInDependency(OpenWorldFixBackups.FixGuid, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class UnifiedPlugin : BasePlugin
 {
     public const string PluginGuid = "agilen.starsofdestiny";
-    public const string Version = "0.14.6";
+    public const string Version = "1.0.2";
     internal static readonly ActiveGameRouter Router = new();
     internal static readonly GameUiCoordinator Ui = new(Router);
     internal static ManualLogSource HostLog = null!;
@@ -36,13 +37,38 @@ public sealed class UnifiedPlugin : BasePlugin
         HostLog = Log;
         try
         {
+            if (ProfileSaveDirectory.PluginsOnly)
+            {
+                S1ShopEquipment.InstallIfEnabled(Log, CharacterEquipmentLocks.InstallIfEnabled(Log));
+                return;
+            }
+            if (ProfileSaveDirectory.Active || ToranPrivateSlots.DiscoveryPlayer || ToranPrivateSlots.PrivatePlayer)
+            {
+                try
+                {
+                    var saves = new Harmony(PluginGuid + ".privateSlots");
+                    if (ProfileSaveDirectory.Active) ProfileSaveDirectory.Install(saves);
+                    ApplyPatches(saves, new[] { typeof(ToranPrivateSlots) });
+                    Log.LogInfo("Private campaign saves active in " + Paths.BepInExRootPath);
+                }
+                catch (Exception error)
+                {
+                    Log.LogError("Cannot isolate playtest saves. Closing the private player. " + error);
+                    UnityEngine.Application.Quit(1);
+                    return;
+                }
+            }
+            if (ToranPrivateSlots.DiscoveryPlayer || ProfileSaveDirectory.Active) OpenWorldFixBackups.Install(Log);
+            bool buildVerified = CharacterEquipmentLocks.InstallIfEnabled(Log);
             if (!Config.Bind("General", "Enabled", true, "Enable the Stars of Destiny randomizer and its in-game interface.").Value)
             {
                 Log.LogInfo("Stars of Destiny is disabled in the launcher settings.");
                 return;
             }
             RejectLegacyBootstraps();
-            global::SuikodenRandomizer.Plugin.BuildCompatibility.Verify();
+            if (!S1ShopEquipment.InstallIfEnabled(Log, buildVerified) && !buildVerified)
+                global::SuikodenRandomizer.Plugin.BuildCompatibility.Verify();
+            CampaignFixRewards.Install(Log);
             string startupView = Config.Bind("Interface", "ViewMode", "Hidden",
                 "Startup text visibility: Hidden by default. F6 cycles Full, Compact, and Hidden for this session only.").Value?.Trim() ?? "";
             ViewMode = string.Equals(startupView, nameof(PanelView.Full), StringComparison.OrdinalIgnoreCase) ? PanelView.Full
@@ -68,6 +94,7 @@ public sealed class UnifiedPlugin : BasePlugin
                 return new S2Backend();
             }, "SuikodenRandomizer.Suikoden2Plugin");
             DialogueNative.Install(Config);
+            SaveSeedMenu.Install();
             Observe();
             AddComponent<UnifiedOverlay>();
             Log.LogInfo("Stars of Destiny " + Version + " loaded. F6 cycles the active game's Full, Compact, and Hidden views.");
@@ -86,7 +113,9 @@ public sealed class UnifiedPlugin : BasePlugin
             var backend = create();
             // Never PatchAll this merged assembly twice. Each class belongs to exactly one engine.
             var patches = typeof(UnifiedPlugin).Assembly.GetTypes()
-                .Where(type => type.Namespace == engineNamespace && type.IsDefined(typeof(HarmonyPatch), false));
+                .Where(type => type.Namespace == engineNamespace && type != typeof(ToranPrivateSlots)
+                    && (ToranPrivateSlots.DiscoveryPlayer || !type.Name.StartsWith("ToranDiscovery", StringComparison.Ordinal))
+                    && type.IsDefined(typeof(HarmonyPatch), false));
             ApplyPatches(harmony, patches.OrderBy(type => type.FullName, StringComparer.Ordinal));
             Ui.Register(backend);
             HostLog.LogInfo(name + " engine ready; native patches installed.");
@@ -197,6 +226,17 @@ public sealed class UnifiedPlugin : BasePlugin
             var runtime = AvatarRuntime.Current;
             if (runtime?.OwnsExecution != true) return new EngineStatus("Waiting for Suikoden I's title or campaign.");
             if (runtime.FaultReason is { } reason) return new EngineStatus(reason, true);
+            if (runtime.IsAdmitted && runtime.Discovery is { } world)
+            {
+                string partyMode = world.Options.RecruitmentMode switch
+                {
+                    SuikodenRandomizer.Core.Discovery.OpenWorldRecruitmentMode.FieldExchange => "Field exchange",
+                    SuikodenRandomizer.Core.Discovery.OpenWorldRecruitmentMode.Roster => "Recruited roster",
+                    _ => "Nuzlocke roster"
+                };
+                return new EngineStatus(CampaignSummary("Open World", runtime.Profile.Seed) +
+                    $"\n{partyMode} | {world.Options.ExperienceMultiplier}× battle XP");
+            }
             if (runtime.FixedRosterIdentity is { } roster)
                 return new EngineStatus(CampaignSummary(roster.Mode, roster.Seed) + "\n"
                     + (runtime.IsActive ? "Tir and five companions." : "Preparing the native roster.")

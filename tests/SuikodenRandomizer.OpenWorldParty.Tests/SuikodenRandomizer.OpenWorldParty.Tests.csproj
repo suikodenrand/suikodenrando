@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="NativeDoubles/**/*.cs;NativeDoubles2/**/*.cs" />
+    <ProjectReference Include="NativeDoubles2/NativeDoubles2.csproj" Aliases="GSD2" />
+    <ProjectReference Include="NativeDoubles/NativeDoubles.csproj" Aliases="global,GSD1" />
+    <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
+    <ProjectReference Include="../../src/SuikodenRandomizer.Suikoden2.Core/SuikodenRandomizer.Suikoden2.Core.csproj" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/StoryRoster.cs" Link="StoryRoster.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRoster2.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/StoryCampaignRules.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryPartyMenu.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2RosterRooms.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranOpenParty.cs" Link="ToranOpenParty.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranPayoutScript.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryExperienceChest.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDialogueText.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranWipeEvents.cs" Link="ToranWipeEvents.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryWipe.cs" Link="ToranDiscoveryWipe.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranRosterRecord.cs" Link="ToranRosterRecord.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranSaveRooms.cs" Link="ToranSaveRooms.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranMathiuMenu.cs" Link="ToranMathiuMenu.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranPartyMenu.cs" Link="ToranPartyMenu.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranEscapeTalisman.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/AvatarPartyItems.cs" Link="AvatarPartyItems.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/AvatarKeyItems.cs" Link="AvatarKeyItems.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/AvatarKeyItemPatches.cs" Link="AvatarKeyItemPatches.cs" />
+  </ItemGroup>
+</Project>

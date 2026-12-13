@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Windows.Forms;
 using StarsOfDestiny.Launcher.Core;
 
@@ -17,6 +16,7 @@ internal sealed partial class MainForm
             var field = ((string File, string Section, string Key))row.Tag!;
             var definition = SettingsCatalog.Find(field.File, field.Section, field.Key);
             row.Cells[3].Value = definition is null ? _workspace.Documents[field.File].Get(field.Section, field.Key) : _workspace.Get(definition.Id);
+            if (definition?.Id == "world.ShuffleRecruitWeaponLevels") row.Cells[3].ReadOnly = _workspace.ChallengeWeaponLock;
         }
     }
 
@@ -25,27 +25,61 @@ internal sealed partial class MainForm
         var page = Grid(1, 2);
         page.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        page.Controls.Add(Note("Edit config values below; changes are applied only when you save. Comments are preserved. The legacy chest master switch is managed automatically so saved chest policies remain active."), 0, 0);
-        _advanced = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.CellSelect,
-            BackgroundColor = System.Drawing.Color.White, BorderStyle = BorderStyle.FixedSingle };
+        bool openWorld = _workspace!.OpenWorld is not null;
+        bool OnDifficultyTab(string section, string key)
+        {
+            if (!openWorld || _workspace.OpenWorld!.IsLiberation || !section.Equals("OpenWorld", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (key.Equals("RecruitmentMode", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("NearVanilla", StringComparison.OrdinalIgnoreCase)) return true;
+            return !_workspace.CustomDifficulty && (key.StartsWith("Enemy", StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("Boss", StringComparison.OrdinalIgnoreCase) || key.Equals("ShuffleEnemyStats", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("ShuffleBossStats", StringComparison.OrdinalIgnoreCase));
+        }
+        page.Controls.Add(Note(openWorld ? "Edit Open World and Suikoden Fix settings here. Apply settings to save your changes."
+            : "Edit config values below; changes are applied only when you save. Comments are preserved. The legacy chest master switch is managed automatically so saved chest policies remain active."), 0, 0);
+        _advanced = new DataGridView
+        {
+            Dock = DockStyle.Fill,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            RowHeadersVisible = false,
+            ShowCellToolTips = true,
+            SelectionMode = DataGridViewSelectionMode.CellSelect,
+            BackgroundColor = System.Drawing.Color.White,
+            BorderStyle = BorderStyle.FixedSingle
+        };
         _advanced.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Config", ReadOnly = true, FillWeight = 30 });
         _advanced.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Section", ReadOnly = true, FillWeight = 18 });
         _advanced.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Setting", ReadOnly = true, FillWeight = 30 });
         _advanced.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Value", FillWeight = 22 });
-        foreach (var document in _workspace!.Documents)
+        foreach (var document in _workspace.Documents)
         {
-            var values = document.Value.Entries().ToDictionary(entry => (entry.Section, entry.Key), entry => entry.Value);
-            foreach (var definition in SettingsCatalog.All.Where(definition => definition.FileName == document.Key))
+            if (_workspace.Campaign is { } campaign && document.Key == (campaign.Game == 1 ? SettingsCatalog.S2File : SettingsCatalog.S1File)) continue;
+            bool Visible(string section, string key) => !SettingsCatalog.IsRetiredSetting(document.Key, section, key) && !string.IsNullOrWhiteSpace(section) && !string.IsNullOrWhiteSpace(key) &&
+                section.IndexOfAny(['[', ']', '=']) < 0 && key.IndexOfAny(['[', ']', '=']) < 0 && !((section.Equals("Shuffle", StringComparison.OrdinalIgnoreCase)
+                    && (key.Equals("Mode", StringComparison.OrdinalIgnoreCase) || key.Equals("Companions", StringComparison.OrdinalIgnoreCase))) ||
+                (section == "StoryRandomizer" && key == "PermanentRosterLosses") ||
+                OnDifficultyTab(section, key)) && (openWorld
+                ? SettingsCatalog.IsOpenWorldSetting(document.Key, section, key, _workspace.OpenWorld!.IsLiberation)
+                : document.Key != SettingsCatalog.S1File || (section is not ("OpenWorld" or "Tracker")
+                    && !(section.Equals("Treasure", StringComparison.OrdinalIgnoreCase) && key.Equals("Enabled", StringComparison.OrdinalIgnoreCase))));
+            var descriptions = document.Value.Descriptions();
+            var values = document.Value.Entries().Where(entry => Visible(entry.Section, entry.Key))
+                .ToDictionary(entry => (entry.Section, entry.Key), entry => entry.Value);
+            foreach (var definition in SettingsCatalog.All.Where(definition => definition.FileName == document.Key && Visible(definition.Section, definition.Key)))
                 values[(definition.Section, definition.Key)] = _workspace.Get(definition.Id);
             foreach (var entry in values.OrderBy(pair => pair.Key.Section, StringComparer.Ordinal).ThenBy(pair => pair.Key.Key, StringComparer.Ordinal))
             {
-                if (document.Key.Equals(SettingsCatalog.S1File, StringComparison.OrdinalIgnoreCase)
-                    && entry.Key.Section.Equals("Treasure", StringComparison.OrdinalIgnoreCase)
-                    && entry.Key.Key.Equals("Enabled", StringComparison.OrdinalIgnoreCase)) continue;
                 int index = _advanced.Rows.Add(document.Key.Replace("agilen.", "", StringComparison.Ordinal).Replace(".cfg", "", StringComparison.Ordinal),
                     entry.Key.Section, entry.Key.Key, entry.Value);
-                _advanced.Rows[index].Tag = (document.Key, entry.Key.Section, entry.Key.Key);
+                var row = _advanced.Rows[index];
+                row.Tag = (document.Key, entry.Key.Section, entry.Key.Key);
+                descriptions.TryGetValue(entry.Key, out string? nativeHelp);
+                string help = AdvancedTip(entry.Key.Key,
+                    SettingsCatalog.Find(document.Key, entry.Key.Section, entry.Key.Key, StringComparison.OrdinalIgnoreCase), nativeHelp);
+                foreach (DataGridViewCell cell in row.Cells) cell.ToolTipText = help;
             }
         }
         _advanced.CellEndEdit += (_, e) =>
@@ -57,6 +91,7 @@ internal sealed partial class MainForm
             string value = row.Cells[3].Value?.ToString() ?? "";
             if (definition is null) _workspace.Documents[field.File].Set(field.Section, field.Key, value);
             else _workspace.StageValue(definition, value);
+            if (openWorld && field.Section == "OpenWorld") RefreshAdvancedValues();
             _status.Text = "Advanced settings changed. Apply settings to save them.";
             RefreshStatus();
         };
@@ -74,8 +109,7 @@ internal sealed partial class MainForm
             _advanced?.EndEdit();
             var errors = _workspace.Validate();
             if (errors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
-            var preset = new { schema = "stars-of-destiny-settings-v1", configFiles = _workspace.Documents.ToDictionary(pair => pair.Key, pair => pair.Value.Render()) };
-            File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(preset, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(dialog.FileName, _workspace.ExportPreset());
             _status.Text = "Settings preset saved to " + dialog.FileName;
         }
         catch (Exception error) { ShowError(error); }

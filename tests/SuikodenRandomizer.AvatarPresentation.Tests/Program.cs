@@ -90,6 +90,23 @@ internal static class Program
                 Finish(typeof(AvatarNamePatch), outer.Entered);
                 Check(!AvatarPresentation.ResolvingNames, "Outer finalizer leaked name depth.");
             }),
+            ("Save menu renders the stored donor once despite a different live name mapping", () => {
+                GSD1.Fhuman_c.Name = (id, shortened) =>
+                {
+                    Check(shortened && AvatarPresentation.ResolvingNames, "The original short-name lookup was not scoped.");
+                    var call = NamePrefix(typeof(AvatarNamePatch), id);
+                    try { return "name-" + call.Id; }
+                    finally { Finish(typeof(AvatarNamePatch), call.Entered); }
+                };
+                Check(AvatarPresentation.SavedPartyName(Role) == "name-" + Role, "The active game mapped a saved donor twice.");
+                GSD1.Fhuman_c.Name = (_, _) => throw new InvalidOperationException("Name unavailable");
+                try { AvatarPresentation.SavedPartyName(Role); }
+                catch (InvalidOperationException error) when (error.Message == "Name unavailable") { }
+                Check(!AvatarPresentation.ResolvingNames, "A failed save name leaked the projection guard.");
+                var live = NamePrefix(typeof(AvatarNamePatch), Role);
+                Check(live.Id == Donor, "Save rendering disabled the live party mapping.");
+                Finish(typeof(AvatarNamePatch), live.Entered);
+            }),
             ("Standalone GetCharacterNameTextID root projects normally", () => {
                 var call = NamePrefix(typeof(AvatarNameTextIdPatch), Role);
                 Check(call.Id == Donor, "Direct text-ID name lookup was not projected.");
@@ -262,6 +279,31 @@ internal static class Program
                 Check(AvatarPresentation.ResolvingNames && !AvatarPresentation.ResolvingFaces, "Face unwind altered name scope.");
                 Finish(typeof(AvatarNamePatch), name.Entered);
             }),
+            ("Closing Stars portraits use the original character shown in each biography", () => {
+                var ending = typeof(AvatarEndingPortraitPatch);
+                object?[] args = { null };
+                ending.GetMethod("Prefix", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, args);
+                var failure = new InvalidOperationException("simulated native ending failure");
+                try
+                {
+                    Check((bool)args[0]! && AvatarPresentation.ResolvingFaces, "Ending did not enter the original portrait scope.");
+                    GSD1.Ws_face_c.Converter = id => {
+                        Check(AvatarPresentation.ResolvingFaces, "Ending conversion lost its original-data lookup scope.");
+                        return Face(id);
+                    };
+                    Check(ConvertFace(typeof(AvatarFaceCharacterPatch), checked((ushort)Role)) == Face(Role)
+                        && ConvertFace(typeof(AvatarStaticFaceCharacterPatch), checked((ushort)Donor)) == Face(Donor),
+                        "Ending applied a seeded portrait to a stock biography.");
+                    Check(!AvatarPresentation.ResolvingNames, "Ending portrait scope altered name lookup.");
+                }
+                finally
+                {
+                    Check(ReferenceEquals(Finish(ending, (bool)args[0]!, failure), failure), "Ending swallowed a native exception.");
+                }
+                Check(!AvatarPresentation.ResolvingFaces
+                    && ConvertFace(typeof(AvatarFaceCharacterPatch), checked((ushort)Role)) == Face(Donor),
+                    "Normal portraits remained tied to the original cast after the ending draw.");
+            }),
             ("A newly loaded profile immediately controls portrait assignments", () => {
                 var oldProfile = Profile;
                 Check(ConvertFace(typeof(AvatarStaticFaceCharacterPatch), checked((ushort)Role)) == Face(Donor), "Initial profile did not project.");
@@ -292,10 +334,12 @@ internal static class Program
                 Check(!missing.Entered && missing.Id == Role && !AvatarPresentation.ResolvingFaces, "Missing runtime projected a portrait.");
                 Finish(typeof(AvatarFaceCharacterPatch), missing.Entered);
             }),
-            ("Portrait hooks target only character converters and never rewrite sprite IDs", () => {
+            ("Portrait hooks cover character converters and the ending draw without rewriting sprite IDs", () => {
                 var targets = typeof(AvatarPresentation).Assembly.GetTypes()
                     .SelectMany(type => type.GetCustomAttributes<HarmonyLib.HarmonyPatch>()).Select(attribute => attribute.TargetName).ToArray();
                 Check(targets.Contains("CharacterIDConvertToFaceIDStatic") && targets.Contains("CharacterIDConvertToFaceID"), "Known-hit native converters are not both hooked.");
+                Check(typeof(AvatarEndingPortraitPatch).GetCustomAttribute<HarmonyLib.HarmonyPatch>()?.TargetName
+                    == nameof(GSD1.End_vil_c.msg_draw), "The original portrait scope is not attached to the ending draw.");
                 Check(!targets.Contains("GetFaceSprite"), "A sprite-boundary remap can apply the permutation twice.");
             }),
             ("Field sprite factory receives pristine donor OPD instead of shuffled cache OPD", () => {
@@ -359,6 +403,13 @@ internal static class Program
                     Check(!AvatarPresentation.TryCreateFieldSprite(village, id, 0, ref result), "Protected field identity was projected.");
                     Check(ReferenceEquals(result, before) && village.Calls == 0, "Protected field factory was called.");
                 }
+            }),
+            ("Unshuffled Open World characters use the native sprite at their original encounter", () => {
+                Runtime = new AvatarRuntime(AvatarShuffleProfile.CreateOpenWorld("fountain", shuffleRecruits: false));
+                AvatarRuntime.Current = Runtime;
+                var village = new GSD1.Village_c(); var result = OriginalResult(); var before = result;
+                Check(!AvatarPresentation.TryCreateFieldSprite(village, 0, 1, ref result) &&
+                    ReferenceEquals(before, result) && village.Calls == 0, "An original field sprite was replaced.");
             }),
             ("Unavailable original donor asset retains native field sprite", () => {
                 Runtime.Originals.Remove(Donor);

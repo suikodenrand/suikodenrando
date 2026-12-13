@@ -59,7 +59,8 @@ public static class AvatarShuffleBindingJson
         string profileId = String(root.GetProperty("profileId"), "profileId");
         int roleCount = profileId switch
         {
-            AvatarShuffleProfile.CurrentProfileId => 75,
+            AvatarShuffleProfile.CurrentProfileId or AvatarShuffleProfile.ToranDiscoveryProfileId or
+                AvatarShuffleProfile.OpenWorldProfileId or AvatarShuffleProfile.OpenWorldOriginalProfileId => 75,
             AvatarShuffleProfile.IncludeTirProfileId => 76,
             _ => throw new JsonException("Unknown avatar shuffle profile.")
         };

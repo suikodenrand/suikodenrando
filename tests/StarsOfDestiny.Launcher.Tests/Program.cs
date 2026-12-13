@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using StarsOfDestiny.Launcher.Core;
+using SuikodenRandomizer.Core;
+using SuikodenRandomizer.Core.Discovery;
 
 int passed = 0;
 string root = Path.Combine(Path.GetTempPath(), "stars-launcher-tests-" + Guid.NewGuid().ToString("N"));
@@ -17,7 +20,7 @@ void Check(bool condition, string message)
 void Reject(Action action)
 {
     try { action(); }
-    catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or UnauthorizedAccessException) { return; }
+    catch (Exception error) when (error is ArgumentException or IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException) { return; }
     throw new InvalidOperationException("Expected operation to be rejected.");
 }
 void Case(string name, Action run)
@@ -38,8 +41,980 @@ string NewGame()
 }
 string Config(string game, string name) => Path.Combine(game, "BepInEx", "config", name);
 
+// The launcher always previews a new game. Invoke the shared save report
+// writer to compare old and new saves without a game install.
+static string SavedReport(SettingsWorkspace world, string seed, int version,
+    OpenWorldRecruitmentMode mode = OpenWorldRecruitmentMode.Roster, EncounterDifficulty? enemies = null, bool near = false,
+    EncounterDifficulty? bosses = null)
+{
+    var writer = typeof(SettingsWorkspace).Assembly.GetType("SuikodenRandomizer.AvatarPlugin.OpenWorldSpoiler")!
+        .GetMethods(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+        .Single(method => method.Name == "Write" && method.GetParameters().Length == 9);
+    var profile = SuikodenRandomizer.Core.Avatars.AvatarShuffleProfile.CreateOpenWorld(seed, true);
+    var features = bosses is null ? OpenWorldOptions.DefaultFeatures : OpenWorldOptions.DefaultFeatures & ~OpenWorldFeatures.BossStats;
+    // Keep the multiplier identical across versions so only the rules can distinguish their reports.
+    var rules = new OpenWorldOptions(features, mode, 1, 1, true,
+        enemies ?? EncounterDifficulty.Enemies, bosses ?? EncounterDifficulty.Bosses, EncounterVariety.ExpandedBosses,
+        sevenSealsV7: version == 7, sevenSealsV8: version == 8, nearVanilla: near, sevenSealsV9: version == 9,
+        sevenSealsV10: version == 10, difficulty: near ? SevenSealsDifficulty.Custom : SevenSealsDifficulty.Original,
+        sevenSealsV11: version == 11, sevenSealsV12: version == 12);
+    return (string)writer.Invoke(null, [world.ConfigDirectory, profile, rules, null, false, SealTravel.Progressive, true, true, true])!;
+}
+
 try
 {
+    Case("Save conversions respect mode, profile, Steam account and effective Fix slots", () => SaveConversionChecks.Run(NewGame()));
+    Case("The three current randomized campaigns isolate saves, settings and mode selection", () =>
+    {
+        string game = NewGame();
+        File.WriteAllText(Path.Combine(game, GameInstallation.GameExeName), "Fixture");
+        File.WriteAllText(Config(game, SettingsCatalog.S1File), "[Shuffle]\nMode = FixedRandom\n");
+        CampaignProfile.CreateFolders(game);
+        var campaigns = (from number in new[] { 1, 2 }
+                         from mode in Enum.GetValues<PlayMode>()
+                         where CampaignProfile.Offered(number, mode)
+                         let campaign = new CampaignProfile(game, number, mode)
+                         where campaign.Randomized
+                         select campaign).ToArray();
+        Check(campaigns.Length == 3 && campaigns.Select(x => x.Saves).Distinct().Count() == 3 &&
+              campaigns.Select(x => x.Config).Distinct().Count() == 3, "Campaigns share directories.");
+        foreach (int number in new[] { 1, 2 })
+            foreach (var mode in new[] { PlayMode.FixedRoster, PlayMode.RandomRoster, PlayMode.Nuzlocke })
+            {
+                var removed = new CampaignProfile(game, number, mode);
+                Check(!CampaignProfile.Offered(number, mode) && !Directory.Exists(removed.Root), "Archived profile created.");
+                Reject(() => removed.LaunchInfo("steam.exe"));
+            }
+        Reject(() => new CampaignProfile(game, 2, PlayMode.OpenWorld));
+        Reject(() => new CampaignProfile(game, 2, PlayMode.Liberation));
+        foreach (var campaign in campaigns)
+        {
+            Check(Directory.Exists(campaign.Config) && Directory.Exists(campaign.Saves), "Profile folders missing.");
+            var workspace = SettingsWorkspace.LoadProfile(campaign);
+            if (campaign.World != null) continue;
+            var doc = workspace.Documents[campaign.Game == 1 ? SettingsCatalog.S1File : SettingsCatalog.S2File];
+            Check(doc.Get("Shuffle", "Mode", "Shuffle") == "Shuffle", campaign.Id + " mode was not pinned.");
+            Check(doc.Get("StoryRandomizer", "PermanentRosterLosses", "false") == "false", "New Shuffle defaulted to permanent losses.");
+            File.WriteAllText(Path.Combine(campaign.Saves, "Data1"), campaign.Id);
+            Check(campaign.LaunchInfo("steam.exe").ArgumentList.Last() == Path.Combine(campaign.Loader, "core", "BepInEx.Unity.IL2CPP.dll"), "Wrong loader selected.");
+        }
+        Check(campaigns.Where(c => c.World == null).All(c => File.ReadAllText(Path.Combine(c.Saves, "Data1")) == c.Id), "A campaign overwrote another save.");
+        Check(File.ReadAllText(Config(game, SettingsCatalog.S1File)) == "[Shuffle]\nMode = FixedRandom\n", "Changed legacy settings.");
+    });
+    Case("Legacy Nuzlocke imports copy native saves with their bindings and sidecars in both games", () => SaveConversionChecks.CheckLegacyNuzlockeImport(NewGame()));
+    Case("Seven Seals maps old recruitment preferences for new games and preserves Liberation", () =>
+    {
+        string game = NewGame();
+        var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(game), () => false);
+        var archive = SettingsWorkspace.LoadOpenWorld(new CampaignProfile(game, 1, PlayMode.Liberation).World!, () => false);
+        Check(world.Get("world.RecruitmentMode") == "Roster" && archive.Get("world.RecruitmentMode") == "FieldExchange",
+            "The new Seven Seals default changed Liberation.");
+        string legacyPreset = world.ExportPreset().Replace("RecruitmentMode = Roster", "RecruitmentMode = FieldExchange", StringComparison.Ordinal);
+        Check(legacyPreset.Contains("RecruitmentMode = FieldExchange", StringComparison.Ordinal), "Legacy preset fixture missing.");
+        world.StagePreset(legacyPreset);
+        Check(world.Get("world.RecruitmentMode") == "Roster" && world.Validate().Count == 0, "Old preferences did not resolve to Roster.");
+        world.Save();
+        Check(world.Documents[SettingsCatalog.S1File].Get("OpenWorld", "RecruitmentMode") == "Roster" &&
+            !Directory.Exists(archive.ConfigDirectory), "Saving a new preference did not save Roster or touched the archive.");
+    });
+    Case("Profiles leave retired configs and saves alone and safely import legacy presets", () =>
+    {
+        string game = NewGame();
+        var archived = new CampaignProfile(game, 1, PlayMode.RandomRoster);
+        Directory.CreateDirectory(archived.Saves);
+        string original = Path.Combine(archived.Saves, "Data1");
+        File.WriteAllText(original, "archive");
+        const string preview = "[Preview]\nEnabled=true\nActiveAtb=true\n[CTB]\nEnabled=true";
+        File.WriteAllText(Config(game, SettingsCatalog.AtbFile), preview);
+        var campaign = new CampaignProfile(game, 1, PlayMode.Shuffle);
+        campaign.Initialize();
+        string legacy = Path.Combine(campaign.Config, SettingsCatalog.AtbFile);
+        Check(!File.Exists(legacy), "New profile copied the preview.");
+        File.WriteAllText(legacy, preview);
+        var profile = SettingsWorkspace.LoadProfile(campaign);
+        var old = SettingsWorkspace.Load(game);
+        old.Set("s1.mode", "FixedChosen");
+        old.Set("s1.companions", "11,12,13,14,15");
+        old.Set("s1.seed", "classic");
+        profile.StagePreset(old.ExportPreset());
+        profile.SetBoolean("s1.unites", true);
+        Check(profile.Get("s1.seed") == "classic" && profile.Get("s1.mode") == "Shuffle"
+            && !profile.ExportPreset().Contains("Companions") && !profile.ExportPreset().Contains(SettingsCatalog.AtbFile),
+            "An archived preset changed the mode or exported hidden settings.");
+        profile.Save();
+        Check(File.ReadAllText(legacy) == preview && File.ReadAllText(original) == "archive", "Archived data was overwritten.");
+    });
+    Case("Open World imports prefixed saves once without adopting ordinary Steam slots", () =>
+    {
+        string game = NewGame();
+        string old = Path.Combine(game, "StarsOfDestiny", "OpenWorld", "BepInEx", "config");
+        string steam = Path.Combine(game, "Save", "1234", "gsd1");
+        Directory.CreateDirectory(old);
+        Directory.CreateDirectory(steam);
+        File.WriteAllText(Path.Combine(old, "world.cfg"), "world");
+        File.WriteAllText(Path.Combine(steam, "OpenWorld_v1_Data1"), "world save");
+        File.WriteAllText(Path.Combine(steam, "Data1"), "normal save");
+        File.WriteAllText(Path.Combine(steam, "Data2"), "unbound");
+        var world = new CampaignProfile(game, 1, PlayMode.OpenWorld);
+        var shuffle = new CampaignProfile(game, 1, PlayMode.Shuffle);
+        world.Initialize();
+        shuffle.Initialize();
+        var liberation = new CampaignProfile(game, 1, PlayMode.Liberation);
+        liberation.Initialize();
+        Check(!Directory.EnumerateFiles(liberation.Saves, "*", SearchOption.AllDirectories).Any() &&
+            !File.Exists(Path.Combine(liberation.Config, "world.cfg")), "Liberation adopted Seven Seals saves or settings.");
+        string save = Path.Combine(world.Saves, "1234", "gsd1", "Data1");
+        Check(File.ReadAllText(save) == "world save" && File.ReadAllText(Path.Combine(world.Config, "world.cfg")) == "world", "Lost legacy data.");
+        Check(!File.Exists(Path.Combine(world.Saves, "1234", "gsd1", "Data2")) && !Directory.EnumerateFiles(shuffle.Saves, "*", SearchOption.AllDirectories).Any(), "Imported a vanilla slot.");
+        File.WriteAllText(save, "progress");
+        world.Initialize();
+        Check(File.ReadAllText(save) == "progress" && File.ReadAllText(Path.Combine(steam, "Data1")) == "normal save" &&
+            File.ReadAllText(Path.Combine(steam, "OpenWorld_v1_Data1")) == "world save", "Import rewrote an existing save.");
+    });
+    Case("PopTracker keeps live tracking and spoiler choices local to Seven Seals", () =>
+    {
+        string game = NewGame();
+        var campaign = new CampaignProfile(game, 1, PlayMode.OpenWorld);
+        var keys = SettingsWorkspace.LoadProfile(campaign);
+        var archived = SettingsWorkspace.LoadProfile(new CampaignProfile(game, 1, PlayMode.Liberation));
+        archived.SetBoolean("tracker.autoOpen", true);
+        var story = SettingsWorkspace.LoadProfile(new CampaignProfile(game, 1, PlayMode.Shuffle));
+        Check(keys.GetBoolean("tracker.enabled") && !PopTrackerLaunch.ShouldAutoOpen(keys) && keys.Get("tracker.mode") == "standard",
+            "Tracking must be spoiler safe with automatic launch off on first use.");
+        keys.Set("tracker.mode", "Developer");
+        keys.SetBoolean("tracker.autoOpen", true);
+        Check(PopTrackerLaunch.ShouldAutoOpen(keys) && !PopTrackerLaunch.ShouldAutoOpen(story), "Auto-opened a story profile.");
+        Reject(() => story.Set("tracker.mode", "blind"));
+        Reject(() => keys.Set("tracker.mode", "invalid"));
+        keys.SaveChanges();
+        var restored = SettingsWorkspace.LoadProfile(campaign);
+        Check(restored.Get("tracker.mode") == "developer" && PopTrackerLaunch.ShouldAutoOpen(restored) &&
+            archived.Get("tracker.mode") == "standard" && !PopTrackerLaunch.ShouldAutoOpen(archived), "Tracker preferences leaked between modes.");
+        Check(!keys.ExportPreset().Contains("[Tracker]", StringComparison.Ordinal), "A shared seed preset included local tracker preferences.");
+        Reject(() => restored.StagePreset(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = restored.PresetSchema,
+            configFiles = new System.Collections.Generic.Dictionary<string, string> { [SettingsCatalog.S1File] = "[Tracker]\nMode=developer\n" }
+        })));
+        restored.SetBoolean("tracker.enabled", false);
+        Check(!PopTrackerLaunch.ShouldAutoOpen(restored), "Disabled tracking still started PopTracker.");
+    });
+    Case("PopTracker launches the selected variant from the bundled pack without overwriting user files", () =>
+    {
+        string project = Path.Combine(NewGame(), "My Project");
+        string launcher = Path.Combine(project, "open-world-s1", "artifacts", "OpenWorldLauncher");
+        string preferences = Path.Combine(project, "preferences");
+        string exe = Path.Combine(project, "poptracker", "poptracker.exe");
+        Directory.CreateDirectory(launcher);
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllText(exe, "test only");
+        Check(PopTrackerLaunch.Detect(launcher, preferences) == exe, "Missing development installation.");
+        Reject(() => PopTrackerLaunch.OpenInfo(PlayMode.OpenWorld, launcher, preferences, null));
+        Reject(() => PopTrackerLaunch.Remember(Path.Combine(launcher, "Other.exe"), preferences));
+        string pack = Path.Combine(launcher, PopTrackerLaunch.PackName);
+        File.WriteAllText(pack, "external pack");
+        var external = PopTrackerLaunch.OpenInfo(PlayMode.OpenWorld, launcher, preferences, null);
+        Check(!external.UseShellExecute && external.FileName == exe && external.ArgumentList.SequenceEqual(new[] { "--pack-variant", "seals", pack }),
+            "The Seven Seals ZIP path was not a literal argument.");
+        Reject(() => PopTrackerLaunch.OpenInfo(PlayMode.Shuffle, launcher, preferences, null));
+        Reject(() => PopTrackerLaunch.OpenInfo(PlayMode.Liberation, launcher, preferences, null));
+        PopTrackerLaunch.Remember(exe, preferences);
+        using var payload = new MemoryStream(new byte[] { 1, 2, 3 });
+        var bundled = PopTrackerLaunch.OpenInfo(PlayMode.OpenWorld, project, preferences, payload);
+        string cache = bundled.ArgumentList[2];
+        Check(bundled.FileName == exe && bundled.ArgumentList[1] == "seals" && File.ReadAllBytes(cache).SequenceEqual(payload.ToArray()),
+            "Installed launcher lost the chosen executable or bundled variant.");
+        File.WriteAllText(cache, "local edits");
+        payload.Position = 0;
+        Reject(() => PopTrackerLaunch.OpenInfo(PlayMode.OpenWorld, project, preferences, payload));
+        Check(File.ReadAllText(cache) == "local edits" && File.ReadAllText(pack) == "external pack", "A modified pack was overwritten.");
+    });
+    Case("Liberation has its own objective, settings, presets, seeds and save folder", () =>
+    {
+        string game = NewGame();
+        var seals = SettingsWorkspace.LoadProfile(new CampaignProfile(game, 1, PlayMode.OpenWorld));
+        var mode = new CampaignProfile(game, 1, PlayMode.Liberation);
+        var keys = SettingsWorkspace.LoadProfile(mode);
+        Reject(() => keys.Set("world.Difficulty", "Hard"));
+        Reject(() => keys.SetBoolean("world.GraduatedExperience", true));
+        Check(mode.Id == "s1/Liberation" && mode.Root == Path.Combine(game, "StarsOfDestiny", "Suikoden I", "Liberation") &&
+            File.ReadAllText(Path.Combine(mode.Loader, CampaignProfile.Marker)) == mode.Id, "Missing Liberation profile identity.");
+        Check(keys.Get("world.LiberationStart") == "gregminster" && keys.Get("world.LiberationFlight") == "earned" &&
+            keys.Get("world.ExperienceMultiplier") == "2" && seals.Get("world.ExperienceMultiplier") == "1",
+            "The Seven Seals XP default affected Liberation or its starting rules.");
+        keys.Set("s1.seed", "AGILEN");
+        keys.Set("world.LiberationStart", "toran");
+        keys.Set("world.LiberationFlight", "start");
+        keys.Documents[SettingsCatalog.S1File].Set("OpenWorld", "Objective", "seals");
+        keys.SaveChanges();
+        seals.Set("s1.seed", "Independent seals seed");
+        seals.SaveChanges();
+        keys.Reload();
+        Check(keys.Get("world.LiberationStart") == "toran" && keys.Get("world.LiberationFlight") == "start" &&
+            keys.Get("world.ExperienceMultiplier") == "2" && seals.Get("world.ExperienceMultiplier") == "1" &&
+            keys.Get("s1.seed") == "AGILEN" && keys.Documents[SettingsCatalog.S1File].Get("OpenWorld", "Objective") == "liberation" &&
+            seals.Documents[SettingsCatalog.S1File].Get("OpenWorld", "Objective") == "seals",
+            "The two campaigns did not save their own objective and rules.");
+        string preview = keys.GenerateOpenWorldSpoiler();
+        var report = System.Net.WebUtility.HtmlDecode(File.ReadAllText(preview));
+        var story = StarsOfDestiny.Liberation.LiberationGenerator.Create("AGILEN", "toran", "start");
+        Check(Path.GetDirectoryName(preview) == keys.OpenWorld!.SpoilerDirectory &&
+            report.Contains("Liberation Campaign") && report.Contains("One possible route") && report.Contains("Golden Hydra") &&
+            !report.Contains("Guardians only") && !report.Contains("Six equal shares") && !report.Contains("Native battle XP") &&
+            !report.Contains("Seeded by checkpoint") &&
+            story.KeyNames.Values.All(name => report.Contains(name, StringComparison.Ordinal)) &&
+            !report.Contains("Collect all seven seals", StringComparison.OrdinalIgnoreCase) &&
+            !report.Contains("After seven seals", StringComparison.OrdinalIgnoreCase), "Missing keys or incorrect Seven Seals guidance in Liberation spoiler.");
+        Check(!keys.GetBoolean("world.PannuYakuta") && !report.Contains("Capture the gate or defeat the garrison"), "Tactics must be opt-in.");
+        Reject(() => seals.SetBoolean("world.PannuYakuta", true));
+        keys.SetBoolean("world.PannuYakuta", true);
+        keys.SaveChanges();
+        keys.Reload();
+        var tactical = keys.GenerateOpenWorldSpoiler();
+        string bridge = StarsOfDestiny.Liberation.PannuBattle.Label(StarsOfDestiny.Liberation.PannuBattle.SeedBridge(story.Seed));
+        Check(keys.GetBoolean("world.PannuYakuta") && tactical != preview && File.ReadAllText(tactical).Contains("Advance to " + bridge) &&
+            File.ReadAllText(tactical).Contains("Capture the gate or defeat the garrison"), "Pannu seed, route and profile must agree.");
+        keys.SetBoolean("world.PannuYakuta", false);
+        keys.Set("world.LiberationFlight", "earned");
+        Check(keys.GenerateOpenWorldSpoiler() != preview, "Different flight rules overwrote the Liberation spoiler.");
+        Reject(() => seals.StagePreset(keys.ExportPreset()));
+        Reject(() => keys.StagePreset(seals.ExportPreset()));
+        Reject(() => keys.Set("world.LiberationStart", "wrong"));
+        Reject(() => new CampaignProfile(game, 1, PlayMode.Liberation, seals.OpenWorld!.Root));
+    });
+
+    Case("Plugins Only stages selected groups independently and Vanilla starts without a loader", () =>
+    {
+        string game = NewGame();
+        foreach (string path in new[] { GameInstallation.GameExeName, "winhttp.dll", "dotnet/coreclr.dll", "BepInEx/core/BepInEx.Unity.IL2CPP.dll",
+            "BepInEx/plugins/PKCore.dll", "BepInEx/plugins/Suikoden_Fix.dll", "BepInEx/plugins/StarsOfDestinyMusic/StarsOfDestiny.Music.Plugin.dll",
+            "BepInEx/plugins/StarsOfDestinyMusic/support.dll" })
+        {
+            string file = Path.Combine(game, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "fixture");
+        }
+        var first = new CampaignProfile(game, 1, PlayMode.PluginsOnly);
+        var second = new CampaignProfile(game, 2, PlayMode.PluginsOnly);
+        var vanilla = new CampaignProfile(game, 1, PlayMode.Vanilla);
+        const string preview = "SuikodenRandomizer.S1BattlePreview.dll";
+        string shared = Path.Combine(game, "BepInEx", "plugins", preview);
+        File.WriteAllText(shared, "old plugin");
+        Directory.CreateDirectory(Path.Combine(first.Loader, "plugins"));
+        File.Copy(shared, Path.Combine(first.Loader, "plugins", preview));
+        var plugins = new ProfilePlugins(first);
+        Check(!plugins.Enabled(preview), "The archived preview is enabled.");
+        Check(plugins.Choices.Count == 3 && plugins.Choices.All(p => p.Installed && plugins.Enabled(p.Key)), "Extras should default on.");
+        first.Prepare(plugins);
+        string root = Path.Combine(first.Loader, "plugins");
+        Check(Directory.GetFiles(root, "*.dll", SearchOption.AllDirectories).Length == 4 &&
+            !File.Exists(Path.Combine(root, "SuikodenRandomizer.dll")), "Plugins Only included the host or lost a dependency.");
+        Check(File.ReadAllText(shared) == "old plugin" &&
+            Directory.GetFiles(Path.Combine(first.Root, "Disabled plugins"), preview, SearchOption.AllDirectories).Length == 1,
+            "The shared preview was changed or the profile copy was not archived.");
+        var stale = new ProfilePlugins(first);
+        plugins.Set("StarsOfDestinyMusic", false);
+        first.Prepare(plugins);
+        try { first.Prepare(stale); throw new InvalidOperationException("A stale launcher could re-enable a disabled plugin."); }
+        catch (IOException error) when (error.Message.Contains("Reload", StringComparison.Ordinal)) { }
+        first.Prepare(new ProfilePlugins(first));
+        Check(!File.Exists(Path.Combine(root, "StarsOfDestinyMusic", "support.dll")), "Reload ignored the saved choices.");
+        Check(!new ProfilePlugins(first).Enabled("StarsOfDestinyMusic") && new ProfilePlugins(second).Enabled("StarsOfDestinyMusic"), "Settings leaked between games.");
+        Check(Directory.GetFiles(root, "*.dll", SearchOption.AllDirectories).Length == 2, "Disabled dependencies left in load path.");
+        plugins.Set("StarsOfDestinyMusic", true);
+        first.Prepare(plugins);
+        Check(File.Exists(Path.Combine(root, "StarsOfDestinyMusic", "support.dll")), "Couldn't re-enable plugin.");
+        vanilla.Prepare(new ProfilePlugins(vanilla));
+        Check(!Directory.Exists(vanilla.Root) && vanilla.Saves == first.Saves && first.Saves == Path.Combine(game, "Save") &&
+            vanilla.LaunchInfo("Steam.exe").ArgumentList.SequenceEqual(new[] { "-applaunch", "1932640", "--doorstop-enabled", "false" }), "Vanilla must use Steam without a loader.");
+
+        string exe = Path.Combine(game, GameInstallation.GameExeName);
+        var vanillaDirect = vanilla.DirectLaunchInfo(exe);
+        Check(vanillaDirect.FileName == exe && vanillaDirect.WorkingDirectory == game && !vanillaDirect.UseShellExecute &&
+            vanillaDirect.ArgumentList.SequenceEqual(new[] { "--doorstop-enabled", "false" }),
+            "Vanilla direct launch must start the game executable without Steam or a loader.");
+        foreach (var modded in new[] { first, second, new CampaignProfile(game, 1, PlayMode.OpenWorld),
+            new CampaignProfile(game, 2, PlayMode.Shuffle) })
+        {
+            var direct = modded.DirectLaunchInfo(exe);
+            Check(direct.FileName == exe && direct.WorkingDirectory == game &&
+                direct.ArgumentList.SequenceEqual(new[] { "--doorstop-target-assembly",
+                    Path.Combine(modded.Loader, "core", "BepInEx.Unity.IL2CPP.dll") }),
+                "Direct launch must use the selected campaign loader, with no Steam arguments.");
+        }
+        try { first.DirectLaunchInfo(Path.Combine(game, "Other.exe")); throw new InvalidOperationException("Wrong executable accepted."); }
+        catch (FileNotFoundException) { }
+        try { first.DirectLaunchInfo(Path.Combine(NewGame(), GameInstallation.GameExeName)); throw new InvalidOperationException("Wrong installation accepted."); }
+        catch (FileNotFoundException) { }
+
+        string installed = Path.Combine(game, "BepInEx", "plugins");
+        string installedHost = Path.Combine(installed, "SuikodenRandomizer.dll");
+        File.Copy(typeof(Program).Assembly.Location, installedHost, true);
+        foreach (var library in new[] { "SuikodenRandomizer.Core.dll", "SuikodenRandomizer.Shared.dll", "SuikodenRandomizer.Suikoden2.Core.dll" })
+            File.Copy(Path.Combine(AppContext.BaseDirectory, library), Path.Combine(installed, library));
+        var settings = SettingsWorkspace.LoadProfile(first, () => false);
+        Check(settings.GetBoolean(EquipmentLockOptions.SettingId), "Plugins Only did not unlock equipment by default.");
+        string stagedHost = Path.Combine(root, "SuikodenRandomizer", "SuikodenRandomizer.dll");
+        first.Prepare(new ProfilePlugins(first));
+        Check(settings.GetBoolean(S1ShopEquipmentOptions.SettingId) && File.Exists(stagedHost),
+            "Plugins Only did not prepare the equipped-purchase runtime by default for Suikoden I.");
+        second.Prepare(new ProfilePlugins(second));
+        Check(File.Exists(Path.Combine(second.Loader, "plugins", "SuikodenRandomizer", "SuikodenRandomizer.dll")),
+            "Suikoden II did not stage the default equipment and runes feature.");
+        settings.SetBoolean(S1ShopEquipmentOptions.SettingId, false);
+        settings.SetBoolean(EquipmentLockOptions.SettingId, true);
+        settings.Save();
+        first.Prepare(new ProfilePlugins(first));
+        Check(File.Exists(stagedHost) && File.ReadAllText(Path.Combine(first.Loader, CampaignProfile.Marker)) == "s1/PluginsOnly"
+            && !Directory.Exists(Path.Combine(first.Root, "Save")), "Plugins Only did not prepare the feature with the Steam save namespace.");
+        Check(SettingsWorkspace.LoadProfile(second).GetBoolean(EquipmentLockOptions.SettingId), "The default was lost in another profile.");
+        settings.SetBoolean(EquipmentLockOptions.SettingId, false);
+        settings.Save();
+        first.Prepare(new ProfilePlugins(first));
+        Check(!SettingsWorkspace.LoadProfile(first).GetBoolean(EquipmentLockOptions.SettingId) &&
+            !File.Exists(stagedHost) && File.Exists(installedHost), "The explicit opt-out kept its runtime active or changed the shared installation.");
+    });
+    Case("Open World spoilers reproduce a staged seed, cover the HD tables and keep separate rules for the same seed", () =>
+    {
+        string game = NewGame();
+        Reject(() => SettingsWorkspace.Load(game, () => false).GenerateOpenWorldSpoiler());
+        var profile = new OpenWorldProfile(game);
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        const string seed = "qa/seed & <script>";
+        world.Set("s1.seed", seed);
+        world.Set("world.RecruitmentMode", "Nuzlocke");
+        world.Set("world.PotchMultiplier", "4");
+        world.Set("world.Difficulty", "Custom");
+        world.SetBoolean("world.EnemyAdaptive", false);
+        world.SetBoolean("world.BossAdaptive", false);
+        void ToggleAll(bool enabled)
+        {
+            foreach (var setting in SettingsCatalog.All.Where(s => s.Section == "OpenWorld" && s.Kind == SettingKind.Boolean &&
+                SettingsCatalog.IsOpenWorldSetting(s.FileName, s.Section, s.Key) && s.Key is not ("EnemyAdaptive" or "BossAdaptive")))
+                world.SetBoolean(setting.Id, enabled);
+            world.SetBoolean("s1.chests", enabled);
+        }
+        static string Section(string page, string id) => page.Split("<section id=\"" + id + "\">")[1].Split("</section>")[0];
+        static int Rows(string page, string id) => Section(page, id).Split("<tr").Length - 2;
+        ToggleAll(true);
+        string path = world.GenerateOpenWorldSpoiler();
+        string page = File.ReadAllText(path);
+        Check(Path.GetDirectoryName(path) == profile.SpoilerDirectory && Path.GetExtension(path) == ".html" &&
+            page.Contains("qa/seed &amp; &lt;script&gt;") && page.Split("<script>").Length == 2, "Unsafe seed in report name or HTML.");
+        Check(world.IsDirty && !File.Exists(Path.Combine(profile.ConfigDirectory, SettingsCatalog.S1File)),
+            "Preview applied the staged game settings.");
+        Check(page.Contains(SuikodenRandomizer.Core.Avatars.AvatarShuffleProfile.CreateOpenWorld(seed, true).Fingerprint)
+            && page.Contains(SuikodenRandomizer.Core.Treasure.TreasureShuffleProfile.Create(seed).Fingerprint)
+            && page.Contains("Nuzlocke") && page.Contains("4× Potch"), "Report disagrees with the campaign profiles.");
+        var sealPlan = new LiberationSealPlan(seed, false, SealTravel.Progressive, fortressLayout: true);
+        int optionalBoss = sealPlan.FortressSeal == 0 ? 1 : 0;
+        Check(Rows(page, "rules") == 25 && Section(page, "rules").Contains("Seven Seals") &&
+            Section(page, "rules").Contains("Expanded boss pool") && !Section(page, "rules").Contains("Elemental attack mix") && Rows(page, "progression") == 12 + optionalBoss
+            && Section(page, "progression").Split(" base HP").Length == 8 + optionalBoss && page.Contains("Kwaba Pass") &&
+            page.Contains("Boat License") && page.Contains("Wind Rune Core") && Section(page, "progression").Contains("Escape Talisman")
+            && !page.Contains("Forest Trail Pass") && !page.Contains("Ruins Key") && Section(page, "progression").Contains("east courtyard")
+            && Section(page, "progression").Split("-Star Seal").Length == 8 && Section(page, "chests").Contains("10 arrows"),
+            "Missing rules, seals or keepsake.");
+        string progression = Section(page, "progression");
+        Check(progression.Contains("Venus Shell (") && progression.Contains("Sonya (") &&
+            !progression.Contains("May cast ") && !Section(page, "bosses").Contains("mixed attacks") &&
+            !Section(page, "battles").Contains("mixed attacks"),
+            "The seven-form pool must not disclose retired settings.");
+        string courierArea = System.Net.WebUtility.HtmlEncode(sealPlan.CourierChest.AreaName);
+        Check(progression.Contains("Open the seal chest at " + courierArea) &&
+            progression.Split(", facing ").Length == 4 + optionalBoss && progression.Contains("old man at the Gregminster fountain"),
+            "The spoiler omitted a keeper location or this seed's courier destination.");
+        string fortress = System.Net.WebUtility.HtmlEncode(LiberationSealPlan.FortressName);
+        string reward = optionalBoss == 1 ? "Optional boss" : LiberationSealPlan.Name(sealPlan.FortressSeal);
+        Check(progression.Contains($"<td>{reward}</td><td>{fortress} / Interior</td>") &&
+            Section(page, "recruits").Contains(fortress), "The fortress boss or native recruit locations are missing from the seed preview.");
+        string target = progression.Split("Open the seal chest at ")[1].Split(", then talk")[0];
+        Check(progression.Contains("<td>" + target + "</td><td>Open the chest. Defeat the "),
+            "The courier pointed at a room or tile without a seal.");
+        Check(Section(page, "chests").Split("-Star Seal").Length == 4 && Section(page, "chests").Contains("Seed reward") &&
+            !Section(page, "chests").Contains("Extras") && !Section(page, "chests").Contains("stack with"),
+            "Key chests must show their actual reward instead of an additional item.");
+        Check(Rows(page, "recruits") == 75 && Section(page, "recruits").Split(">Starting party<").Length == 3
+            && Section(page, "recruits").Split(", facing ").Length == 74
+            && !Section(page, "recruits").Split("<tbody>")[1].Contains("Gregminster")
+            && !Section(page, "recruits").Contains("Original story encounter") && Rows(page, "starter-stats") == 75
+            && Rows(page, "kits") == 75, "Missing recruit location, starting companion or base roll.");
+        Check(Rows(page, "chests") == 145 && Rows(page, "shops") == 148 && Rows(page, "bosses") == 10
+            && Rows(page, "battles") == 407 && Rows(page, "foes") >= 136 && Rows(page, "drops") == 165,
+            "The HD catalog preview omitted a chest, shop, formation or loot slot.");
+        Check(world.GenerateOpenWorldSpoiler() == path && File.ReadAllText(path) == page, "Repeated previews should agree.");
+        Check(page.Contains("Training formation") && !Section(page, "foes").Contains(" (adaptive)"), "Static preview missed the training exception or assumed a party.");
+        world.Set("world.AirshipMap", "Continuous");
+        Check(world.GenerateOpenWorldSpoiler() == path && File.ReadAllText(path) == page, "A flight view changed the seed or spoiler.");
+        world.SetBoolean("world.MatchRecruitLevelsToTir", false);
+        string challenge = world.GenerateOpenWorldSpoiler();
+        Check(challenge != path && System.Net.WebUtility.HtmlDecode(page).Contains("Tir's level when the fighter joins the roster") &&
+            File.ReadAllText(challenge).Contains("<td>New recruit level</td><td>1</td>"), "The recruit level choice was lost in spoiler previews.");
+        world.SetBoolean("world.MatchRecruitLevelsToTir", true);
+        world.Set("world.PotchMultiplier", "1");
+        string other = world.GenerateOpenWorldSpoiler();
+        Check(other != path && File.ReadAllText(other).Contains("1× Potch"), "Changed rules overwrote another run.");
+        ToggleAll(false);
+        string plain = File.ReadAllText(world.GenerateOpenWorldSpoiler());
+        Check(Rows(plain, "chests") == 145 && !Section(page, "chests").Contains("(protected)")
+            && Section(plain, "chests").Contains("Blinking Mirror (#81)</td><td>Mega Medicine (#72)")
+            && !Section(plain, "chests").Contains("Escape Talisman (#73)</td><td>Inventory")
+            && Section(plain, "chests").Contains("Escape Talisman</td><td>Party Items")
+            && Section(plain, "chests").Contains("Flowing Water Cane (#86)</td><td>Flowing Orb (#166)"),
+            "The preview omitted an Open World replacement or displayed a stock quest reward.");
+        foreach (var payout in OpenWorldPayoutChest.All)
+        {
+            string from = $"{payout.FlagIndex} / 0x{payout.FlagMask:X2}</td><td>{payout.OriginalAmount} Potch</td><td>";
+            string kind = payout.IsExperience(seed) ? " XP</td><td>Each living active fighter" : " Potch</td><td>Party funds";
+            Check(Section(page, "chests").Contains(from + payout.Reward(seed) + kind)
+                && Section(plain, "chests").Contains(from + payout.OriginalAmount + " Potch</td><td>Party funds"),
+                "Payout chest amount, currency or recipient disagreed with the seed.");
+        }
+        foreach (string id in new[] { "starter-stats", "bosses", "battles", "foes" })
+            Check(!Section(plain, id).Contains("class=\"changed\""), "Disabled rolls still changed " + id);
+        foreach (string id in new[] { "kits", "shops", "drops" })
+            Check(Section(plain, id).Contains("class=\"changed\""), "Talisman removal did not apply with disabled " + id + " shuffling.");
+        Check(Rows(plain, "progression") == 8 + optionalBoss && !plain.Contains("10 arrows") && !plain.Contains("Shuffled")
+            && Section(plain, "recruits").Split("class=\"changed\"").Length == 3 && File.ReadAllText(path) == page,
+            "Disabling shuffles lost the two opening companions, retained bonus loot or replaced the first report.");
+        world.StageValue(SettingsCatalog.Find("s1.seed"), "");
+        Reject(() => world.GenerateOpenWorldSpoiler());
+    });
+
+    Case("Seven Seals profiles share the graduated ceiling and preserve independent randomization", () =>
+    {
+        var profile = new OpenWorldProfile(NewGame());
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        Check(world.Get("world.Difficulty") == "Original" && world.GetBoolean("world.GraduatedExperience") &&
+            world.Get("world.ExperienceMultiplier") == "1", "Fresh Seven Seals defaults changed.");
+        Reject(() => world.Set("world.Difficulty", "Challenge"));
+        world.Set("s1.seed", "fe563cf1fd");
+        world.SetBoolean("world.ShuffleRecruitWeaponLevels", true);
+        world.SetBoolean("world.ShuffleEnemyStats", false);
+        world.SetBoolean("world.ShuffleBossStats", false);
+        world.SetBoolean("world.NearVanilla", true);
+        var reports = new HashSet<string>();
+        foreach (string name in new[] { "Hard", "Expert", "Original" })
+        {
+            world.Set("world.Difficulty", name);
+            string path = world.GenerateOpenWorldSpoiler();
+            string text = System.Net.WebUtility.HtmlDecode(File.ReadAllText(path));
+            Check(reports.Add(path) && text.Contains("Encounter curve</td><td>" + name) && text.Contains("Graduated battle XP") &&
+                !text.Contains("Encounter curve</td><td>Near Vanilla") && !world.CustomDifficulty &&
+                !world.ChallengeWeaponLock && world.GetBoolean("world.ShuffleRecruitWeaponLevels"),
+                name + " retained the custom curve or lost its own report.");
+            string progression = text.Split("<section id=\"progression\">")[1].Split("</section>")[0];
+            string foes = text.Split("<section id=\"foes\">")[1].Split("</section>")[0];
+            string cap = name switch { "Hard" => "35,400", "Expert" => "39,000", _ => "30,000" };
+            Check(text.Contains("Above party median 60, up to " + cap + " base HP per actor") &&
+                (name == "Original" || System.Text.RegularExpressions.Regex.IsMatch(progression, @"–3[1-9]\d{3} base HP")),
+                "Missing endgame HP bonus or incorrect cap in " + name + " preview.");
+            Check(text.Contains("Both cap at level 99") && progression.Split("–99,").Length >= 8 &&
+                foes.Split("</tr>").Count(r => r.Contains("vzv_map_00_battle_00_monster_data_") && r.Contains("75 → 75–99")) == 3 &&
+                foes.Split("</tr>").Any(r => r.Contains("vac_map_28_battle_01_monster_data_00") && r.Contains("60 → 60–99")) &&
+                (name != "Original" || foes.Contains("10000 → 10000–18356")),
+                "Missing endgame level or HP range for " + name + " guardians, bridge boss or Hydra.");
+            world.SetBoolean("world.GraduatedExperience", false);
+            string uncapped = world.GenerateOpenWorldSpoiler();
+            Check(reports.Add(uncapped) && File.ReadAllText(uncapped).Contains("Native battle XP"),
+                "The XP toggle did not change the " + name + " preview.");
+            string preset = world.ExportPreset();
+            world.Set("world.Difficulty", "Custom");
+            world.SetBoolean("world.GraduatedExperience", true);
+            world.StagePreset(preset);
+            world.SaveChanges();
+            world.Reload();
+            Check(world.Get("world.Difficulty") == name && !world.GetBoolean("world.GraduatedExperience") &&
+                world.GenerateOpenWorldSpoiler() == uncapped && world.GetBoolean("world.NearVanilla"),
+                "Preset import or reload lost " + name + " or its stored Custom preferences.");
+            world.SetBoolean("world.GraduatedExperience", true);
+        }
+    });
+
+    Case("Seven Seals persists independent difficulty ranges and previews adaptive bounds", () =>
+    {
+        var profile = new OpenWorldProfile(NewGame());
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        world.Set("s1.seed", "difficulty-preview");
+        world.Set("world.Difficulty", "Custom");
+        Check(world.GetBoolean("world.EnemyAdaptive") && world.GetBoolean("world.BossAdaptive") &&
+            EncounterDifficulty.Settings(false).Concat(EncounterDifficulty.Settings(true))
+                .All(setting => world.Get("world." + setting.Key) == setting.Default.ToString()),
+            "New campaigns did not pick up Standard difficulty.");
+        string standard = world.GenerateOpenWorldSpoiler();
+        Check(File.ReadAllText(standard).Contains("HP, adaptive"), "The Standard guardian preview did not show adaptive bounds.");
+        world.Set("world.EnemyLevelMax", "72");
+        world.Set("world.BossLevelMin", "1");
+        world.Set("world.BossStatMax", "223");
+        world.SetBoolean("world.EnemyAdaptive", false);
+        world.Set("world.BossAdaptiveLevelMin", "-11");
+        world.Set("world.BossAdaptiveStatMax", "42");
+        Check(world.Get("world.EnemyLevelMin") == "1" && world.Get("world.EnemyStatMax") == EncounterDifficulty.Enemies.Stat.Maximum.ToString() &&
+            !world.GetBoolean("world.EnemyAdaptive") && world.GetBoolean("world.BossAdaptive") &&
+            world.Get("world.BossLevelMax") == EncounterDifficulty.Bosses.Level.Maximum.ToString(),
+            "Editing one encounter class changed the other.");
+        string adaptive = world.GenerateOpenWorldSpoiler();
+        Check(adaptive != standard && File.ReadAllText(adaptive).Contains("HP, adaptive"), "Custom rules did not produce a distinct adaptive guardian preview.");
+        string preset = world.ExportPreset();
+        world.Save();
+        var loaded = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        Check(loaded.GenerateOpenWorldSpoiler() == adaptive && loaded.Get("world.BossAdaptiveLevelMin") == "-11" &&
+            loaded.Get("world.EnemyLevelMax") == "72", "Difficulty ranges did not persist after reopening.");
+        loaded.Set("world.EnemyLevelMin", "80");
+        Check(loaded.Validate().Count > 0, "Launcher accepted an inverted range.");
+        Reject(() => loaded.GenerateOpenWorldSpoiler());
+        Reject(() => loaded.Set("world.BossStatMax", "256"));
+        loaded.StagePreset(preset);
+        Check(loaded.GenerateOpenWorldSpoiler() == adaptive && loaded.Validate().Count == 0 &&
+            loaded.Get("world.BossAdaptiveStatMax") == "42", "Difficulty preset did not restore the staged rules.");
+    });
+
+    Case("SOD-023 Challenge keeps random weapon levels off and restores the prior choice outside Challenge", () =>
+    {
+        const string weapon = "world.ShuffleRecruitWeaponLevels";
+        var profile = new OpenWorldProfile(NewGame());
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        world.Set("s1.seed", "130");
+        world.Set("world.Difficulty", "Custom");
+        world.SetBoolean(weapon, true);
+        world.Set("world.ExperienceMultiplier", "3");
+        world.SetBoolean("world.ShuffleRecruitStats", true);
+        world.SetBoolean("world.ShuffleBossStats", false);
+        foreach (var bound in EncounterDifficulty.Settings(false, EncounterDifficulty.ChallengeEnemies)
+            .Concat(EncounterDifficulty.Settings(true, EncounterDifficulty.ChallengeBosses)))
+            world.Set("world." + bound.Key, bound.Value.ToString());
+        world.SetBoolean("world.EnemyAdaptive", false);
+        world.SetBoolean("world.BossAdaptive", false);
+        world.SetBoolean(weapon, true);
+        Check(world.ChallengeWeaponLock && !world.GetBoolean(weapon), "An unchecked adaptive or variation switch bypassed the lock.");
+        using var preset = System.Text.Json.JsonDocument.Parse(world.ExportPreset());
+        string exported = preset.RootElement.GetProperty("configFiles").GetProperty(SettingsCatalog.S1File).GetString()!;
+        Check(IniDocument.Parse(exported).Get("OpenWorld", "ShuffleRecruitWeaponLevels") == "false",
+            "Export disclosed an inactive weapon roll.");
+        world.SaveChanges();
+        string file = Path.Combine(profile.ConfigDirectory, SettingsCatalog.S1File);
+        Check(IniDocument.Parse(File.ReadAllText(file)).Get("OpenWorld", "ShuffleRecruitWeaponLevels") == "false",
+            "Challenge saved the previous weapon preference in the game config.");
+        world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        Check(world.ChallengeWeaponLock && !world.GetBoolean(weapon) && !world.IsDirty &&
+            world.Get("world.ExperienceMultiplier") == "3" && world.GetBoolean("world.ShuffleRecruitStats"),
+            "Challenge changed unrelated settings or lost its effective lock after reload.");
+        world.Set("world.EnemyLevelMax", "82");
+        Check(!world.ChallengeWeaponLock && world.GetBoolean(weapon), "Custom limits did not recover the local preference.");
+        world.SaveChanges();
+        world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        Check(!world.ChallengeWeaponLock && world.GetBoolean(weapon), "Leaving Challenge did not persist the restored weapon roll.");
+        world.SetBoolean("world.NearVanilla", true);
+        var old = IniDocument.Parse(string.Join("\n", exported.Split('\n').Where(line =>
+            !line.StartsWith("NearVanilla", StringComparison.Ordinal) && !line.StartsWith("Difficulty", StringComparison.Ordinal) &&
+            !line.StartsWith("GraduatedExperience", StringComparison.Ordinal))));
+        world.Set("world.Difficulty", "Expert");
+        Check(!world.ChallengeWeaponLock && world.GetBoolean(weapon), "Custom Challenge lock leaked into Expert.");
+        old.Set("OpenWorld", "ShuffleRecruitWeaponLevels", "true");
+        world.StagePreset(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = world.PresetSchema,
+            configFiles = new Dictionary<string, string> { [SettingsCatalog.S1File] = old.Render() }
+        }));
+        Check(world.CustomDifficulty && world.ChallengeWeaponLock && !world.GetBoolean(weapon) && !world.GetBoolean("world.NearVanilla"),
+            "Importing an older Challenge preset retained Near Vanilla or a forbidden weapon roll.");
+        world.SetBoolean("world.NearVanilla", true);
+        Check(!world.ChallengeWeaponLock && world.GetBoolean(weapon), "A customized Near Vanilla campaign inherited Challenge's lock.");
+    });
+
+    Case("SOD-025 Near Vanilla uses a separate preview and survives custom limits, export and reload", () =>
+    {
+        var profile = new OpenWorldProfile(NewGame());
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        world.Set("s1.seed", "130");
+        world.SetBoolean("s1.chests", false);
+        world.Set("world.Difficulty", "Custom");
+        Check(!world.GetBoolean("world.NearVanilla"), "New campaigns silently switched to Near Vanilla.");
+        string standard = world.GenerateOpenWorldSpoiler();
+        world.SetBoolean("world.NearVanilla", true);
+        string near = world.GenerateOpenWorldSpoiler();
+        Check(near != standard && near != SavedReport(world, "130", 8, near: true) &&
+            near != SavedReport(world, "130", 9, near: true) && near != SavedReport(world, "130", 10, near: true) &&
+            near != SavedReport(world, "130", 11, near: true) && near == SavedReport(world, "130", 12, near: true) &&
+            !File.ReadAllText(near).Contains("Both cap at level 99") &&
+            File.ReadAllText(near).Contains("Encounter curve</td><td>Near Vanilla"), "Near Vanilla collided with Standard.");
+        world.SetBoolean("world.EnemyAdaptive", false);
+        world.Set("world.BossLevelMax", "70");
+        string customized = world.GenerateOpenWorldSpoiler();
+        string preset = world.ExportPreset();
+        world.SaveChanges();
+        var reopened = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        Check(reopened.GetBoolean("world.NearVanilla") && reopened.GenerateOpenWorldSpoiler() == customized,
+            "Reload changed the selected curve.");
+        reopened.SetBoolean("world.NearVanilla", false);
+        reopened.StagePreset(preset);
+        Check(reopened.GetBoolean("world.NearVanilla") && !reopened.GetBoolean("world.EnemyAdaptive") &&
+            reopened.Get("world.BossLevelMax") == "70" && reopened.GenerateOpenWorldSpoiler() == customized,
+            "Preset import lost the curve or manual edits.");
+    });
+
+    Case("SOD-006 Seven Seals defaults to native XP and retains explicit campaign multipliers", () =>
+    {
+        const string xp = "world.ExperienceMultiplier";
+        var profile = new OpenWorldProfile(NewGame());
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        string file = Path.Combine(profile.ConfigDirectory, SettingsCatalog.S1File);
+        Check(world.Get(xp) == "1" && !File.Exists(file), "A fresh Seven Seals profile changed disk or started above 1×.");
+        world.Set("s1.seed", "fe563cf1fd");
+        world.SaveChanges();
+        Check(IniDocument.Parse(File.ReadAllText(file)).Get("OpenWorld", "ExperienceMultiplier") == "1",
+            "The saved runtime config disagrees with the native XP default.");
+        foreach (string value in new[] { "2", "3", "4" })
+        {
+            File.WriteAllText(file, $"[OpenWorld]\nExperienceMultiplier = {value}\n");
+            world.Reload();
+            Check(world.Get(xp) == value, "The native XP default replaced a configured multiplier.");
+            string preset = world.ExportPreset();
+            world.Set(xp, "1");
+            world.StagePreset(preset);
+            world.SaveChanges();
+            world.Reload();
+            Check(world.Get(xp) == value, "A saved preset or campaign setting lost its explicit XP multiplier.");
+        }
+    });
+
+    Case("SOD-003 shuffled attackers keep their own STR and MAG in the Seven Seals preview", () =>
+    {
+        var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
+        world.Set("s1.seed", "fe563cf1fd");
+        world.Set("world.Difficulty", "Custom");
+        foreach (var bound in EncounterDifficulty.Settings(false, EncounterDifficulty.ChallengeEnemies))
+            world.Set("world." + bound.Key, bound.Value.ToString());
+        world.SetBoolean("world.EnemyAdaptive", false);
+        string[] Rows() => System.Net.WebUtility.HtmlDecode(File.ReadAllText(world.GenerateOpenWorldSpoiler())).Split("</tr>");
+        foreach (bool vary in new[] { false, true })
+        {
+            world.SetBoolean("world.ShuffleEnemyStats", vary);
+            world.SetBoolean("world.ShuffleEnemies", true);
+            var shuffled = Rows();
+            Check(shuffled.Any(row => row.Contains("M001 · Mosquito") && row.Contains("Elite Soldier") &&
+                row.Contains("30 → 340") && row.Contains("0 → 190")) &&
+                shuffled.Any(row => row.Contains("M004 · Red Soldier Ant") && row.Contains("Magus") &&
+                row.Contains("48 → 270") && row.Contains("0 → 290")), "The preview normalized a shuffled attack.");
+            world.SetBoolean("world.ShuffleEnemies", false);
+            Check(Rows().Any(row => row.Contains("M001 · Mosquito") && row.Contains("a_data_battle_00_monster_data_01") &&
+                row.Contains(">30</td>") && !row.Contains("30 → 340")), "The original lineup kept a donor's offense.");
+        }
+    });
+
+    Case("SOD-007 Seven Seals previews distinguish guardian rules, base stats, guard formations and staged XP", () =>
+    {
+        var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
+        world.Set("s1.seed", "TEO");
+        world.Set("world.Difficulty", "Custom");
+        world.SetBoolean("world.GraduatedExperience", false);
+        world.SetBoolean("world.ShuffleBossStats", false);
+        world.SetBoolean("world.ShuffleEnemyStats", false);
+        world.SetBoolean("world.BossAdaptive", false);
+        world.Set("world.BossLevelMin", "30");
+        world.Set("world.BossLevelMax", "30");
+        world.Set("world.BossStatMin", "100");
+        world.Set("world.BossStatMax", "100");
+        world.Set("world.ExperienceMultiplier", "4");
+        string Report() => System.Net.WebUtility.HtmlDecode(File.ReadAllText(world.GenerateOpenWorldSpoiler()));
+        string report = Report();
+        Check(report.Contains("Regular enemy stats</td><td>Inactive") &&
+            report.Contains("Boss stats</td><td>Guardians only · Lv. 30 · 100% of normalized stats\nAdaptive Off") &&
+            report.Contains("Crimson Sonya (Lv. 30, ") && report.Contains("base HP, scales with seals collected") &&
+            report.Contains("HD difficulty and Suikoden Fix's Enemy HP multiplier") &&
+            report.Contains("4× · Native battle XP") && !report.Contains("Six equal shares") &&
+            !report.Contains("Training formation · varied stats"),
+            "Disabled variation hid the guardian roll, varied training stats, or changed the XP setting.");
+        Check(report.Contains("Palace formation · 4 fighters") && report.Contains("Palace formation · 5 fighters") &&
+            !report.Contains("Seeded by checkpoint · varied stats"), "Palace guard shuffling ignored the enemy stats switch.");
+        world.SetBoolean("world.ShuffleEnemies", false);
+        world.SetBoolean("world.ShuffleEnemyStats", true);
+        world.SetBoolean("world.EnemyAdaptive", false);
+        world.Set("world.EnemyLevelMin", "5");
+        world.Set("world.EnemyLevelMax", "5");
+        world.Set("world.EnemyStatMin", "100");
+        world.Set("world.EnemyStatMax", "100");
+        report = Report();
+        Check(report.Contains("Regular enemy stats</td><td>Active · Lv. 5 · 100% of normalized stats") &&
+            report.Contains("Training formation") && !report.Contains("Seeded by checkpoint") &&
+            report.Contains("Scripted · varied stats</td><td>vad_map_01_battle_01[0]") &&
+            report.Contains("<td>Furball</td><td>5</td><td>18 → "),
+            "The normalized 100% roll, training exception or independent guard stats were lost.");
+        var pinned = new EncounterDifficulty(false, new(5, 5), new(100, 100), new(0, 0), new(0, 0));
+        var guardian = new EncounterDifficulty(false, new(30, 30), new(100, 100), new(0, 0), new(0, 0));
+        string legacy = System.Net.WebUtility.HtmlDecode(File.ReadAllText(SavedReport(world, "TEO", 6, enemies: pinned, bosses: guardian)));
+        Check(legacy.Split("</tr>").Any(row => row.Contains("M000 · Furball") && row.Contains("18 → 27")) &&
+            legacy.Contains("Crimson Sonya (Lv. 30, 2439 base HP)"),
+            "The earlier saved difficulty rules lost their level-normalized 100% roll.");
+    });
+
+    Case("SOD-009 seed 32 shows Wooden Shield on a normal shelf and keeps the previous report separate", () =>
+    {
+        var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
+        world.Set("s1.seed", "32");
+        world.SetBoolean("s1.chests", false);
+        string preview = world.GenerateOpenWorldSpoiler();
+        string[] Shields(string report) => System.Net.WebUtility.HtmlDecode(report)
+            .Split("<section id=\"shops\">")[1].Split("</section>")[0].Split("</tr>").Skip(1)
+            .Where(row => row.Split("<td>").ElementAtOrDefault(5)?.StartsWith("Wooden Shield (#", StringComparison.Ordinal) == true)
+            .ToArray();
+        string staged = File.ReadAllText(preview);
+        string previous = SavedReport(world, "32", 6);
+        string v7 = SavedReport(world, "32", 7);
+        string v8 = SavedReport(world, "32", 8);
+        string v9 = SavedReport(world, "32", 9);
+        string v10 = SavedReport(world, "32", 10);
+        string v11 = SavedReport(world, "32", 11);
+        string legacy = File.ReadAllText(previous);
+        Check(new[] { previous, v7, v8, v9, v10, v11, preview }.Distinct().Count() == 7 && SavedReport(world, "32", 12) == preview &&
+            !File.ReadAllText(v11).Contains("Above party median 60, up to") && staged.Contains("Above party median 60, up to") &&
+            !File.ReadAllText(v10).Contains("Both cap at level 99") && staged.Contains("Both cap at level 99") &&
+            File.ReadAllText(preview) == staged && !File.ReadAllText(v7).Contains("Encounter curve") &&
+            File.ReadAllText(v7).Contains("Six equal shares") && staged.Contains("Encounter curve") &&
+            File.ReadAllText(v8).Contains("Six equal shares") && !File.ReadAllText(v8).Contains("Native battle XP") &&
+            System.Net.WebUtility.HtmlDecode(File.ReadAllText(v9)).Contains("1× · Native battle XP") &&
+            System.Net.WebUtility.HtmlDecode(staged).Contains("1× · Graduated battle XP") && !staged.Contains("Six equal shares") &&
+            !File.ReadAllText(v8).Contains("Original physical attack") && File.ReadAllText(v9).Contains("Original physical attack") &&
+            !legacy.Contains("Six equal shares") && !legacy.Contains("Seeded by checkpoint"),
+            "The saved v6–v11 rules and staged v12 rules collided or changed legacy rewards.");
+        Check(Shields(legacy).Single().Contains("vac/6 (alternate)") && Shields(staged).Any(row => !row.Contains("(alternate)")),
+            "Seed 32 must keep the old alternate-only stock for saves and offer the shield normally in new games.");
+    });
+
+    Case("SOD-013 Seven Seals reports viable field invitations for local self-dependencies and cycles", () =>
+    {
+        var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
+        string Recruit(string report, int role) => report.Split("<section id=\"recruits\">")[1].Split("</section>")[0]
+            .Split("</tr>").Single(row => row.Split("</td>")[0].Contains("<td>" + role + "/"));
+        string Report() => System.Net.WebUtility.HtmlDecode(File.ReadAllText(world.GenerateOpenWorldSpoiler()));
+        world.Set("s1.seed", "3");
+        string report = Report();
+        string mace = Recruit(report, 71);
+        Check(mace.Contains("5/Mose") && mace.Contains("vs1 · map 2 (11, 41), facing left") &&
+            mace.Contains("requires this fighter in the active party") && mace.Contains("field invitation after seven seals") &&
+            !mace.Contains("Seek Valley") && !mace.Contains("Local encounter or alternate invitation"),
+            "Seed 3 still directs Mose to recruit himself or loses his field invitation.");
+        string oldRoster = File.ReadAllText(SavedReport(world, "3", 6));
+        string oldExchange = File.ReadAllText(SavedReport(world, "3", 6, OpenWorldRecruitmentMode.FieldExchange));
+        Check(Recruit(oldRoster, 71).Contains("field invitation after seven seals") &&
+            !oldExchange.Contains("field invitation after seven seals") && Recruit(oldExchange, 71).Contains("Seek Valley"),
+            "Saved Roster or Field Exchange recruitment guidance changed modes.");
+        world.SetBoolean("world.ProgressiveTravel", false);
+        world.Set("s1.seed", "66");
+        world.Set("world.RecruitmentMode", "Nuzlocke");
+        report = Report();
+        Check(Recruit(report, 71).Contains("cycle blocks the route through Meese") &&
+            Recruit(report, 74).Contains("cycle blocks the route through Humphrey") &&
+            Recruit(report, 71).Contains("vs1 · map 2 (11, 34)") && Recruit(report, 74).Contains("vf3 · map 0 (57, 21)") &&
+            Recruit(report, 72).Contains("field invitation after seven seals") && report.Contains("never revive permanent losses"),
+            "Seed 66 did not resolve both sides of the cycle and its downstream requirement.");
+        world.Set("s1.seed", "513");
+        Check(Recruit(Report(), 71).Contains("Already recruited"), "A starter was sent to a late alternate.");
+        world.Set("s1.seed", "211");
+        Check(Recruit(Report(), 51).Contains(">Field invitation<"), "An early invitation was delayed.");
+        world.Set("s1.seed", "3160");
+        report = Report();
+        Check(Recruit(report, 71).Contains("Seek Valley") && Recruit(report, 72).Contains("Already recruited"),
+            "A starter did not break the local smith dependency.");
+        world.Set("s1.seed", "66");
+        world.SetBoolean("world.ShuffleRecruits", false);
+        report = Report();
+        Check(Recruit(report, 71).Contains("Seek Valley") && !report.Contains("field invitation after seven seals"),
+            "A viable unshuffled smith chain was suppressed.");
+    });
+
+    Case("Existing Open World profiles inherit compatible settings, preserve overrides, and apply each reward multiplier once", () =>
+    {
+        string game = NewGame();
+        string ordinaryS1 = "[QualityOfLife]\nSharedBattleItems=false\nOptimizeEquipment=true\n[Inventory]\nOptimizeSources=Warehouse\n"
+            + "[Battle]\nShuffledUnitesPreview=true\n[Shuffle]\nSeed=story\n[Start]\nPoint=BeforeViktor\n";
+        File.WriteAllText(Config(game, SettingsCatalog.S1File), ordinaryS1);
+        File.WriteAllText(Config(game, SettingsCatalog.SharedFile), "[General]\nEnabled=false\n[Interface]\nViewMode=Full\n");
+        string fix = "[Misc]\nSaveSlots=48\n[Visual]\nCustomFontUI=regular-font\n[Cheat]\nExperienceMultiplier=3\nMoneyMultiplier=4\n[Movement]\nToggleDash=false\n";
+        File.WriteAllText(Config(game, SettingsCatalog.FixFile), fix);
+        var profile = new OpenWorldProfile(game);
+        Directory.CreateDirectory(profile.ConfigDirectory);
+        string worldS1 = Path.Combine(profile.ConfigDirectory, SettingsCatalog.S1File);
+        string legacy = "[QualityOfLife]\nSharedBattleItems=True\nOptimizeEquipment=false\n[OpenWorld]\nPotchMultiplier=2\n[Shuffle]\nSeed=world\n";
+        File.WriteAllText(worldS1, legacy);
+        string privateFix = Path.Combine(profile.ConfigDirectory, SettingsCatalog.FixFile);
+        File.WriteAllText(privateFix, "[Visual]\n# Default value: \nCustomFontUI=\n[Movement]\n# Default value: false\nToggleDash=true\n");
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        Check(!world.IsDirty && File.ReadAllText(worldS1) == legacy, "Opening the profile caused edits or a disk write.");
+        Check(!world.GetBoolean("s1.SharedBattleItems") && !world.GetBoolean("s1.OptimizeEquipment") && world.GetBoolean("s1.unites")
+            && world.Get("s1.OptimizeSources") == "Warehouse" && world.Get("shared.view") == "Full", "Legacy defaults or custom overrides migrated incorrectly.");
+        Check(world.Get("fix.SaveSlots") == "48" && world.Get("s1.seed") == "world" && world.Get("world.PotchMultiplier") == "2",
+            "Shared options failed to load or ordinary settings replaced campaign rules.");
+        world.Set("fix.SaveSlots", "32");
+        world.Save();
+        var actual = IniDocument.Parse(File.ReadAllText(privateFix));
+        Check(actual.Get("Cheat", "ExperienceMultiplier") == "1" && actual.Get("Cheat", "MoneyMultiplier") == "1"
+            && actual.Get("Visual", "CustomFontUI") == "regular-font" && world.GetBoolean("fix.ToggleDash") && world.GetBoolean("shared.enabled"),
+            "Fix rewards stacked, native Fix defaults/overrides were mishandled or private host disabled.");
+        File.WriteAllText(Config(game, SettingsCatalog.S1File), ordinaryS1.Replace("SharedBattleItems=false", "SharedBattleItems=true"));
+        File.WriteAllText(Config(game, SettingsCatalog.FixFile), fix.Replace("48", "64").Replace("regular-font", "new-font"));
+        world.SaveChanges();
+        actual = IniDocument.Parse(File.ReadAllText(privateFix));
+        Check(actual.Get("Visual", "CustomFontUI") == "new-font" && actual.Get("Misc", "SaveSlots") == "32" && world.GetBoolean("s1.SharedBattleItems"),
+            "Launch failed to pick up ordinary changes or overwrote a local override.");
+        Check(world.SaveChanges().ChangedFiles.Count == 0 && !world.IsDirty, "Applying unchanged shared preferences rewrote files.");
+        string preset = world.ExportPreset();
+        world.Set("fix.SaveSlots", "24");
+        world.Set("s1.OptimizeSources", "Personal");
+        world.StagePreset(preset);
+        Check(world.Get("fix.SaveSlots") == "32" && world.Get("s1.OptimizeSources") == "Warehouse" && !world.IsDirty,
+            "Shared settings did not round-trip through an Open World preset.");
+        string invalid = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = world.PresetSchema,
+            configFiles = new System.Collections.Generic.Dictionary<string, string> { [SettingsCatalog.FixFile] = "[Cheat]\nMoneyMultiplier=2" }
+        });
+        Reject(() => world.StagePreset(invalid));
+        Check(File.ReadAllText(Config(game, SettingsCatalog.FixFile)).Contains("MoneyMultiplier=4", StringComparison.Ordinal)
+            && File.ReadAllText(Config(game, SettingsCatalog.S1File)).Contains("Seed=story", StringComparison.Ordinal), "An Open World edit changed the ordinary game.");
+    });
+
+    Case("Open World saves and shares independent shop, recruitment, battle, treasure, reward and Kaku settings", () =>
+    {
+        string game = NewGame();
+        File.WriteAllText(Config(game, SettingsCatalog.S1File), "[Start]\nPoint=BeforeViktor\n[Shuffle]\nSeed=ordinary");
+        string ordinary = File.ReadAllText(Config(game, SettingsCatalog.S1File));
+        var profile = new OpenWorldProfile(game);
+        Directory.CreateDirectory(profile.ConfigDirectory);
+        File.WriteAllText(Path.Combine(profile.ConfigDirectory, SettingsCatalog.S1File), "[OpenWorld]\nShuffleBosses = true\nVaryEnemyAttacks = true\n");
+        var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        string[] recruitOptions = { "ShuffleRecruitRunes", "ShuffleRecruitEquipment", "ShuffleRecruitItems", "ShuffleRecruitStats", "ShuffleRecruitWeaponLevels" };
+        Check(recruitOptions.All(key => !world.GetBoolean("world." + key)), "Missing recruit randomization settings must default to off.");
+        Check(world.GetBoolean("world.MatchRecruitLevelsToTir"), "Existing launcher configs must default to matching Tir.");
+        Check(world.GetBoolean("world.ExpandedBossPool") && !SettingsCatalog.All.Any(s => s.Id == "world.VaryEnemyAttacks"), "New Seven Seals variety defaults are not enabled.");
+        world.SetBoolean("world.ExpandedBossPool", false);
+        Check(world.Get("world.AirshipMap") == "Original", "Existing profiles must default to the original regional maps.");
+        Reject(() => world.Set("world.AirshipMap", "Unknown"));
+        world.Set("world.AirshipMap", "continuous");
+        world.SetBoolean("world.MatchRecruitLevelsToTir", false);
+        Check(world.GetBoolean("world.ShuffleBosses") && world.GetBoolean("world.ShuffleBossStats") &&
+            world.Get("world.RecruitmentMode") == "Roster" && world.Get("world.ExperienceMultiplier") == "1", "Open World defaults differ.");
+        world.Set("s1.seed", "fountain");
+        world.Set("world.RecruitmentMode", "Nuzlocke");
+        world.Set("world.ExperienceMultiplier", "4");
+        var added = new[] { "world.ShuffleEnemyDrops", "world.ShuffleDropRarity", "world.GasparInKaku", "s1.chests" };
+        Check(added.All(id => !world.GetBoolean(id)) && world.Get("world.PotchMultiplier") == "1", "Unexpected optional world defaults.");
+        foreach (var id in added) world.SetBoolean(id, true);
+        world.Set("world.PotchMultiplier", "3");
+        Reject(() => world.Set("world.PotchMultiplier", "5"));
+        foreach (string key in new[] { "ShufflePrices", "ShuffleItemShops", "ShuffleEnemies", "ShuffleBosses", "ShuffleRecruits" })
+            world.SetBoolean("world." + key, false);
+        world.SetBoolean("world.ShuffleBossStats", true);
+        foreach (string key in recruitOptions) world.SetBoolean("world." + key, true);
+        Reject(() => world.Set("world.RecruitmentMode", "FixedChosen"));
+        Reject(() => world.Set("world.ExperienceMultiplier", "5"));
+        world.Save();
+        world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+        Check(world.Get("s1.start") == "ToranDiscovery" && world.Get("s1.seed") == "fountain" &&
+            world.Get("world.ExperienceMultiplier") == "4" && world.Get("world.RecruitmentMode") == "Nuzlocke" &&
+            world.GetBoolean("world.ShuffleEquipmentShops") && !world.GetBoolean("world.ShuffleItemShops") &&
+            world.GetBoolean("world.ShuffleBossStats") && !world.GetBoolean("world.ShuffleBosses"), "Settings failed to round-trip.");
+        Check(!world.GetBoolean("world.ExpandedBossPool"), "Variety options did not round-trip.");
+        var preset = world.ExportPreset();
+        Check(!preset.Contains("VaryEnemyAttacks", StringComparison.OrdinalIgnoreCase), "Retired option leaked into a preset.");
+        var oldPreset = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = world.PresetSchema,
+            configFiles = new Dictionary<string, string> { [SettingsCatalog.S1File] = "[OpenWorld]\nVaryEnemyAttacks = false\n" }
+        });
+        world.StagePreset(oldPreset);
+        Check(!world.ExportPreset().Contains("VaryEnemyAttacks", StringComparison.OrdinalIgnoreCase) &&
+            world.Documents[SettingsCatalog.S1File].Get("OpenWorld", "VaryEnemyAttacks", "") == "true",
+            "Import changed or exposed a retired setting.");
+        Check(added.All(world.GetBoolean) && world.Get("world.PotchMultiplier") == "3", "Reward, dice or treasure option lost on reload.");
+        Check(!world.GetBoolean("world.MatchRecruitLevelsToTir"), "Level-one challenge mode was lost on reload.");
+        Check(world.Get("world.AirshipMap") == "Continuous", "Continuous flight was lost on reload.");
+        world.Set("world.AirshipMap", "Original");
+        world.SetBoolean("world.MatchRecruitLevelsToTir", true);
+        foreach (var id in added) world.SetBoolean(id, false);
+        world.Set("world.PotchMultiplier", "2");
+        foreach (string key in recruitOptions)
+        {
+            Check(world.GetBoolean("world." + key), "Config lost recruit option " + key);
+            world.SetBoolean("world." + key, false);
+        }
+        world.Set("world.RecruitmentMode", "Roster");
+        world.StagePreset(preset);
+        Check(added.All(world.GetBoolean) && world.Get("world.PotchMultiplier") == "3", "Open World preset lost reward, dice or treasure settings.");
+        Check(world.Get("world.AirshipMap") == "Continuous", "Preset lost the airship map.");
+        Check(recruitOptions.All(key => world.GetBoolean("world." + key)) && !world.GetBoolean("world.MatchRecruitLevelsToTir"),
+            "Preset lost a recruit option.");
+        Check(world.Get("world.RecruitmentMode") == "Nuzlocke" && world.Validate().Count == 0 && world.Save().ChangedFiles.Count == 0, "Open World preset did not round-trip.");
+        var standard = SettingsWorkspace.Load(game, () => false);
+        Reject(() => standard.StagePreset(preset));
+        Reject(() => world.StagePreset(standard.ExportPreset()));
+        Check(File.ReadAllText(Config(game, SettingsCatalog.S1File)) == ordinary && !standard.IsDirty, "Open World changed the ordinary campaign.");
+    });
+
+    Case("Open World provisions a private loader, retries interrupted copies, and passes its own chainloader to Steam", () =>
+    {
+        string game = NewGame();
+        string normal = Path.Combine(game, "BepInEx");
+        string fixture = typeof(SuikodenRandomizer.AvatarPlugin.ToranRecruitLoadout).Assembly.Location;
+        foreach (string name in new[] { GameInstallation.GameExeName, "winhttp.dll", Path.Combine("dotnet", "coreclr.dll"),
+            Path.Combine("BepInEx", "core", "BepInEx.Unity.IL2CPP.dll"), Path.Combine("BepInEx", "interop", "cache.txt") })
+        {
+            string path = Path.Combine(game, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, name);
+        }
+        File.Copy(fixture, Path.Combine(normal, "plugins", "SuikodenRandomizer.dll"), true);
+        foreach (var assembly in new[] { typeof(OpenWorldOptions).Assembly, typeof(SuikodenRandomizer.Shared.ActiveGame).Assembly,
+            typeof(SuikodenRandomizer.Core.Suikoden2.Gsd2AvatarProfile).Assembly })
+            File.Copy(assembly.Location, Path.Combine(normal, "plugins", Path.GetFileName(assembly.Location)), true);
+        var profile = new OpenWorldProfile(game);
+        profile.Prepare();
+        Check(File.Exists(Path.Combine(profile.Root, OpenWorldProfile.Marker)) && File.Exists(Path.Combine(profile.Root, OpenWorldSaveSlots.LauncherMarker)) &&
+            !File.Exists(Path.Combine(normal, OpenWorldProfile.Marker)),
+            "The marker is missing or was written into the ordinary installation.");
+        string privatePlugin = Path.Combine(profile.Root, "plugins", "SuikodenRandomizer", "SuikodenRandomizer.dll");
+        File.WriteAllText(privatePlugin, "an interrupted build");
+        profile.Prepare();
+        Check(File.ReadAllBytes(privatePlugin).SequenceEqual(File.ReadAllBytes(fixture)), "A retry failed to restore the private runtime.");
+        var existing = new OpenWorldProfile(game, profile.Root);
+        existing.Prepare();
+        string steam = Path.Combine(game, "steam.exe");
+        File.WriteAllText(steam, "unused");
+        var start = existing.SteamLaunchInfo(steam);
+        Check(start.ArgumentList.SequenceEqual(new[] { "-applaunch", "1932640", "--doorstop-target-assembly",
+            Path.Combine(profile.Root, "core", "BepInEx.Unity.IL2CPP.dll") }), "Steam would load the wrong profile.");
+        Reject(() => new OpenWorldProfile(game, normal));
+        File.WriteAllText(Path.Combine(profile.Root, "ToranDiscovery.ready"), "outdated receipt");
+        existing.Prepare();
+        Check(File.ReadAllText(Path.Combine(profile.Root, "ToranDiscovery.ready")) != "outdated receipt",
+            "A verified common runtime failed to repair the explicit profile receipt.");
+        var liberation = new CampaignProfile(game, 1, PlayMode.Liberation);
+        liberation.Initialize();
+        liberation.World!.Prepare();
+        Check(File.Exists(Path.Combine(liberation.Loader, OpenWorldProfile.Marker)) &&
+            File.ReadAllBytes(Path.Combine(liberation.Loader, "plugins", "SuikodenRandomizer", "SuikodenRandomizer.dll")).SequenceEqual(File.ReadAllBytes(fixture)),
+            "The Liberation loader was not staged in its own directory.");
+        Reject(() => new OpenWorldProfile(game, liberation.Loader));
+        OpenWorldUpgradeChecks.Run(game, profile, Check, Reject);
+    });
+
+    Case("Native slots keep the managed launcher, existing Discovery playtests, Survey and ordinary campaigns separate", () =>
+    {
+        foreach (string directory in new[] { "", "gsd1/", @"gsd2\" })
+        {
+            string slot = directory + "001.sav";
+            Check(OpenWorldSaveSlots.FileKey(slot, false, false, false) == slot &&
+                OpenWorldSaveSlots.FileKey(slot, false, true, false) == slot, "The ordinary filename changed.");
+            foreach (var (discovery, launcher, survey, prefix) in new[] { (true, true, false, "OpenWorld_v1_"),
+                (true, false, false, "ToranDiscovery_v2_"), (false, false, true, "ToranSurvey_v1_") })
+            {
+                string key = OpenWorldSaveSlots.FileKey(slot, discovery, launcher, survey);
+                Check(key == directory + prefix + "001.sav" && OpenWorldSaveSlots.FileKey(key, discovery, launcher, survey) == key,
+                    "A native save callback changed namespace or applied its prefix twice.");
+            }
+        }
+    });
+
     Case("INI read and render retain exact comments, unknown values, mixed newlines and no final newline", () =>
     {
         string text = "# settings\r\n[Shuffle]\r\nSeed = test\nUnknown = literal # text\r\n; trailing";
@@ -81,7 +1056,8 @@ try
     {
         string game = NewGame();
         var workspace = SettingsWorkspace.Load(game, () => false);
-        string Preset(string text) => System.Text.Json.JsonSerializer.Serialize(new {
+        string Preset(string text) => System.Text.Json.JsonSerializer.Serialize(new
+        {
             schema = "stars-of-destiny-settings-v1",
             configFiles = new System.Collections.Generic.Dictionary<string, string> { [SettingsCatalog.S1File] = text }
         });
@@ -283,6 +1259,32 @@ try
         Check(File.ReadAllText(Config(game, SettingsCatalog.SharedFile)).Contains("# external", StringComparison.Ordinal), "External edit was lost.");
     });
 
+    Case("Creating launcher settings needs no backup and edits keep one previous copy per file", () =>
+    {
+        string game = NewGame();
+        string s1 = Config(game, SettingsCatalog.S1File);
+        string shared = Config(game, SettingsCatalog.SharedFile);
+        string backups = Path.Combine(Path.GetDirectoryName(s1)!, "StarsOfDestiny.Launcher", "backups");
+        var workspace = SettingsWorkspace.Load(game, () => false);
+        workspace.Set("s1.seed", "first");
+        workspace.Set("shared.view", "Full");
+        Check(workspace.Save().BackupDirectory is null && !Directory.Exists(backups), "First-time config creation made a backup.");
+        string legacy = Path.Combine(Directory.CreateDirectory(Path.Combine(backups, "existing-history")).FullName, "keep.txt");
+        File.WriteAllText(legacy, "saved before update");
+        byte[] initialShared = File.ReadAllBytes(shared);
+        workspace.Set("s1.seed", "second");
+        workspace.Set("shared.view", "Compact");
+        string previous = workspace.Save().BackupDirectory!;
+        byte[] second = File.ReadAllBytes(s1);
+        workspace.Set("s1.seed", "third");
+        Check(workspace.Save().BackupDirectory == previous && Directory.GetDirectories(backups).Length == 2,
+            "Another edit created a new backup directory.");
+        Check(File.ReadAllBytes(Path.Combine(previous, SettingsCatalog.S1File)).SequenceEqual(second)
+            && File.ReadAllBytes(Path.Combine(previous, SettingsCatalog.SharedFile)).SequenceEqual(initialShared)
+            && File.ReadAllText(legacy) == "saved before update", "A rolling or legacy backup has incorrect contents.");
+        Check(workspace.Save().BackupDirectory is null, "No-op after a successful edit made a backup.");
+    });
+
     Case("A newly created config conflicts with a missing-file snapshot", () =>
     {
         string game = NewGame();
@@ -443,7 +1445,7 @@ try
     {
         string game = NewGame();
         string host = Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.dll");
-        File.Copy(typeof(SettingsWorkspace).Assembly.Location, host, true);
+        File.Copy(typeof(Program).Assembly.Location, host, true);
         Check(Version.Parse(GameInstallation.Inspect(game).HostVersion!) < GameInstallation.JoiningEquipmentMinimumVersion,
             "Unsupported host fixture must be older than recruitment equipment support.");
         File.WriteAllText(Config(game, SettingsCatalog.S1File), "[Shuffle]\nSeed = original\n");
@@ -480,8 +1482,11 @@ try
         workspace.Set("s1.joiningEquipment", "Donor");
         workspace.Set("s2.joiningEquipment", "MatchRole");
         workspace.Documents[SettingsCatalog.S1File].Set("Custom", "Unrelated", "preserved");
-        string preset = System.Text.Json.JsonSerializer.Serialize(new { schema = "stars-of-destiny-settings-v1",
-            configFiles = workspace.Documents.ToDictionary(pair => pair.Key, pair => pair.Value.Render()) });
+        string preset = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = "stars-of-destiny-settings-v1",
+            configFiles = workspace.Documents.ToDictionary(pair => pair.Key, pair => pair.Value.Render())
+        });
         string target = NewGame();
         var imported = SettingsWorkspace.Load(target, () => false);
         imported.StagePreset(preset);
@@ -499,9 +1504,11 @@ try
         workspace.Set("s1.seed", "unsaved-edit");
         workspace.SetBoolean("atb.Enabled", true);
         workspace.SetBoolean("ctb.Enabled", true);
-        string Preset(string battleText) => System.Text.Json.JsonSerializer.Serialize(new {
+        string Preset(string battleText) => System.Text.Json.JsonSerializer.Serialize(new
+        {
             schema = "stars-of-destiny-settings-v1",
-            configFiles = new System.Collections.Generic.Dictionary<string, string> {
+            configFiles = new System.Collections.Generic.Dictionary<string, string>
+            {
                 [SettingsCatalog.S1File] = "[Shuffle]\nSeed=preset-edit",
                 [SettingsCatalog.AtbFile] = battleText
             }
@@ -530,7 +1537,7 @@ try
         var workspace = SettingsWorkspace.Load(game, () =>
         {
             if (++runningChecks == 2)
-                File.Copy(typeof(SettingsWorkspace).Assembly.Location, Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.dll"), true);
+                File.Copy(typeof(Program).Assembly.Location, Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.dll"), true);
             return false;
         });
         workspace.Set("s1.joiningEquipment", "MatchRole");
@@ -563,7 +1570,7 @@ try
     {
         string game = NewGame();
         string host = Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.dll");
-        File.Copy(typeof(SettingsWorkspace).Assembly.Location, host, true);
+        File.Copy(typeof(Program).Assembly.Location, host, true);
         Check(Version.Parse(GameInstallation.Inspect(game).HostVersion!) < GameInstallation.RiouJoiningWeaponMinimumVersion,
             "Unsupported-host fixture unexpectedly supports RiouVariance.");
         string original = "[Shuffle]\nSeed = old\nJoiningWeaponLevel = MatchRole\n";
@@ -587,7 +1594,7 @@ try
     {
         string game = NewGame();
         string host = Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.dll");
-        File.Copy(typeof(SettingsWorkspace).Assembly.Location, host, true);
+        File.Copy(typeof(Program).Assembly.Location, host, true);
         var workspace = SettingsWorkspace.Load(game, () => false);
         Check(workspace.Get("s2.joiningWeaponLevel") == "RiouVariance", "The new S2 default is missing.");
         workspace.Save();
@@ -606,7 +1613,7 @@ try
         var workspace = SettingsWorkspace.Load(game, () =>
         {
             if (++runningChecks == 2)
-                File.Copy(typeof(SettingsWorkspace).Assembly.Location, Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.dll"), true);
+                File.Copy(typeof(Program).Assembly.Location, Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.dll"), true);
             return false;
         });
         workspace.Set("s2.joiningWeaponLevel", "RiouVariance");
@@ -698,7 +1705,7 @@ try
         workspace.SetBoolean("ctb.Enabled", true);
         Reject(() => workspace.Save());
         Check(!File.Exists(Config(game, SettingsCatalog.AtbFile)), "Unsupported CTB settings were written.");
-        File.Copy(typeof(SettingsWorkspace).Assembly.Location,
+        File.Copy(typeof(Program).Assembly.Location,
             Path.Combine(game, "BepInEx", "plugins", "SuikodenRandomizer.S1BattlePreview.dll"));
         Reject(() => workspace.Save());
         Check(!File.Exists(Config(game, SettingsCatalog.AtbFile)), "Older preview accepted CTB settings.");

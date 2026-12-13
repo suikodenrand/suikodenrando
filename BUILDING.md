@@ -1,6 +1,8 @@
-# Building Stars of Destiny 0.14.6
+# Building Stars of Destiny 1.0.2
 
-This guide builds randomizer **0.14.6** and launcher **1.0.7**. The matching source is tagged [v0.14.6](https://github.com/suikodenrand/suikodenrando/tree/v0.14.6).
+This checkout builds randomizer **1.0.2**, launcher **1.0.2** and the standalone Open World dialogue editor **1.0.2**.
+
+Local builds use manual [launcher update checks](docs/launcher-updates.md) by default. Production builds require the release owner’s trusted public key, reviewed packages and signed update metadata.
 
 Build on Windows x64 from a clean checkout. This repository contains the project source; it does not supply the game, generated game interop assemblies or a personal save. Building does not require changing files in the game installation.
 
@@ -31,7 +33,19 @@ e093f175eaf3734d293ca0a236c652dd7fcc72ea5fa10d7b21103edf12f11c3a
 
 This is a compatibility pin, not a game download. Do not obtain proprietary assemblies from another user's repository. Generate references from your own installation and keep `BepInEx/core`, its private loader runtime and interop output together. The native-facing projects read these references through `GamePath` or `BepInExPath`; they do not copy them into the plugin output.
 
-NuGet access is needed when the SDK's reference packs, runtime packs or project restore inputs are not already cached. The game-facing host and ATB target .NET 6, shared libraries target .NET Standard 2.1, and the standalone Windows launcher targets .NET 10. A .NET 10 SDK can build these targets after restoring their reference packs.
+NuGet access is needed when the SDK's reference packs, runtime packs or project restore inputs are not already cached. The game-facing host targets .NET 6, shared libraries target .NET Standard 2.1, and the standalone Windows launcher targets .NET 10. A .NET 10 SDK can build these targets after restoring their reference packs.
+
+## Generate the local inputs
+
+Use a short, clean Windows checkout. Resource generation was tested with CPython 3.13.7, Pillow 11.0.0, NumPy 2.1.2, UnityPy 1.25.4 and Windows fonts. Install these dependencies into your build environment. Use your own game folder and keep all generated files local.
+
+```powershell
+$game = 'D:\SteamLibrary\steamapps\common\Suikoden I and II HD Remaster'
+python -B eng/restore_inputs.py --game $game
+python -B eng/check_inputs.py
+```
+
+The generator reads the supported game's assembly, metadata, asset bundles and music banks. It uses the [project assets](assets/project/README.md), locally builds the tracker, verifies all 13 hashes in `eng/inputs.json` and refuses to overwrite conflicting files. UnityPy uses 2022.3.28f1 for bundles with no embedded version. The output includes the native save codec and original-game lookup tables. Never commit those outputs. Run the generator again in a new checkout if you change versions.
 
 ## Build the binaries
 
@@ -40,13 +54,19 @@ From the repository root, set your local game path in PowerShell:
 ```powershell
 $game = 'D:\SteamLibrary\steamapps\common\Suikoden I and II HD Remaster'
 dotnet --version
-dotnet build src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj -c Release "-p:GamePath=$game" -p:Version=0.14.6
-dotnet build src/SuikodenRandomizer.S1BattlePreview/SuikodenRandomizer.S1BattlePreview.csproj -c Release "-p:GamePath=$game"
-$atbSha256 = (Get-FileHash src/SuikodenRandomizer.S1BattlePreview/bin/Release/net6.0/SuikodenRandomizer.S1BattlePreview.dll -Algorithm SHA256).Hash.ToLowerInvariant()
-dotnet publish src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:RuntimeFrameworkVersion=10.0.14 "-p:ReviewedAtbSha256=$atbSha256" -o artifacts/0.14.6/launcher
+dotnet build src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj -c Release "-p:GamePath=$game" -p:Version=1.0.2
+dotnet publish src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -o artifacts/1.0.2/launcher
+dotnet publish src/StarsOfDestiny.DialogueEditor/StarsOfDestiny.DialogueEditor.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -o artifacts/1.0.2/editor
+Copy-Item -LiteralPath artifacts/1.0.2/editor/StarsOfDestiny.DialogueEditor.exe -Destination artifacts/1.0.2/launcher
 ```
 
-Apply the global `Version=0.14.6` property to the **unified runtime build only**, matching the production build's version metadata for all four runtime payload DLLs. Build the separate ATB component without that override so it retains **0.15.2**. Publish the launcher separately with its project product version **1.0.7**. Do not carry the unified build's version override into those separate commands.
+Apply the global `Version=1.0.2` property to the **unified runtime build only**, matching the production build's version metadata for all four runtime payload DLLs. Both desktop apps use their own project versions.
+
+For the public release, pass `-PublicArrowMediaDirectory <directory>` to Build-Release.ps1. It requires the approved `10arrows.png` and `item_fanfare.wav` files, verifies their pinned SHA-256 hashes, and embeds them in a separate public build output. Packaging also checks the exact embedded resource inventory and hashes.
+
+Publish into separate clean folders. Each EXE includes its own Windows Desktop runtime, managed assemblies and language resources. Packaging checks both embedded manifests and their declared assets. The launcher installs beside the game EXE. The editor, launcher preferences and runtime notices use the existing `StarsOfDestiny Launcher` directory. Keep the player's `StarsOfDestiny/Suikoden I/Open World/Dialogue.json` out of distributed packages.
+
+To embed the Stars of Destiny tracker pack, add `-p:PopTrackerPackPath=<path-to-StarsOfDestiny-PopTracker.zip>` to the launcher publish or pass `-PopTrackerPackPath` to `Build-Release.ps1`. PopTracker itself remains a separate application.
 
 The combined runtime payload consists of these four files from `src/SuikodenRandomizer.Unified/bin/Release`:
 
@@ -57,25 +77,17 @@ SuikodenRandomizer.Suikoden2.Core.dll
 SuikodenRandomizer.Shared.dll
 ```
 
-ATB builds to `src/SuikodenRandomizer.S1BattlePreview/bin/Release/net6.0/SuikodenRandomizer.S1BattlePreview.dll`. It is a separate optional component. Keep the complete launcher publish folder together, including its private .NET 10 runtime and notices. The game's separate BepInEx `dotnet` folder is not interchangeable with that launcher runtime.
+The launcher and editor use .NET's Windows bundle cache under `%TEMP%\.net` for native components that need extraction. BepInEx continues to use its separate `dotnet` folder. [Microsoft .NET single-file deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview)
 
 The launcher publish target also copies the original core runtime license, core third-party notices and Windows Desktop runtime license into the publish folder. Packaging checks that all three notice files are present.
 
-### Rebuilding optional ATB
+### Archived modes and battle components
 
-The launcher deliberately checks the reviewed ATB binary's SHA-256 before copying it into the plugins tree. A locally rebuilt DLL can have a different hash because build paths and debug metadata can differ, even when its source behavior is unchanged. A clean compile alone does not qualify a new ATB binary for activation.
-
-When producing a custom reviewed ATB build, review/test that binary and pass its hash as `ReviewedAtbSha256` when publishing the matching launcher, as shown above. The build records a validated 64-digit hash in assembly metadata; the launcher continues to require an exact reviewed-binary match. `Build-Release.ps1` computes and passes this property automatically. Without the property, the launcher retains the original reviewed 0.15.2 hash as its default.
-
-Preserve the validation guard; do not turn it into unconditional acceptance of arbitrary DLLs. Keep the reviewed binary and the matching launcher together in a custom package. The published 0.14.3 assets retain the reviewed ATB hash recorded by their manifests.
-
-```powershell
-Get-FileHash src/SuikodenRandomizer.S1BattlePreview/bin/Release/net6.0/SuikodenRandomizer.S1BattlePreview.dll -Algorithm SHA256
-```
+The launcher in this checkout offers Shuffle with optional Permanent Death for both games, Seven Seals for Suikoden I, Plugins Only and Vanilla. Use **Legacy Nuzlocke saves** to open the old separate profile for the selected game. The default packaging path omits the experimental battle DLL, its config and the tuning editor. Archived development builds retain their exact SHA-256 pairing checks. If you supply a custom preview for verification, review it first and publish the matching launcher with its ReviewedAtbSha256 property. The verified preview is excluded from distributions.
 
 ## Run checks
 
-Run the managed check from a checkout with Git, PowerShell 7, the pinned SDK and Python 3.12 or newer. GitHub Actions runs the same command.
+Run the managed check from a checkout with Git, PowerShell 7, the pinned SDK and Python 3.12 or newer. Public CI uses `-PublicChecks` to run the tests that work without a game copy. The full local run also checks the generated input hashes, desktop applications and their tests.
 
 ```powershell
 pwsh -File eng/Check-Quality.ps1
@@ -97,10 +109,10 @@ dotnet run --project tests/StarsOfDestiny.Launcher.Ui.Tests/StarsOfDestiny.Launc
 The UI checks require a Windows desktop environment. The compiled-host metadata checks take the built unified DLL and an output report path:
 
 ```powershell
-dotnet run --project tests/SuikodenRandomizer.Unified.Metadata.Tests/SuikodenRandomizer.Unified.Metadata.Tests.csproj -c Release -- src/SuikodenRandomizer.Unified/bin/Release/SuikodenRandomizer.dll artifacts/0.14.6/metadata-checks.json
+dotnet run --project tests/SuikodenRandomizer.Unified.Metadata.Tests/SuikodenRandomizer.Unified.Metadata.Tests.csproj -c Release -- src/SuikodenRandomizer.Unified/bin/Release/SuikodenRandomizer.dll artifacts/1.0.2/metadata-checks.json
 ```
 
-After rebuilding ATB, the launcher pairing test verifies the build-property hash guard against that actual DLL:
+For separate historical preview work only, the pairing test verifies the build-property guard against a locally reviewed DLL. Set $atbSha256 to its SHA-256 first.
 
 ```powershell
 dotnet run --project tests/StarsOfDestiny.Launcher.AtbBuild.Tests/StarsOfDestiny.Launcher.AtbBuild.Tests.csproj -c Release "-p:ReviewedAtbSha256=$atbSha256" -- src/SuikodenRandomizer.S1BattlePreview/bin/Release/net6.0/SuikodenRandomizer.S1BattlePreview.dll
@@ -118,43 +130,48 @@ Run both runtime fixture projects and both launcher projects listed above. The l
 python -m unittest discover -s packaging/release/tests -v
 ```
 
-The 0.14.6 checks cover S1 save admission and fixed rosters, S2 recruitment, save binding collisions and graphics, launcher settings and installer recovery. Record native playtesting separately. Historical evidence for the joining equipment feature is in the [0.14.4 notes](docs/release-0.14.4.md).
+The 1.0.2 checks cover S1 save admission and fixed rosters, S2 recruitment, save binding collisions and graphics, launcher settings and installer recovery. Record native playtesting separately. Historical evidence for the joining equipment feature is in the [0.14.4 notes](docs/release-0.14.4.md).
 
 For broader native coverage, record these checks separately in each game:
 
 1. Start a disposable new campaign with MatchRole. Compare the original role's starting inventory with its replacement's first join, including consumable counts and equipped state.
 2. Exercise a replacement that cannot wear the original armor or accessory. Confirm a comparable legal substitute can remain equipped and is accepted by the native equipment menu; confirm the replacement's own weapon and runes remain intact.
 3. Change equipment, consume an item, save and reload, then leave/rejoin where the story permits. Confirm no item duplication, restored consumables or equipment reset. Check that changing launcher policy does not rewrite this saved campaign.
-4. Repeat representative joins in Shuffle, FixedChosen and FixedRandom, then test Donor. Load a backed-up pre-0.14.4 campaign and verify its inventory stays unchanged under the legacy policy.
+4. Repeat representative joins in Shuffle with Permanent Death on and off, then test Donor. Load a backed-up pre-0.14.4 campaign and verify its inventory stays unchanged under the legacy policy.
 5. Exercise the normal opening and quick start. Keep saves and all matching campaign sidecars paired; do not remove bindings to force a policy change.
 
-The remaining checklist requires live-game observations. Managed tests and catalog/native static analysis cannot establish that every recruitment script is correct.
+For native campaign verification, use a disposable profile. In both titles, start Shuffle with Permanent Death on, lose a recruited fighter and save. Turn the option off, reload the save and confirm the casualty persists. Then start a fresh ordinary Shuffle and confirm the roster is inactive and protagonist shuffle is available. Launch an existing legacy Nuzlocke fixture and repeat the load check in its original profile. In Seven Seals, start a fresh roster campaign and confirm that a saved Field Exchange campaign still follows recruitment-site rules when loaded. These observations require a game session.
 
 ## Build release packages
 
-`packaging/Build-Release.ps1` orchestrates the source build and packaging without installing into the live game. Its default mode builds binaries. Use `Manual` for the mod-only ZIP or `All` for both that ZIP and the full setup:
+The product version is 1.0.2. Use a clean commit including release notes. Choose fresh output and dependency directories. The PowerShell script checks the game build, approved pickup media and the matching desktop runtimes. Install NSIS 3.11 and put the files listed in `packaging/release/dependencies.json` in the dependency folder or explicitly request `-DownloadDependencies`.
 
 ```powershell
-.\packaging\Build-Release.ps1 -GamePath $game -PackageMode Binaries
-.\packaging\Build-Release.ps1 -GamePath $game -PackageMode Manual -DownloadDependencies -OutputDirectory artifacts/0.14.6-manual
-.\packaging\Build-Release.ps1 -GamePath $game -PackageMode All -DownloadDependencies -MakeNsis 'C:\Tools\NSIS\makensis.exe' -OutputDirectory artifacts/0.14.6-full
+$sha = git rev-parse HEAD
+if (git status --porcelain) { throw 'Use a clean source commit.' }
+$out = Join-Path $PWD 'artifacts/1.0.2'
+$build = @{
+    GamePath = $game
+    OutputDirectory = $out
+    DependenciesDirectory = 'D:\BuildInputs\StarsOfDestiny'
+    MakeNsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
+    SourceCommit = $sha
+    PackageMode = 'All'
+    PublicArrowMediaDirectory = 'artifacts/inputs'
+    PopTrackerPackPath = 'artifacts/inputs/StarsOfDestiny-PopTracker.zip'
+}
+# For a production build, supply the owner's verified public key before building.
+# $build.UpdatePublicKey = $publicKey
+./packaging/Build-Release.ps1 @build
+python -B packaging/release/package_launcher.py --launcher-dir "$out/launcher" --source-commit $sha --output "$out/standalone" --manual-zip "$out/packages/Stars-of-Destiny-1.0.2-Mod-Only-Windows.zip"
+Copy-Item "$out/standalone/Stars-of-Destiny-1.0.2-Launcher-Windows.zip*" "$out/packages"
 ```
 
-The default output root is `artifacts/0.14.6`, with `runtime`, `atb`, `launcher`, `packages` and `dependencies` subfolders. Use `-Dotnet` to select an SDK executable, `-Python` to select Python, `-OutputDirectory` to change the output root, or `-DependenciesDirectory` to use another dependency cache. Use a fresh package output directory for each packaging run; the packager refuses to overwrite an existing staged package or target a game installation.
+A build without the trusted public key is for local qualification only. Never distribute a test key. Review hashes, source commit, included licenses, both desktop applications and all four runtime DLLs. Compare the standalone launcher with the other two distributions. On disposable game copies, check install, repair from an older version, uninstall, configuration and save retention, and actual signed update handoff and restart. Run the [signing procedure](docs/launcher-updates.md#for-release-maintainers) with the standalone ZIP included. Confirm the signature, payload lengths and all three package digests before publishing. Keep signing material outside Git. The public artifacts must come from the reviewed, tagged commit. Different build environments can produce different bytes.
 
-`-DownloadDependencies` explicitly permits fetching the pinned upstream inputs. Without it, the required dependency files must already be in the cache with matching hashes. The manual package needs the pinned Suikoden Fix archive. The full setup also needs the pinned BepInEx archive and three corresponding source archives; it distributes their verified extracted source folders, not nested ZIP files. Packaging pins are recorded in `packaging/release/dependencies.json`. Do not substitute a current bleeding-edge loader and label it the tested 0.14.6 bundle.
+## Reproduce historical public downloads
 
-`-StageOnly` can validate and assemble the full setup's payload without compiling its NSIS EXE. It does not constitute qualification of a finished installer.
-
-For already built binaries, the Python packager can also be invoked directly. This example downloads missing pinned inputs into an ignored cache and creates a manual ZIP in a fresh output directory:
-
-```powershell
-python packaging/release/build.py --mode manual --runtime-dir src/SuikodenRandomizer.Unified/bin/Release --atb-dll src/SuikodenRandomizer.S1BattlePreview/bin/Release/net6.0/SuikodenRandomizer.S1BattlePreview.dll --launcher-dir artifacts/0.14.6/launcher --dependencies .cache/release-dependencies --output artifacts/manual-package-0.14.6 --download-dependencies --reviewed-atb-sha256 $atbSha256
-```
-
-Use `--mode setup --makensis <path-to-makensis.exe>` for just the full setup or `--mode all` for setup and the manual ZIP. `--stage-only` skips NSIS compilation. Pass the same reviewed ATB hash used when publishing the matching launcher.
-
-## Produce the public downloads
+Use the packaging scripts from the corresponding historical source tag for r3 and r4. Those releases used a folder-based launcher payload.
 
 For **0.14.6-r4**, build the four runtime DLLs from the revision 4 source tag using the unified runtime build command above. Use the verified battle preview from the revision 3 setup and the complete launcher folder from that setup. Package both downloads with the same reviewed battle preview hash.
 

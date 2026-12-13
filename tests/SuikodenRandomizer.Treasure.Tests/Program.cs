@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SuikodenRandomizer.Core.Avatars;
+using SuikodenRandomizer.Core.Discovery;
+using SuikodenRandomizer.Core.OpenWorld;
 using SuikodenRandomizer.Core.Treasure;
 
 internal static class Program
@@ -23,6 +25,100 @@ internal static class Program
     {
         var tests = new (string Name, Action Run)[]
         {
+            ("Reusable talisman plan is unique, deterministic, early and replaces ordinary consumables", () =>
+            {
+                foreach (int index in Enumerable.Range(0, 1000))
+                {
+                    string seed = "talisman-" + index;
+                    foreach (var travel in new[] { SealTravel.Free, SealTravel.Progressive })
+                    {
+                        var old = new LiberationSealPlan(seed, false, travel);
+                        var shops = new OpenWorldShopPlan(seed, variety: true, reusableTalisman: true);
+                        foreach (var shop in OpenWorldShopPlan.OriginalShops())
+                            foreach (bool shuffle in new[] { false, true })
+                                Check(!shops.Stock(shop.Stock, shop.Index, shuffle, shuffle).Contains((byte)73), "Consumable survived on a shelf.");
+                        foreach (bool shuffle in new[] { false, true })
+                        {
+                            byte[] drops = { 73, 5, 25, 10, 0, 0 };
+                            new OpenWorldDropPlan(seed, true).Apply("test", drops, shuffle, false);
+                            Check(drops[0] != 73 && drops[2] != 73 && drops[1] == 5 && drops[3] == 10, "Consumable survived or drop rate changed.");
+                        }
+                        var plan = new LiberationSealPlan(seed, false, travel, true);
+                        var replay = new LiberationSealPlan(seed, false, travel, true);
+                        Check(old.EscapeTalismanChest == null && old.Chests.SequenceEqual(plan.Chests), "Legacy placement changed.");
+                        Check(plan.EscapeTalismanChest != null && plan.EscapeTalismanChest == replay.EscapeTalismanChest, "Placement is missing or unstable.");
+                        foreach (var treasure in new TreasureShuffleProfile?[] { null, TreasureShuffleProfile.Create(seed) })
+                        {
+                            var rewards = plan.Rewards(treasure);
+                            Check(S1TreasureCatalog.Chests.Count(c => rewards.PartyItems(c) == LiberationSealPlan.EscapeTalisman) == 1, "Not exactly one talisman.");
+                            Check(S1TreasureCatalog.Chests.All(c => rewards.InventoryItem(c) != 73) && rewards.VaultReward != 73, "Consumable survived in reward pool.");
+                        }
+                    }
+                }
+            }),
+            ("Wider talisman location uses independent seed stream and keeps legacy chests", () =>
+            {
+                foreach (var travel in new[] { SealTravel.Free, SealTravel.Progressive })
+                {
+                    int early = 0;
+                    var locations = new HashSet<string>();
+                    var areas = new HashSet<string>();
+                    var boats = new Dictionary<string, int>();
+                    var cores = new Dictionary<string, int>();
+                    for (int index = 0; index < 10000; index++)
+                    {
+                        string seed = "talisman-v2-" + index;
+                        var old = new LiberationSealPlan(seed, false, travel, true, true);
+                        var plan = new LiberationSealPlan(seed, false, travel, true, true, true);
+                        var restored = new LiberationSealPlan(seed, false, travel, true, true, EscapeTalismanState.Parse("talisman-v2:none").WidePlacement);
+                        var chest = plan.EscapeTalismanChest!;
+                        Check(old.EscapeTalismanChest!.AreaName is "Mt. Seifu" or "Mt. Tigerwolf" &&
+                            old.EscapeTalismanChest == new LiberationSealPlan(seed, false, travel, true, true, EscapeTalismanState.Parse("talisman-v1:none").WidePlacement).EscapeTalismanChest,
+                            "Legacy talisman moved.");
+                        Check(chest == restored.EscapeTalismanChest && LiberationSealPlan.EligibleChests.Contains(chest) &&
+                            old.Chests.SequenceEqual(plan.Chests) &&
+                            old.FortressSeal == plan.FortressSeal && old.CourierChest == plan.CourierChest &&
+                            chest != LiberationSealPlan.ExtraChest(seed) && !plan.TravelKeys.Values.Contains(chest) &&
+                            !plan.Chests.Any(c => c.Bank == chest.FlagIndex && c.Mask == chest.FlagMask),
+                            "Talisman placement changed another seed roll or collided.");
+                        Check(S1TreasureCatalog.Chests.Count(c => plan.Rewards(null).PartyItems(c) == LiberationSealPlan.EscapeTalisman) == 1, "Wrong talisman count.");
+                        if (travel == SealTravel.Progressive)
+                        {
+                            var boat = plan.TravelKeys[SealJourney.Boat];
+                            var core = plan.TravelKeys[SealJourney.Flight];
+                            Check(plan.TravelKeys[SealJourney.Pass] == old.TravelKeys[SealJourney.Pass] &&
+                                old.TravelKeys[SealJourney.Boat].AreaName == "Great Forest" &&
+                                old.TravelKeys[SealJourney.Flight].AreaName == "Toran Lake Castle" &&
+                                plan.TravelKeys.SequenceEqual(restored.TravelKeys) &&
+                                plan.TravelKeys.Values.Distinct().Count() == 3 &&
+                                SealJourney.WideBoatCandidate(boat) && SealJourney.WideCoreCandidate(core), "Travel placement or dependency drift.");
+                            foreach (var key in plan.TravelKeys.Values)
+                                Check(!plan.Chests.Any(c => c.Bank == key.FlagIndex && c.Mask == key.FlagMask) &&
+                                    key != LiberationSealPlan.ExtraChest(seed), "Travel key collision.");
+                            var boatHint = SealJourney.Conversation(SealJourney.Boat, boat, false);
+                            var windHint = SealJourney.Conversation(SealJourney.Flight, core, false);
+                            Check(boatHint != windHint && !boatHint.Contains(SealJourney.Boat) && !windHint.Contains(SealJourney.Flight),
+                                "Travel clues are identical or reveal an item by name.");
+                            if (SealJourney.WideBoatCandidate(core))
+                                Check(windHint.Contains("wind") || windHint.Contains("gust"), "A walking-route core lost its wind clue.");
+                            boats[boat.AreaName] = boats.GetValueOrDefault(boat.AreaName) + 1;
+                            cores[core.AreaName] = cores.GetValueOrDefault(core.AreaName) + 1;
+                        }
+                        else Check(plan.TravelKeys.Count == 0 && old.TravelKeys.Count == 0, "Free travel gained keys.");
+                        if (chest.AreaName is "Mt. Seifu" or "Mt. Tigerwolf") early++;
+                        areas.Add(chest.AreaName);
+                        locations.Add(chest.LocationId);
+                    }
+                    if (travel == SealTravel.Progressive)
+                    {
+                        Check(boats.Count == 4 && cores.Count == 7, "Failed to reach every reviewed new area.");
+                        Console.WriteLine("Boat License: " + string.Join(", ", boats.OrderBy(k => k.Key).Select(k => $"{k.Key}: {k.Value}")));
+                        Console.WriteLine("Wind Rune Core: " + string.Join(", ", cores.OrderBy(k => k.Key).Select(k => $"{k.Key}: {k.Value}")));
+                    }
+                    Check(early > 0 && early < 5000 && areas.Count > 10, "Placement did not spread over the journey.");
+                    Console.WriteLine($"{travel}: {early}/10000 starter trail, {10000-early}/10000 elsewhere; {locations.Count} locations in {areas.Count} areas.");
+                }
+            }),
             ("Catalog contains exactly 136 ordinary chest flags and 132 shuffle locations", () =>
             {
                 Check(S1TreasureCatalog.Chests.Count == 136, "Wrong ordinary chest count.");
