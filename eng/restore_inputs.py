@@ -1,4 +1,4 @@
-"""Prepare reviewed v1.0.1 inputs offline from a supported game and project resources."""
+"""Prepare reviewed v1.0.1 inputs offline from the supported game and included MIT assets."""
 import argparse
 from hashlib import sha256
 import json
@@ -115,21 +115,54 @@ def tracker(resources):
         return (root / 'pack.zip').read_bytes()
 
 
-def restore(game, project):
+PROJECT = ROOT / 'assets/project'
+ANNOTATIONS = 'd9fe8107d8b99eec2787af4b56c11cccbf32fa1407813bc59012608f1e563eb3'
+
+
+def soundtrack(gallery, catalog, annotations):
+    labels = {(row['Game'], row['Bank']): row for row in gallery}
+    expected = {(row['Game'], row['Bank']) for row in catalog}
+    if len(annotations) != len(expected) or {(r['Game'], r['Bank']) for r in annotations} != expected:
+        raise ValueError('Unexpected soundtrack bank inventory')
+    rows = []
+    for item in annotations:
+        key = item['Game'], item['Bank']
+        row = dict(labels.get(key, dict(Game=key[0], Bank=key[1], Title='', GalleryTitle='',
+                                       Usage='', GalleryNumber=None, Evidence='')))
+        for field, value in item.items():
+            if field in ('Game', 'Bank'):
+                continue
+            if field in row:
+                raise ValueError('Annotation overrides gallery field ' + field)
+            if isinstance(value, dict):
+                game, bank, column = value['gallery']
+                if (game, bank) not in labels or column not in ('Title', 'GalleryTitle', 'Usage'):
+                    raise ValueError('Unknown gallery reference')
+                value = labels[game, bank][column]
+            row[field] = value
+        rows.append(row)
+    return (json.dumps(rows, ensure_ascii=False, indent=2) + '\n').replace('\n', '\r\n').encode()
+
+
+def restore(game):
+    data = (PROJECT / 'MusicSoundtrack.annotations.json').read_bytes().replace(b'\r\n', b'\n')
+    annotations = json.loads(checked(data, ANNOTATIONS, 'soundtrack annotations'))
     values = {}
     for name, pin in PINS.items():
         if pin['origin'] == 'project':
-            value = (project / Path(name).name).read_bytes()
+            value = (PROJECT / Path(name).name).read_bytes()
             values[name] = checked(value, pin['sha256'], name)
     from game_resources import generate
 
     binary, metadata = native_inputs(game)
     music = catalog(game)
     generated = generate(binary, metadata, game / DATA, json.loads(music))
+    generated['MusicSoundtrack.json'] = soundtrack(
+        json.loads(generated['MusicDescriptions.json']), json.loads(music), annotations)
     generated['NativeSaveCodec.cs'] = codec(metadata)
     generated['MusicCatalog.json'] = music
     for name, pin in PINS.items():
-        if pin['origin'] in ('donor', 'gallery', 'banks', 'metadata'):
+        if pin['origin'] in ('donor', 'gallery', 'banks', 'metadata', 'annotations'):
             values[name] = checked(generated.pop(Path(name).name), pin['sha256'], name)
     if generated:
         raise ValueError('Unexpected generated resources')
@@ -161,6 +194,4 @@ def restore(game, project):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game', type=Path, required=True, help='Supported game root, read only')
-    parser.add_argument('--project', type=Path, required=True, help='Directory of four original project resources')
-    args = parser.parse_args()
-    restore(args.game, args.project)
+    restore(parser.parse_args().game)

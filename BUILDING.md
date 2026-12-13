@@ -37,14 +37,7 @@ NuGet access is needed when the SDK's reference packs, runtime packs or project 
 
 This candidate builds without any previous Stars of Destiny download or installation. The original v1.0.1 tag still contains earlier code. See [provenance](releases/1.0.1/SOURCE.md) and the [resource inventory](REDISTRIBUTION.md).
 
-**Four project files remain external.** Put the exact original files below in a separate, flat directory outside this checkout. See the [individual review](RESOURCE-REVIEW.md) and [production SHA-256 targets](eng/inputs.json).
-
-| Private project input | Use |
-| --- | --- |
-| `MusicSoundtrack.json` | Curated Music Manager metadata in its production CRLF encoding |
-| `stars-emblem.ico` | Original launcher icon |
-| `10arrows.png` | Original pickup image |
-| `item_fanfare.wav` | Original pickup sound |
+**No private project files are required.** The [project assets](assets/project/README.md) supply the exact launcher icon, pickup image and fanfare plus the Music Manager soundtrack annotations under the [project MIT license](LICENSE). The resource builder combines those annotations with your local English gallery to generate MusicSoundtrack.json in its original order and CRLF encoding. See the [individual review](RESOURCE-REVIEW.md) and [production SHA-256 targets](eng/inputs.json).
 
 Use PowerShell 7 and short paths on Windows. Ordinary source checks need only Python 3.12+. Prepare resources using CPython 3.13.7 with Pillow 11.0.0, NumPy 2.1.2, UnityPy 1.25.4 and matching Windows fonts. Use a dedicated environment for these build tools. The archive includes no third-party Python packages. Verify the final hashes even with the same package versions.
 
@@ -59,8 +52,7 @@ Keep the following paths under your supported game root. The two Unity bundles a
 ```powershell
 python eng/check_release.py
 $game = Read-Host 'Full path to the supported game folder'
-$project = Read-Host 'Full path to the four original project files'
-python -B eng/restore_inputs.py --game $game --project $project
+python -B eng/restore_inputs.py --game $game
 python eng/check_release.py --inputs
 $media = (Resolve-Path artifacts/inputs).Path
 $tracker = Join-Path $media 'StarsOfDestiny-PopTracker.zip'

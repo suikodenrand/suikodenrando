@@ -24,7 +24,7 @@
     "sha256": "6ff7754d2acda2b18611caf1e140da999fe1c245798420e172545577806fe485"
   },
   "src/StarsOfDestiny.Launcher/Tools/Music/Manager/Data/MusicSoundtrack.json": {
-    "origin": "project",
+    "origin": "annotations",
     "sha256": "0c695b52a48fb06a18d92f77d8ae17f345509e85b9b8920fd1f6bae520a11638"
   },
   "src/StarsOfDestiny.Launcher/stars-emblem.ico": {

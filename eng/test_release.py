@@ -2,7 +2,7 @@ import unittest
 from collections import Counter
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from restore_inputs import PINS, checked, native_inputs, catalog, loop_flag
+from restore_inputs import PINS, checked, native_inputs, catalog, loop_flag, soundtrack
 from check_release import ROOT, check
 
 
@@ -39,7 +39,7 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_independent_inputs(self):
         self.assertEqual(Counter(item['origin'] for item in PINS.values()),
-                         dict(project=4, relief=1, donor=4, gallery=1, metadata=1, banks=1, tracker=1))
+                         dict(project=3, annotations=1, relief=1, donor=4, gallery=1, metadata=1, banks=1, tracker=1))
         for item in PINS.values():
             self.assertEqual(set(item), {'origin', 'sha256'})
             with self.assertRaises(ValueError):
@@ -70,6 +70,25 @@ class ReleaseChecks(unittest.TestCase):
             (root / 'GameAssembly.dll').write_bytes(b'wrong build')
             with self.assertRaises(ValueError):
                 native_inputs(root)
+
+    def test_included_assets(self):
+        for path in ('10arrows.png', 'item_fanfare.wav', 'stars-emblem.ico',
+                     'MusicSoundtrack.annotations.json', 'LICENSE'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                check(lambda name: b'changed' if name == 'assets/project/' + path else (ROOT/name).read_bytes())
+
+    def test_soundtrack(self):
+        import json
+        bank = dict(Game='S1', Bank='example')
+        label = dict(bank, Title='Test')
+        item = dict(bank, EffectiveTitle={'gallery': ['S1', 'example', 'Title']})
+        result = soundtrack([label], [bank], [item])
+        self.assertIn(b'\r\n', result)
+        self.assertEqual(json.loads(result)[0]['EffectiveTitle'], 'Test')
+        for invalid in ([], [item, item], [dict(item, Title='override')],
+                        [dict(item, EffectiveTitle={'gallery': ['S1', 'missing', 'Title']})]):
+            with self.assertRaises(ValueError):
+                soundtrack([label], [bank], invalid)
 
     def test_tag(self):
         with self.assertRaises(ValueError):

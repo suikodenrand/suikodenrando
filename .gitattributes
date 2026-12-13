@@ -18,3 +18,5 @@ packaging/release/defaults/** -text
 packaging/release/nexus-templates/** text eol=lf
 
 eng/*.cs.in text eol=lf
+
+assets/project/*.wav binary

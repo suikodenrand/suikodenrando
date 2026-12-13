@@ -10,8 +10,10 @@ import tempfile
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from restore_inputs import ROOT, PINS
+from restore_inputs import ROOT, PINS, ANNOTATIONS
 
+MEDIA = {'assets/project/' + Path(path).name: pin['sha256']
+         for path, pin in PINS.items() if pin['origin'] == 'project'}
 RECORD = 'releases/1.0.1/'
 RELEASE = 'packaging/release/'
 TAG = '5290703f6ddb9d6e492c3b77fa6d15f4f8ddf424'
@@ -58,13 +60,18 @@ def check(read, tag=None, *, exact=False):
     require(digest(text(RELEASE+'dependencies.json').encode()) ==
             '40213d96ef7d3e570f2b1312ccae968c575b7fbb20ae429a78723e2d1a0cd402', 'upstream pins')
     require(digest(text('eng/inputs.json').encode()) ==
-            '8e1de9aa6f701fbcb92444839728758d2e8933b98dc1957387a19530203d6b9a', 'resource inventory')
+            '35e65289787c667f9a2647d4779145032d5790ef4c4121e02370cb6f6b9692d9', 'resource inventory')
     require(digest(text('eng/field_positions.json').encode()) ==
             '55f8661f9c098f42d8eef24a8e84e2da98b0c54e54cb9ae0172f4b9b71106425', 'game field positions')
     require(digest(text('eng/game_resources.py').encode()) ==
             '1e7cc541f71ec2125467449f1040cff8e53a72f241cd114ae5f124c255c72132', 'game resource builder')
     require(digest(text('tools/s1_open_world/flight_relief.py').encode()) ==
             'a8ff7421be38b748eae8f783fde77899f97689541e1bf273b5fdd16aa6ec413a', 'survey renderer')
+    for path, pin in MEDIA.items():
+        require(digest(read(path)) == pin, 'project asset ' + path)
+    require(digest(text('assets/project/MusicSoundtrack.annotations.json').encode()) == ANNOTATIONS,
+            'soundtrack annotations')
+    require(read('assets/project/LICENSE') == read('LICENSE'), 'project asset license')
     for path, strings in {
         'src/SuikodenRandomizer.Unified/UnifiedPlugin.cs': [f'const string Version = "{v}"'],
         'src/SuikodenRandomizer.Plugin/Runtime/BuildCompatibility.cs': [GAME],
@@ -103,7 +110,7 @@ def check(read, tag=None, *, exact=False):
     # This is a release snapshot. Compare the full set of reviewed production inputs.
     for path, pin in json.loads(read(RECORD+'source-files.json')).items():
         data = read(path)
-        if not path.startswith((RELEASE+'licenses/', RELEASE+'defaults/')):
+        if path not in MEDIA and not path.startswith((RELEASE+'licenses/', RELEASE+'defaults/')):
             data = data.replace(b'\r\n', b'\n')
         require(data and (not exact or digest(data) == pin), 'source missing or changed: ' + path)
     return v, expected
@@ -207,7 +214,11 @@ def main():
                 require(path.is_relative_to(ROOT) and path.is_file(), 'unexpected source path ' + name)
                 require(z.read(name).replace(b'\r\n', b'\n') == path.read_bytes().replace(b'\r\n', b'\n'),
                         'source mismatch ' + name)
-                require(not name.lower().endswith(('.dll', '.exe', '.pdb', '.zip', '.pem', '.log', '.dat', '.wav')),
+                if name in MEDIA:
+                    require(digest(z.read(name)) == MEDIA[name], 'unapproved media bytes ' + name)
+                    continue
+                require(not name.lower().endswith(('.dll', '.exe', '.pdb', '.zip', '.pem', '.log', '.dat',
+                                                   '.wav', '.ico', '.bundle')),
                         'unexpected source asset ' + name)
             check(z.read, 'v'+v, exact=True)
             require(not set(PINS).intersection(z.namelist()), 'local inputs in source')
