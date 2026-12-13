@@ -121,7 +121,7 @@ internal sealed partial class MainForm
             UpdateTarget.RequireClosed();
             UpdateTarget.ValidateGame(_gameFolder);
             UpdateTarget.ValidateReceipt(_gameFolder, UpdatePackage.Setup, LauncherVersion);
-            update.StartSetup(_openWithShell);
+            update.StartSetup(_gameFolder, _openWithShell);
             string pending = PendingUpdateFile;
             if (!File.Exists(pending)) File.WriteAllText(pending, update.Version.ToString());
         }

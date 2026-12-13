@@ -88,7 +88,6 @@ internal sealed partial class MainForm : Form
             SelectCampaign();
         };
         ApplyTheme();
-        ConfigureUpdates();
         _tabs.SelectedIndexChanged += (_, _) =>
         {
             if (_loading || _workspace is null) return;
@@ -125,6 +124,8 @@ internal sealed partial class MainForm : Form
             }
             else LoadInstallation(_folder.Text);
         };
+        // Verify any pending Setup receipt only after Shown has selected the installation.
+        ConfigureUpdates();
     }
 
     private void LoadInstallation(string folder)

@@ -157,15 +157,18 @@ try
     Check(File.ReadAllBytes(download.Path).SequenceEqual(data) && handler.Requests.Count == 4, "signature and hashes before promotion");
     if (OperatingSystem.IsWindows()) Check(File.ReadAllText(download.Path + ":Zone.Identifier").Contains("ZoneId=3"), "Windows internet origin mark");
     int starts = 0;
-    download.StartSetup(info =>
+    string selectedFolder = Path.GetFullPath(Path.Combine(scratch, "Second copy of the game"));
+    await Reject<ArgumentException>(() => { download.StartSetup("relative", _ => starts++); return Task.CompletedTask; }, "no relative installation target");
+    download.StartSetup(selectedFolder, info =>
     {
-        Check(info.FileName == download.Path && info.UseShellExecute && info.Arguments.Length == 0, "interactive setup handoff, no silent flags");
+        Check(info.FileName == download.Path && info.UseShellExecute && info.Arguments == "/D=" + selectedFolder,
+            "interactive setup keeps the verified game folder with spaces and uses no silent flags");
         starts++;
     });
     var manualDownload = await Download(UpdatePackage.Manual);
-    await Reject<InvalidOperationException>(() => { manualDownload.StartSetup(_ => starts++); return Task.CompletedTask; }, "ZIP cannot be launched");
+    await Reject<InvalidOperationException>(() => { manualDownload.StartSetup(selectedFolder, _ => starts++); return Task.CompletedTask; }, "ZIP cannot be launched");
     File.WriteAllBytes(download.Path, new byte[data.Length]);
-    await Reject<InvalidDataException>(() => { download.StartSetup(_ => starts++); return Task.CompletedTask; }, "recheck just before handoff");
+    await Reject<InvalidDataException>(() => { download.StartSetup(selectedFolder, _ => starts++); return Task.CompletedTask; }, "recheck just before handoff");
     Check(starts == 1, "no unintended process request");
     var valid = handler.Respond;
     var invalidSignature = new byte[signature.Length];

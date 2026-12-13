@@ -51,6 +51,7 @@ Page custom MaintenancePage LeaveMaintenancePage
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TEXT "Stars of Destiny is ready.$\r$\n$\r$\nUse the launcher to choose settings. First modded launch can take several minutes and needs internet access."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\StarsOfDestiny.Launcher.exe"
+!define MUI_FINISHPAGE_RUN_PARAMETERS '--game-path "$INSTDIR"'
 !define MUI_FINISHPAGE_RUN_TEXT "Open Stars of Destiny Launcher"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipFinishForUninstall

@@ -63,9 +63,11 @@ public sealed class UpdateClient : IDisposable
             Version = version;
         }
 
-        public void StartSetup(Action<System.Diagnostics.ProcessStartInfo> start)
+        public void StartSetup(string gameFolder, Action<System.Diagnostics.ProcessStartInfo> start)
         {
             if (Package != UpdatePackage.Setup) throw new InvalidOperationException("ZIP updates are manual.");
+            if (!System.IO.Path.IsPathFullyQualified(gameFolder) || gameFolder.IndexOfAny(['"', '\r', '\n']) >= 0)
+                throw new ArgumentException("Select the installed game folder.", nameof(gameFolder));
             UpdateStorage.RequirePlain(Path);
             // Keep Windows write/delete sharing disabled through the launch request.
             using var stream = File.Open(Path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -74,6 +76,8 @@ public sealed class UpdateClient : IDisposable
             start(new System.Diagnostics.ProcessStartInfo(Path)
             {
                 UseShellExecute = true,
+                // NSIS requires /D to be the final, unquoted argument, including spaces.
+                Arguments = "/D=" + System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(gameFolder)),
                 WorkingDirectory = System.IO.Path.GetDirectoryName(Path)!
             });
         }

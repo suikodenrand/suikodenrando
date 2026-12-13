@@ -7,6 +7,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,6 +41,59 @@ internal static partial class Program
                 })
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(data)) });
+        }
+    }
+
+    private static void CheckUpdateRestart(Type type, string root)
+    {
+        var installed = new Version(type.Assembly.GetName().Version!.ToString(3));
+        string game = Path.Combine(root, "Second copy");
+        string prefs = Path.Combine(root, "restart-test");
+        string updates = Path.Combine(prefs, "Updates");
+        string support = Path.Combine(game, "StarsOfDestiny Setup");
+        Directory.CreateDirectory(updates);
+        Directory.CreateDirectory(support);
+        File.WriteAllText(Path.Combine(game, "Suikoden I and II HD Remaster.exe"), "fixture");
+        string pending = Path.Combine(updates, "pending-" + Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(Path.GetFullPath(game).ToUpperInvariant()))) + ".txt");
+        var hashes = new Dictionary<string, string>();
+        foreach (string file in new[] { "StarsOfDestiny.Launcher.exe", "StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe",
+            "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.dll", "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Core.dll",
+            "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Shared.dll", "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Suikoden2.Core.dll" })
+        {
+            string path = Path.Combine(game, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Copy(type.Assembly.Location, path);
+            hashes.Add(file, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))));
+        }
+        string receipt = Path.Combine(support, "update-install.json");
+        File.WriteAllBytes(receipt, JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            schema = "stars-install-v1",
+            package = "Setup",
+            version = installed.ToString(),
+            hashes
+        }));
+        CheckRestart(installed, $"Updated to {installed}. Installed files verified.");
+        CheckRestart(new Version(installed.Major, installed.Minor, installed.Build + 1),
+            $"Setup did not complete. Still running {installed}.");
+        File.AppendAllText(Path.Combine(game, "StarsOfDestiny.Launcher.exe"), "changed");
+        CheckRestart(installed, "Update incomplete. Check Updates or run Repair before playing.");
+
+        void CheckRestart(Version expected, string message)
+        {
+            File.WriteAllText(pending, expected.ToString());
+            var opened = new List<ProcessStartInfo>();
+            using var form = (Form)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null,
+                new object?[] { game, (Action<ProcessStartInfo>)opened.Add, null, false, prefs }, null)!;
+            form.ShowInTaskbar = false;
+            form.Opacity = 0;
+            form.Show();
+            var wait = Stopwatch.StartNew();
+            while (File.Exists(pending) && wait.Elapsed.TotalSeconds < 10) Application.DoEvents();
+            Check(!File.Exists(pending) && opened.Count == 0 && Field<Label>(form, "_status").Text == message,
+                "Expected post-update receipt status on the first Shown event: " + message);
+            form.Close();
         }
     }
 

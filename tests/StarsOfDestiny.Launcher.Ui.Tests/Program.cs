@@ -73,6 +73,8 @@ internal static partial class Program
             Passed("Both header links request their intended browser addresses before game setup");
             CheckUpdateDialog(type, game, appearance);
             Passed("Update alerts, dialog controls, release link and skip preference work offline");
+            CheckUpdateRestart(type, game);
+            Passed("Restart verifies the selected installation and reports completed, cancelled and altered updates");
             Call(form, "LoadInstallation", game);
             var workspace = Field<SettingsWorkspace>(form, "_workspace");
             var seed = Field<TextBox>(form, "_seed");
