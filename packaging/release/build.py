@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable 1.0.3 release assembler. It never installs into a game folder."""
+"""Portable 1.0.4 release assembler. It never installs into a game folder."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '1.0.3'
+VERSION = '1.0.4'
 PACKAGE_REVISION = None
 SETUP_REVISION = None
 LAUNCHER_VERSION = VERSION

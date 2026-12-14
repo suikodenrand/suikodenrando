@@ -152,6 +152,7 @@ public sealed class C_VARIA_DAT { public byte level; public ushort now_hp; }
 public static class OldSrcBase
 {
     public static Game game_work = new();
+    public static SYS_WORK sys_work => game_work.sys_work;
     public static Global global_work = new();
     public static int Rolls, NextRow;
     public static int get_rand_maxlimit(int limit) { Rolls++; return Math.Clamp(NextRow, 0, limit); }
@@ -197,6 +198,7 @@ public sealed class BATTLE_DATA : UnityEngine.Object
 }
 public sealed class SYS_WORK : UnityEngine.Object
 {
+    public MACHICON mcon = new();
     public Il2CppStructArray<byte> yobi = new(1);
     public BATTLE_DATA? battle_data;
 }
@@ -270,7 +272,55 @@ public sealed class MONSTER_DATA : UnityEngine.Object
     public Il2CppStructArray<byte> item_prob = new(3);
 }
 public sealed class PARTY_ITEM { public byte item_no, use_cnt; }
-public sealed class HAVE2_DATA { public byte kind, no; }
+public sealed class UNI_DATA : UnityEngine.Object { public int NameID = 1; }
+public sealed class HAVE2_DATA
+{
+    public byte kind, no;
+    public UNI_DATA? union_data = new();
+}
+public sealed class MACHICON
+{
+    public int ano, vno;
+    public EVENTCON econ = new();
+}
+public sealed class EVENTCON
+{
+    public int mno;
+    public Il2CppReferenceArray<COMMAND_LINE> coml = new(2);
+}
+public sealed class COMMAND_LINE
+{
+    public int cno, cmdIdx;
+    public Il2CppStructArray<byte> command = new(0);
+}
+namespace EventOverlayClass
+{
+    public sealed class Overlay_AddItem2
+    {
+        public MACHICON mcon = OldSrcBase.sys_work.mcon;
+        public byte cno;
+        public Il2CppStructArray<byte> para = new(4);
+        public sealed class ADD_ITEM2_EV { public ADD_ITEM_WIN ai_win = new(); }
+        public sealed class ADD_ITEM_WIN
+        {
+            public byte add_item_no, add_use_cnt, wflg;
+            public UNI_DATA? get_item;
+        }
+        public void AI2EV_SetItem(ADD_ITEM2_EV ev)
+        {
+            var win = ev.ai_win;
+            var row = BootProgram.GetTakaraItemTableData(mcon.ano, mcon.vno);
+            for (int i = 0; i < row.Count; i++)
+            {
+                var item = row[i];
+                if (item.kind == 255 || item.no == 255) break;
+                if (item.no != win.add_item_no || ((item.kind ^ win.add_use_cnt) & 0x70) != 0) continue;
+                win.get_item = item.union_data;
+                return;
+            }
+        }
+    }
+}
 public sealed class NestData<T> { public Il2CppSystem.Collections.Generic.List<T> data = new(); }
 public sealed class IMPORT_GAME_DATA : UnityEngine.Object
 {

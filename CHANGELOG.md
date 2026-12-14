@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Fixed shuffled chest freezes in Suikoden II and addressed an intermittent save loading crash. See the [changes and upgrade instructions](docs/release-1.0.4.md).
+
 ## 1.0.3
 
 - Fixed a Windows Setup failure when temporary copies of bundled source files exceeded the Windows path limit in a Steam library.

@@ -53,7 +53,7 @@ class StandaloneChecks(unittest.TestCase):
     def test_standalone_matches_mod_only_and_signing_contract(self):
         self.write_manual()
         result = self.package()
-        self.assertEqual('Stars-of-Destiny-1.0.3-Launcher-Windows.zip', result['name'])
+        self.assertEqual('Stars-of-Destiny-1.0.4-Launcher-Windows.zip', result['name'])
         path = self.output / result['name']
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         self.assertEqual(digest, result['sha256'])

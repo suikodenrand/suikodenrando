@@ -44,15 +44,15 @@ const string s1Namespace = "SuikodenRandomizer.AvatarPlugin";
 const string s2Namespace = "SuikodenRandomizer.Suikoden2Plugin";
 const string bootstrap = unifiedNamespace + ".UnifiedPlugin";
 Version assemblyVersion = md.GetAssemblyDefinition().Version;
-Require("combined assembly version 1.0.3", assemblyVersion == new Version(1, 0, 3, 0));
+Require("combined assembly version 1.0.4", assemblyVersion == new Version(1, 0, 3, 0));
 var plugins = Attributed("BepInEx.BepInPlugin");
 Require("exactly one BepInEx bootstrap", plugins.SequenceEqual(new[] { bootstrap }));
 var pluginAttribute = types[bootstrap].GetCustomAttributes().Single(h => AttributeType(h) == "BepInEx.BepInPlugin");
 var pluginArguments = md.GetBlobReader(md.GetCustomAttribute(pluginAttribute).Value);
-Require("BepInEx bootstrap retains GUID and version 1.0.3", pluginArguments.ReadUInt16() == 1
+Require("BepInEx bootstrap retains GUID and version 1.0.4", pluginArguments.ReadUInt16() == 1
     && pluginArguments.ReadSerializedString() == "agilen.starsofdestiny"
     && !string.IsNullOrEmpty(pluginArguments.ReadSerializedString())
-    && pluginArguments.ReadSerializedString() == "1.0.3");
+    && pluginArguments.ReadSerializedString() == "1.0.4");
 Require("exactly one BasePlugin subclass", types.Count(p => TypeName(p.Value.BaseType) == "BepInEx.Unity.IL2CPP.BasePlugin") == 1);
 Require("exactly one Unity frame/UI component", types.Where(p => TypeName(p.Value.BaseType) == "UnityEngine.MonoBehaviour").Select(p => p.Key).SequenceEqual(new[] { "SuikodenRandomizer.Unified.UnifiedOverlay" }));
 Require("standalone UI drivers excluded", !types.ContainsKey("SuikodenRandomizer.AvatarPlugin.AvatarOverlay") && !types.ContainsKey("SuikodenRandomizer.Suikoden2Plugin.Gsd2Driver"));
@@ -282,8 +282,17 @@ foreach (var (facade, runtime) in new[] {
         Calls(runtime + ".SaveStoryRules", "SuikodenRandomizer.Core.Discovery.StoryRandomizerRules", "Store") &&
         Calls(runtime + ".RestoreStoryRules", "SuikodenRandomizer.Core.Discovery.StoryRandomizerRules", "Load"));
 }
-Require("Suikoden II chest shuffle is attached to the native treasure getter and reads the saved option",
-    Hooks(s2Namespace, "GSD2", "Gsd2CampaignChests", "BootProgram", "GetTakaraItemTableData") &&
+string s2Rows = s2Namespace + ".Gsd2NativeData";
+Require("Suikoden II character reference writes call the IL2CPP collector barrier and retain both wrappers",
+    Calls(s2Rows + ".Store", "Il2CppInterop.Runtime.IL2CPP", "il2cpp_gc_wbarrier_set_field") &&
+    calls.Count(c => c.Caller == s2Rows + ".Store" && c.Owner == "System.GC" && c.Name == "KeepAlive") == 2);
+Require("Suikoden II native character data, equipment, load and roster projections use the checked reference store",
+    new[] { "Gsd2NativeData.Characters", "Gsd2NativeData.Variable", "Gsd2NativeData.Arms", "Gsd2FighterRecord.CreateNative",
+        "Gsd2Runtime.Publish", "Gsd2Runtime.ReconcileFixedParty", "Gsd2Runtime.CompleteNativeNewGame" }
+    .All(method => Calls(s2Namespace + "." + method, s2Rows, "Store")));
+Require("Suikoden II chest shuffle binds the resolved pickup and leaves the original lookup intact",
+    Hooks(s2Namespace, "GSD2", "Gsd2CampaignChests", "EventOverlayClass.Overlay_AddItem2", "AI2EV_SetItem") &&
+    !Hooks(s2Namespace, "GSD2", "Gsd2CampaignChests", "BootProgram", "GetTakaraItemTableData") &&
     Calls(s2Namespace + ".Gsd2CampaignChests.Postfix", s2Namespace + ".Gsd2Runtime", "get_ShuffleStoryChests"));
 Require("Open World binds all five independent recruit options in the installed host",
     new[] { "ShuffleRecruitRunes", "ShuffleRecruitEquipment", "ShuffleRecruitItems", "ShuffleRecruitStats", "ShuffleRecruitWeaponLevels" }

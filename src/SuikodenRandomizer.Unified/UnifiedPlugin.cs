@@ -22,7 +22,7 @@ internal enum PanelView { Full, Compact, Hidden }
 public sealed class UnifiedPlugin : BasePlugin
 {
     public const string PluginGuid = "agilen.starsofdestiny";
-    public const string Version = "1.0.3";
+    public const string Version = "1.0.4";
     internal static readonly ActiveGameRouter Router = new();
     internal static readonly GameUiCoordinator Ui = new(Router);
     internal static ManualLogSource HostLog = null!;

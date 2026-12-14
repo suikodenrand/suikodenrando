@@ -201,7 +201,7 @@ internal sealed partial class Gsd2Runtime
             foreach (var assignment in Profile.Assignments)
                 if (!KeepCanonical(assignment.Key, assignment.Value))
                 {
-                    next.c_varia_dat[assignment.Key] = Gsd2NativeData.Variable(starts.c_varia_dat[assignment.Value]);
+                    Gsd2NativeData.Store(next.c_varia_dat, assignment.Key, Gsd2NativeData.Variable(starts.c_varia_dat[assignment.Value]));
                     rollRecruit?.Invoke(assignment.Value, next.c_varia_dat[assignment.Key]);
                     InitializeJoiningWeapon(next.c_varia_dat[assignment.Key], assignment.Key, assignment.Value,
                         starts.c_varia_dat[assignment.Key].buki_lv, weaponInitializations);
@@ -407,8 +407,8 @@ internal sealed partial class Gsd2Runtime
             if (Profile.Mode != "Shuffle")
                 row[1] = (byte)((row[1] & ~0x60) | (_baseline.ckd_info[role][1] & 0x60));
             next.ckd_info[role] = row;
-            next.c_kotei_dat[role] = Gsd2NativeData.Fixed(_baseline.c_kotei_dat[KeepCanonical(role, donor) ? role : donor]);
-            arms[role] = Gsd2NativeData.Arm(_originalArms[KeepCanonical(role, donor) ? role : donor]);
+            Gsd2NativeData.Store(next.c_kotei_dat, role, Gsd2NativeData.Fixed(_baseline.c_kotei_dat[KeepCanonical(role, donor) ? role : donor]));
+            Gsd2NativeData.Store(arms, role, Gsd2NativeData.Arm(_originalArms[KeepCanonical(role, donor) ? role : donor]));
         }
         var previous = game.chara_data; var previousNames = game.c_teg_dat.name; var previousArms = game.arms_data;
         var namesPointer = names.Pointer;
@@ -461,13 +461,13 @@ internal sealed partial class Gsd2Runtime
             if (!prior.Assignments.ContainsKey(role))
                 _canonicalRoles[role] = Gsd2FighterRecord.Capture(next.c_varia_dat[role]);
         foreach (int departed in prior.Assignments.Keys.Where(role => !nextAssignments.Assignments.ContainsKey(role)))
-            next.c_varia_dat[departed] = _canonicalRoles[departed].CreateNative();
+            Gsd2NativeData.Store(next.c_varia_dat, departed, _canonicalRoles[departed].CreateNative());
         foreach (var assignment in nextAssignments.Assignments)
         {
             if (!prior.Assignments.TryGetValue(assignment.Key, out int old) || old != assignment.Value)
             {
-                next.c_varia_dat[assignment.Key] = (KeepCanonical(assignment.Key, assignment.Value)
-                    ? _canonicalRoles[assignment.Key] : _fighters[assignment.Value]).CreateNative();
+                Gsd2NativeData.Store(next.c_varia_dat, assignment.Key, (KeepCanonical(assignment.Key, assignment.Value)
+                    ? _canonicalRoles[assignment.Key] : _fighters[assignment.Value]).CreateNative());
                 InitializeJoiningWeapon(next.c_varia_dat[assignment.Key], assignment.Key, assignment.Value,
                     _canonicalRoles[assignment.Key].WeaponLevel, weaponInitializations, riouReference);
                 RememberFirstEquipment(assignment.Key, assignment.Value,

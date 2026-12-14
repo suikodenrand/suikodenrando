@@ -1,12 +1,12 @@
-Stars of Destiny 1.0.3 - Mod-only Manual Windows Release
+Stars of Destiny 1.0.4 - Mod-only Manual Windows Release
 Windows x64 / Steam Suikoden I & II HD Remaster
 
 The binarySourceCommits entry in payload-manifest.json identifies the
 source revisions when supplied by the release build.
 
 BUNDLED
-Combined randomizer 1.0.3
-Launcher and dialogue editor 1.0.3 with private Windows Desktop .NET 10.0.14 runtimes
+Combined randomizer 1.0.4
+Launcher and dialogue editor 1.0.4 with private Windows Desktop .NET 10.0.14 runtimes
 Suikoden Fix upstream release 1.5.2b
 Fresh mod configuration files and manual instructions
 

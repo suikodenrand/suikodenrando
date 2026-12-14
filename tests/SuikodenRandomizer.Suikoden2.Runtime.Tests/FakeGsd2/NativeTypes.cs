@@ -15,10 +15,16 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
         public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_data).GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
-    public class Il2CppReferenceArray<T> : NativeObject, IEnumerable<T> where T : class
+    public class Il2CppReferenceArray<T> : NativeObject, IEnumerable<T>, Il2CppInterop.Runtime.IReferenceSlots where T : class
     {
         private readonly T[] _data;
         public Il2CppReferenceArray(int count) { _data = new T[count]; }
+        public int BarrierWrites { get; private set; }
+        void Il2CppInterop.Runtime.IReferenceSlots.Put(int index, object value)
+        {
+            _data[index] = (T)value;
+            BarrierWrites++;
+        }
         public int Count => _data.Length;
         public T this[int index] { get => _data[index]; set => _data[index] = value; }
         public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_data).GetEnumerator();
@@ -27,11 +33,7 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 }
 namespace Il2CppSystem.Collections.Generic { public class List<T> : System.Collections.Generic.List<T> { } }
 
-public abstract class NativeObject
-{
-    private static long _next;
-    public IntPtr Pointer { get; } = new IntPtr(Interlocked.Increment(ref _next));
-}
+public abstract class NativeObject : Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase { }
 public sealed class MACHICON : NativeObject { }
 public sealed class PARTY_ITEM : NativeObject
 {

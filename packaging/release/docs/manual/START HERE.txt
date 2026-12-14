@@ -1,6 +1,6 @@
-STARS OF DESTINY 1.0.3 - MOD-ONLY MANUAL WINDOWS PACKAGE
+STARS OF DESTINY 1.0.4 - MOD-ONLY MANUAL WINDOWS PACKAGE
 Suikoden I & II HD Remaster | Steam | Windows x64
-Launcher 1.0.3
+Launcher 1.0.4
 Choose Discord in the launcher to open the community server invite.
 
 UPDATES
@@ -113,7 +113,7 @@ Manual undo uses the backup you made and this mod package's file list.
 Redistributed-component notices are in StarsOfDestiny Manual/Licenses and
 in StarsOfDestiny Launcher. BepInEx is obtained separately from its publisher.
 
-This is the 1.0.3 release package. Wider campaign, encounter and Unite
+This is the 1.0.4 release package. Wider campaign, encounter and Unite
 playtesting is still needed. S1 chest shuffle remains experimental. Riou-based joining
 weapons have managed regression coverage, with native first-join playtesting
 pending. Local scan results do not establish Nexus acceptance or replace

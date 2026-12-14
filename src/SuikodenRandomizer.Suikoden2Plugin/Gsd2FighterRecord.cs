@@ -36,10 +36,19 @@ internal sealed class Gsd2FighterRecord
     {
         var result = new Gsd2FighterRecord
         {
-            Level = value.level, Experience = value.exp, HitPoints = value.now_hp, MaximumHitPoints = value.max_hp,
-            MagicPoints = Copy(value.mp), Parameters = Copy(value.para), WeaponLevel = value.buki_lv, WeaponRune = value.buki_mon,
-            Runes = Copy(value.mon_eqp), Armor = Copy(value.bogu_eqp), FinishingBlows = value.todome,
-            Items = new byte[value.item_eqp.Count], ItemUses = new byte[value.item_eqp.Count]
+            Level = value.level,
+            Experience = value.exp,
+            HitPoints = value.now_hp,
+            MaximumHitPoints = value.max_hp,
+            MagicPoints = Copy(value.mp),
+            Parameters = Copy(value.para),
+            WeaponLevel = value.buki_lv,
+            WeaponRune = value.buki_mon,
+            Runes = Copy(value.mon_eqp),
+            Armor = Copy(value.bogu_eqp),
+            FinishingBlows = value.todome,
+            Items = new byte[value.item_eqp.Count],
+            ItemUses = new byte[value.item_eqp.Count]
         };
         for (int i = 0; i < result.Items.Length; i++) { result.Items[i] = value.item_eqp[i].item_no; result.ItemUses[i] = value.item_eqp[i].use_cnt; }
         result.Validate(); return result;
@@ -53,12 +62,21 @@ internal sealed class Gsd2FighterRecord
     internal GSD2.C_VARIA_DAT CreateNative()
     {
         Validate(); var items = new Il2CppReferenceArray<GSD2.PARTY_ITEM>(3);
-        for (int i = 0; i < 3; i++) items[i] = new GSD2.PARTY_ITEM { item_no = Items[i], use_cnt = ItemUses[i] };
+        for (int i = 0; i < 3; i++) Gsd2NativeData.Store(items, i, new GSD2.PARTY_ITEM { item_no = Items[i], use_cnt = ItemUses[i] });
         return new GSD2.C_VARIA_DAT
         {
-            level = Level, exp = Experience, now_hp = HitPoints, max_hp = MaximumHitPoints,
-            mp = Native(MagicPoints), para = Native(Parameters), buki_lv = WeaponLevel, buki_mon = WeaponRune,
-            mon_eqp = Native(Runes), bogu_eqp = Native(Armor), item_eqp = items, todome = FinishingBlows
+            level = Level,
+            exp = Experience,
+            now_hp = HitPoints,
+            max_hp = MaximumHitPoints,
+            mp = Native(MagicPoints),
+            para = Native(Parameters),
+            buki_lv = WeaponLevel,
+            buki_mon = WeaponRune,
+            mon_eqp = Native(Runes),
+            bogu_eqp = Native(Armor),
+            item_eqp = items,
+            todome = FinishingBlows
         };
     }
 }

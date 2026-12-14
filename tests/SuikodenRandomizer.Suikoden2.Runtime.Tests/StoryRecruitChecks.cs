@@ -45,6 +45,7 @@ internal static partial class Program
 
     private static IEnumerable<(string Name, Action Run)> StoryRecruitChecks()
     {
+        yield return ("SOD-030 reference arrays preserve 85 rows and equipment across 30 bound Shuffle loads", ReferenceLoadChecks);
         foreach (string mode in new[] { "Shuffle", "FixedChosen", "FixedRandom" })
             foreach (string equipmentPolicy in new[] { "MatchRole", "Donor" })
                 yield return ("S2 " + mode + "/" + equipmentPolicy + " seeded recruit kits preserve story and earned state", () =>
