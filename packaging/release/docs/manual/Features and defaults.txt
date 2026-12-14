@@ -1,8 +1,8 @@
-STARS OF DESTINY 1.0.2 - MOD-ONLY PACKAGE FEATURES AND DEFAULTS
+STARS OF DESTINY 1.0.3 - MOD-ONLY PACKAGE FEATURES AND DEFAULTS
 
 COMPONENTS
-Combined randomizer       1.0.2
-Windows launcher          1.0.2, self-contained Windows x64
+Combined randomizer       1.0.3
+Windows launcher          1.0.3, self-contained Windows x64
 Suikoden Fix              upstream release 1.5.2b (plugin reports 1.5.2)
 BepInEx                   REQUIRED SEPARATELY: 6.0.0-be.697, Unity IL2CPP x64
 Loader .NET runtime      Supplied by the external BepInEx package, not this ZIP

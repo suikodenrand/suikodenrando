@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>SuikodenRandomizer.Suikoden2.Core</AssemblyName>
     <RootNamespace>SuikodenRandomizer.Core.Suikoden2</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../SuikodenRandomizer.Core/SeededShuffle.cs" Link="SeededShuffle.cs" />

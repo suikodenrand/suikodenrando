@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Fixed a Windows Setup failure when temporary copies of bundled source files exceeded the Windows path limit in a Steam library.
+- Gameplay and campaign rules are unchanged from 1.0.2. See the [hotfix and upgrade instructions](docs/release-1.0.3.md).
+
 ## 1.0.2
 
 - Added launcher update checks and signed package verification. Install this version conventionally when upgrading from 1.0.1.

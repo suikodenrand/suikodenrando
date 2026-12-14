@@ -18,18 +18,18 @@ ManifestDPIAware true
   !error "OUTPUT_EXE must name the full installer output."
 !endif
 !ifndef DISTRIBUTION_VERSION
-  !define DISTRIBUTION_VERSION "1.0.2"
+  !define DISTRIBUTION_VERSION "1.0.3"
 !endif
 
 !define GAME_EXE "Suikoden I and II HD Remaster.exe"
 !define DEFAULT_GAME_DIR "$PROGRAMFILES32\Steam\steamapps\common\Suikoden I and II HD Remaster"
 Name "Stars of Destiny ${DISTRIBUTION_VERSION}"
 OutFile "${OUTPUT_EXE}"
-VIProductVersion "1.0.2.0"
+VIProductVersion "1.0.3.0"
 VIAddVersionKey /LANG=1033 "ProductName" "Stars of Destiny"
 VIAddVersionKey /LANG=1033 "FileDescription" "Stars of Destiny ${DISTRIBUTION_VERSION} Full Setup"
-VIAddVersionKey /LANG=1033 "ProductVersion" "1.0.2"
-VIAddVersionKey /LANG=1033 "FileVersion" "1.0.2.0"
+VIAddVersionKey /LANG=1033 "ProductVersion" "1.0.3"
+VIAddVersionKey /LANG=1033 "FileVersion" "1.0.3.0"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Stars of Destiny project contributors"
 VIAddVersionKey /LANG=1033 "CompanyName" "Stars of Destiny"
 

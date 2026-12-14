@@ -1,4 +1,4 @@
-STARS OF DESTINY 1.0.2 - MOD-ONLY MANUAL UPGRADE
+STARS OF DESTINY 1.0.3 - MOD-ONLY MANUAL UPGRADE
 
 Read this before copying into any game folder with existing mods or saves.
 This ZIP does not run conflict checks, back up replaced files or merge CFGs.

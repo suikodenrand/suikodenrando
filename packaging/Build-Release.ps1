@@ -30,7 +30,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $callerLocation = $ExecutionContext.SessionState.Path
 $game = $callerLocation.GetUnresolvedProviderPathFromPSPath($GamePath)
 if (-not $OutputDirectory) {
-    $buildFolder = 'artifacts/1.0.2'
+    $buildFolder = 'artifacts/1.0.3'
     $OutputDirectory = Join-Path $repo $buildFolder
 }
 $output = $callerLocation.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -107,7 +107,7 @@ try {
     if ((& $Dotnet --version).Trim() -ne '10.0.403') { throw 'Use the .NET SDK version pinned in global.json: 10.0.403.' }
     $common = @('-c', 'Release', '--disable-build-servers', '-m:1', '-p:BuildInParallel=false', '-p:RestoreDisableParallel=true', '-p:NuGetAudit=false')
     Invoke-Dotnet (@('build', 'src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj',
-        '-p:Version=1.0.2', "-p:GamePath=$game") + $media + $common)
+        '-p:Version=1.0.3', "-p:GamePath=$game") + $media + $common)
     foreach ($name in @('SuikodenRandomizer.dll', 'SuikodenRandomizer.Core.dll', 'SuikodenRandomizer.Suikoden2.Core.dll', 'SuikodenRandomizer.Shared.dll')) {
         Copy-Item -LiteralPath (Join-Path $repo "$runtimeBin/$name") -Destination (Join-Path $runtime $name)
     }
@@ -136,12 +136,12 @@ try {
         & $Python @arguments
         if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE." }
     }
-    $report = [ordered]@{version='1.0.2'; packageMode=$PackageMode; runtime=$runtime;
+    $report = [ordered]@{version='1.0.3'; packageMode=$PackageMode; runtime=$runtime;
         launcher=$launcher; sourceCommit=$SourceCommit; gameModified=$false; published=$false}
     if ($UpdatePublicKey) {
         $report.updatePublicKey = $UpdatePublicKey
         $report.supportedGame = $expectedGame
     }
     [IO.File]::WriteAllText((Join-Path $output 'release-build.json'), ($report | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
-    Write-Output "Built Stars of Destiny 1.0.2 in $output"
+    Write-Output "Built Stars of Destiny 1.0.3 in $output"
 } finally { Pop-Location }

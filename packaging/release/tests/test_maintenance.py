@@ -72,7 +72,7 @@ class SetupMaintenanceTests(unittest.TestCase):
             write(self.stage,path,data)
             records.append({'path':path,'sha256':hashlib.sha256(data).hexdigest()})
         (self.stage/'payload-manifest.json').write_text(json.dumps({
-            'schema':'stars-full-package-v1','packageVersion':'1.0.2',
+            'schema':'stars-full-package-v1','packageVersion':'1.0.3',
             'gameAssemblySha256':hashlib.sha256(b'game build').hexdigest(),'files':records}), encoding='utf-8')
         for name in ('Install.ps1', 'Maintenance.ps1'):
             shutil.copyfile(HERE/name,self.stage/name)

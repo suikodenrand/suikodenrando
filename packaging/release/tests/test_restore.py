@@ -73,6 +73,42 @@ class RestoreTests(unittest.TestCase):
         self.restore()
         self.assertEqual(len(list(self.receipt.parent.iterdir())), 2)
 
+    def test_long_license_recovery_accepts_old_mirrors_and_checks_compact_backups(self):
+        # Keep a legacy mirrored backup just under MAX_PATH. The real, longer
+        # timestamped transaction puts both New and Original over the limit.
+        root = self.receipt / 'Original'
+        prefix = 'StarsOfDestiny Setup\\Licenses\\Source\\'
+        suffix = '\\SameName.cs'
+        width = 256 - len(str(root)) - 1 - len(prefix) - len(suffix)
+        self.assertGreater(width, 0)
+        targets = [prefix + letter * width + suffix for letter in ('A', 'B')]
+        for i, target in enumerate(targets):
+            old, new = bytes([10+i]), bytes([20+i])
+            self.operation(target, old, new, current=new, backup=old)
+            self.assertEqual(len(str(root / target)), 256)
+        self.journal('complete')
+        self.restore()
+        undo, = (p for p in self.receipt.parent.iterdir() if p != self.receipt)
+        backups = list((undo / 'Original').glob('item-*'))
+        self.assertEqual(len(backups), 2)
+        self.assertFalse((undo / 'New').exists())
+        for i, target in enumerate(targets):
+            self.assertGreaterEqual(len(str(undo / 'New' / target)), 260)
+            self.assertEqual((self.game / target).read_bytes(), bytes([10+i]))
+        saved = backups[0].read_bytes()
+        backups[0].write_bytes(b'changed')
+        self.assertIn('missing or changed in the backup', self.restore(receipt=undo, success=False))
+        backups[0].write_bytes(saved)
+        # Model power loss between moving the original and installing the replacement.
+        record = undo / 'transaction.json'
+        journal = json.loads(record.read_bytes())
+        journal['status'] = 'applying'
+        record.write_text(json.dumps(journal), encoding='utf-8')
+        (self.game / targets[0]).unlink()
+        self.restore(receipt=undo, tool=undo / 'Recover.ps1')
+        for i, target in enumerate(targets):
+            self.assertEqual((self.game / target).read_bytes(), bytes([20+i]))
+
     def test_changed_game_removes_new_files_and_preserves_incompatible_originals(self):
         added = r'StarsOfDestiny Setup\added.txt'
         replaced = r'StarsOfDestiny Setup\replaced.txt'

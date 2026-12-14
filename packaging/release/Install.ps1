@@ -280,7 +280,7 @@ function Read-PackageManifest {
         throw 'The package manifest is missing or invalid. Run the complete setup executable again.'
     }
     $manifest = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-    if ($manifest.schema -ne 'stars-full-package-v1' -or $manifest.packageVersion -ne '1.0.2' -or
+    if ($manifest.schema -ne 'stars-full-package-v1' -or $manifest.packageVersion -ne '1.0.3' -or
         $manifest.gameAssemblySha256 -notmatch '^[0-9a-fA-F]{64}$' -or -not $manifest.files) {
         throw 'The package manifest is missing or invalid. Run the complete setup executable again.'
     }
@@ -427,6 +427,24 @@ function Write-TransactionRecord([string]$Path, $Record) {
     else { [IO.File]::Move($pending, $Path) }
 }
 
+function Get-TransactionFile([string]$Folder, [string]$Target, [switch]$Restore) {
+    # A valid game path may exceed Windows PowerShell's limits once the
+    # transaction prefix is added. Leave room for the 248-character directory
+    # limit as well as MAX_PATH. Only shorten private working copies.
+    $mirrored = [IO.Path]::Combine($Folder, $Target)
+    if ($mirrored.Length -lt 248) { return $mirrored }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($Target.ToUpperInvariant())
+        $id = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '')
+    } finally { $sha.Dispose() }
+    $short = Join-Path $Folder "item-$id"
+    # Earlier receipts always mirror the target. Both layouts are subject
+    # to the caller's path, link and original-content hash checks.
+    if ($Restore -and $null -eq (Get-FileSystemItem $short)) { return $mirrored }
+    return $short
+}
+
 function Install-Plan([object[]]$Plan, [string]$Root, [string]$ExpectedBuildHash) {
     $backupRoot = Join-Path $Root 'SRR-Backups'
     $null = Assert-PlainPath $backupRoot $true
@@ -443,7 +461,7 @@ function Install-Plan([object[]]$Plan, [string]$Root, [string]$ExpectedBuildHash
     try {
         foreach ($entry in $Plan) {
             if ($null -eq $entry.Source) { continue }
-            $copy = Join-Path $staged $entry.Target
+            $copy = Get-TransactionFile $staged $entry.Target
             $folder = [IO.Path]::GetDirectoryName($copy)
             $null = Assert-PlainPath $folder $true
             $null = [IO.Directory]::CreateDirectory($folder)
@@ -491,7 +509,7 @@ function Install-Plan([object[]]$Plan, [string]$Root, [string]$ExpectedBuildHash
         Write-Host "Standalone recovery: powershell -ExecutionPolicy Bypass -File `"$recoveryScript`" -GamePath `"$Root`" -RestoreTransaction `"$transaction`""
         foreach ($entry in $Plan) {
             $target = Join-Path $Root $entry.Target
-            $backup = Join-Path $original $entry.Target
+            $backup = Get-TransactionFile $original $entry.Target
             $existing = Assert-PlainPath $target $false
             if (($null -eq $existing) -ne ($null -eq $entry.OriginalHash) -or
                 ($null -ne $existing -and (Get-Hash $target) -ine $entry.OriginalHash)) {
@@ -508,7 +526,7 @@ function Install-Plan([object[]]$Plan, [string]$Root, [string]$ExpectedBuildHash
             }
             if ($null -ne $entry.Source) {
                 $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
-                [IO.File]::Move((Join-Path $staged $entry.Target), $target)
+                [IO.File]::Move((Get-TransactionFile $staged $entry.Target), $target)
                 $operation.Installed = $true
             }
         }
@@ -606,7 +624,7 @@ function Get-RestorePlan([string]$Transaction, [string]$Root, [string]$CurrentGa
         }
         $source = $null
         if ($null -ne $entry.originalHash) {
-            $source = Join-Path (Join-Path $transaction 'Original') $target
+            $source = Get-TransactionFile (Join-Path $transaction 'Original') $target -Restore
             if ($null -eq (Assert-PlainPath $source $false) -or (Get-Hash $source) -ine $entry.originalHash) {
                 throw "A previous file is missing or changed in the backup. $target"
             }
@@ -697,7 +715,7 @@ try {
         Assert-GameBuild $assembly $expectedGameHash
         $payload = @(Get-PayloadFiles $manifest)
         $plan = @(Get-InstallPlan $payload $folder)
-        Write-Host 'Required components: BepInEx, combined randomizer 1.0.2, launcher, and Suikoden Fix.'
+        Write-Host 'Required components: BepInEx, combined randomizer 1.0.3, launcher, and Suikoden Fix.'
         Write-Host 'Existing settings are preserved. Fresh settings start with chest shuffle disabled.'
     }
     $loaderCount = @($plan | Where-Object { $_.Target -match '^(?:dotnet|BepInEx\\core)\\' -or $_.Target -in @('winhttp.dll','doorstop_config.ini','.doorstop_version','changelog.txt') }).Count
@@ -742,7 +760,7 @@ try {
             Write-Host 'Recovery complete. Previous loader and plugin binaries for the old game build remain in their backups.'
         } elseif ($RestoreTransaction) { Write-Host 'Previous installation files restored.' }
         elseif ($Mode -eq 'Repair') { Write-Host 'Stars of Destiny repaired.' }
-        else { Write-Host 'Stars of Destiny 1.0.2 installed.' }
+        else { Write-Host 'Stars of Destiny 1.0.3 installed.' }
         Write-Host "Undo this transaction using StarsOfDestiny Setup\Restore.cmd -TransactionPath `"$transaction`""
     }
     if ($Mode -eq 'Repair' -and -not $NonInteractive) {
