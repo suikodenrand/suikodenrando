@@ -1,0 +1,93 @@
+name: Bug report
+description: Report a crash, progression problem, wrong result, visual issue, or launcher bug.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a Stars of Destiny problem! Please report one problem per issue.
+
+        In the launcher, click **Report a Bug**. This opens this form and the **Bug Reports** folder in File Explorer. Attach the dated ZIP from the session where the problem happened. It includes the available game and randomizer logs and a Report.txt with the affected seed, build, and settings.
+
+        If you restarted the game afterward, choose the older ZIP by its session date and time. GitHub issues and attachments are public.
+
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - Suikoden I
+        - Suikoden II
+        - Launcher or installation
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Campaign mode
+      options:
+        - Shuffle
+        - Seven Seals (Open World)
+        - Permanent Death / legacy Nuzlocke
+        - Plugins Only
+        - Vanilla
+        - Other or not applicable
+    validations:
+      required: true
+
+  - type: input
+    id: build
+    attributes:
+      label: Stars of Destiny version
+      description: Shown in the launcher and in Report.txt inside the diagnostic ZIP.
+      placeholder: "1.0.4 (Private Playtest P1 r7)"
+    validations:
+      required: true
+
+  - type: input
+    id: seed
+    attributes:
+      label: Campaign seed
+      description: Use the exact affected seed from Report.txt. Enter Unknown or N/A if it is unavailable or this is a launcher issue.
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe what you saw and what you expected to happen.
+      placeholder: "The Rune menu froze when I selected Water on the hero. I expected to see the spell list."
+    validations:
+      required: true
+
+  - type: textarea
+    id: where
+    attributes:
+      label: Where and how can we reproduce it?
+      description: Include the town, room, battle, cutscene, or menu, steps to reach the problem, and whether it happens every time or after reloading.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostic ZIP (required)
+      description: |
+        Click Report a Bug in the launcher and drag the ZIP from the Bug Reports folder into this box. Pick the date and time of the affected play session. The archive includes the available BepInEx, Shuffler, Unity and crash/hang diagnostics. If the game or launcher never opened and there are no logs, explain that here.
+      placeholder: "Drop the StarsOfDestiny-...zip file here."
+    validations:
+      required: true
+
+  - type: textarea
+    id: setup
+    attributes:
+      label: Additional settings and mods
+      description: Include important options such as difficulty, chest shuffle, shuffled protagonist or Permanent Death, and other installed mods if relevant.
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video
+      description: Attach a screenshot or short clip if it helps show the problem.
