@@ -5,11 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a Stars of Destiny problem! Please report one problem per issue.
+        Please report one problem per issue. Tell us what happened and how we can reproduce it.
 
-        In the launcher, click **Report a Bug**. This opens this form and the **Bug Reports** folder in File Explorer. Attach the dated ZIP from the session where the problem happened. It includes the available game and randomizer logs and a Report.txt with the affected seed, build, and settings.
-
-        If you restarted the game afterward, choose the older ZIP by its session date and time. GitHub issues and attachments are public.
+        **A diagnostic ZIP is optional.** You can submit this report without any attachments. GitHub issues and attachments are public, so review anything you share for personal information.
 
   - type: dropdown
     id: game
@@ -40,8 +38,8 @@ body:
     id: build
     attributes:
       label: Stars of Destiny version
-      description: Shown in the launcher and in Report.txt inside the diagnostic ZIP.
-      placeholder: "1.0.4 (Private Playtest P1 r7)"
+      description: Look for the version number in the launcher title bar. Enter Unknown if you can't open the launcher.
+      placeholder: "1.0.4"
     validations:
       required: true
 
@@ -49,7 +47,7 @@ body:
     id: seed
     attributes:
       label: Campaign seed
-      description: Use the exact affected seed from Report.txt. Enter Unknown or N/A if it is unavailable or this is a launcher issue.
+      description: Enter the seed for the affected campaign if you know it. Otherwise, enter Unknown or N/A.
     validations:
       required: true
 
@@ -73,12 +71,12 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Diagnostic ZIP (required)
+      label: Diagnostic ZIP (optional)
       description: |
-        Click Report a Bug in the launcher and drag the ZIP from the Bug Reports folder into this box. Pick the date and time of the affected play session. The archive includes the available BepInEx, Shuffler, Unity and crash/hang diagnostics. If the game or launcher never opened and there are no logs, explain that here.
-      placeholder: "Drop the StarsOfDestiny-...zip file here."
+        To share logs, choose **Report a Bug** in the launcher. Drag the ZIP from the **Bug Reports** folder into this box. Check the date and time to make sure it’s from the session when the problem happened. It can include logs, your campaign seed and settings.
+      placeholder: "Drop a ZIP here or leave this field blank."
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: setup
