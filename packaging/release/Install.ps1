@@ -26,6 +26,7 @@ $desktopFiles = @($launcherExe, "$launcherFolder\$dialogueExe",
     "$launcherFolder\dotnet10-WindowsDesktop-LICENSE.txt")
 $supportFolder = 'StarsOfDestiny Setup'
 $fixDll = 'Suikoden_Fix.dll'
+$shuffleAnimationDll = 'ShuffleAnimations.dll'
 $configNames = @(
     'agilen.suikoden.recruitment_randomizer.cfg'
     'agilen.suikoden2.recruitment_randomizer.cfg'
@@ -210,6 +211,7 @@ function Assert-NoDuplicatePlugins([string]$Root) {
         'agilen.suikoden.recruitment_randomizer' = "$canonical\SuikodenRandomizer.dll"
         'agilen.suikoden2.recruitment_randomizer' = "$canonical\$legacyDll"
         'agilen.suikoden1.battle-preview' = "$base\$atbDll"
+        'stars.private.shuffleanimations' = "$base\$shuffleAnimationDll"
         'd3xMachina.suikoden_fix' = "$base\$fixDll"
     }
     $pending = New-Object 'System.Collections.Generic.Stack[string]'
@@ -227,6 +229,9 @@ function Assert-NoDuplicatePlugins([string]$Root) {
                 if ($directory -ine $base -or $child.PSIsContainer -or $linked) {
                     throw "Move this duplicate or linked ATB DLL outside BepInEx\plugins. $($child.FullName)"
                 }
+            }
+            if ($child.Name -ieq $shuffleAnimationDll -and ($directory -ine $base -or $child.PSIsContainer -or $linked)) {
+                throw "Move this duplicate or linked Shuffle Animations DLL outside BepInEx\plugins. $($child.FullName)"
             }
             if ($child.Name -ieq $fixDll -and ($directory -ine $base -or $child.PSIsContainer -or $linked)) {
                 throw "Move this duplicate or linked Suikoden Fix DLL outside BepInEx\plugins. $($child.FullName)"
@@ -248,7 +253,7 @@ function Assert-NoDuplicatePlugins([string]$Root) {
                         # Dependencies and a plugin declaration can serialize the same ID.
                         if ($null -eq $declared) { $declared = @(Get-DeclaredPluginIds $image $Root) }
                         if ($declared -ccontains $marker) {
-                            throw "Move this duplicate or renamed randomizer, ATB, or Fix plugin outside BepInEx\plugins. $($child.FullName)"
+                            throw "Move this duplicate or renamed randomizer, animation, ATB, or Fix plugin outside BepInEx\plugins. $($child.FullName)"
                         }
                     }
                 }
@@ -259,7 +264,7 @@ function Assert-NoDuplicatePlugins([string]$Root) {
 
 function Assert-TargetName([string]$Target) {
     $allowed = $Target -in @('.doorstop_version', 'changelog.txt', 'doorstop_config.ini', 'winhttp.dll',
-        $activeAtb, $dormantAtb, $launcherExe, "BepInEx\plugins\$fixDll") -or
+        $activeAtb, $dormantAtb, $launcherExe, "BepInEx\plugins\$fixDll", "BepInEx\plugins\$shuffleAnimationDll") -or
         $Target -match '^(?:dotnet|BepInEx\\core)\\[^\\]+$' -or
         ($pluginNames | ForEach-Object { "$pluginFolder\$_" }) -contains $Target -or
         ($configNames | ForEach-Object { "BepInEx\config\$_" }) -contains $Target -or

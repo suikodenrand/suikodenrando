@@ -285,7 +285,8 @@ def common(stage, args, *, setup):
     animation = local_animations(args)
     if animation is not None:
         stage.add(prefix + 'BepInEx/plugins/ShuffleAnimations.dll', animation)
-        stage.add(prefix + 'StarsOfDestiny-LOCAL-RC.txt',
+        local_support = 'StarsOfDestiny Setup/' if setup else 'StarsOfDestiny Manual/'
+        stage.add(prefix + local_support + 'LOCAL-RC.txt',
                   b'Local release candidate with Shuffle Animations 0.4.2. Keep the embedded artwork local. Do not redistribute.\r\n')
     with ZipFile(args.dependencies / FIX) as z:
         data = z.read('Suikoden_Fix.dll')

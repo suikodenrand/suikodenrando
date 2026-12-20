@@ -51,6 +51,8 @@ function Get-UninstallPlan([object[]]$Payload, [string]$Root) {
     }
 
     $knownPlugins = @("$pluginFolder\$legacyDll", $activeAtb, "BepInEx\plugins\$fixDll")
+    $animation = "BepInEx\plugins\$shuffleAnimationDll"
+    if ($Payload.Target -contains $animation) { $knownPlugins += $animation }
     $knownPlugins += $pluginNames | ForEach-Object { "$pluginFolder\$_" }
     $rootPrefix = $Root + '\'
     $keepLoader = -not (Test-BundledLoaderLayout $Payload $Root)

@@ -111,6 +111,25 @@ class SetupMaintenanceTests(unittest.TestCase):
                 self.assertIn(name, log)
             self.assertEqual(snapshot(self.game), before)
 
+    def test_animation_upgrade_repair_and_removal_are_scoped_to_the_package(self):
+        name = 'BepInEx/plugins/ShuffleAnimations.dll'
+        marker = 'StarsOfDestiny Setup/LOCAL-RC.txt'
+        manifest = self.stage/'payload-manifest.json'
+        document = json.loads(manifest.read_text(encoding='utf8'))
+        for relative in (name, marker):
+            path = 'Game Files/' + relative
+            write(self.stage, path, b'1.1.0 fixture')
+            document['files'].append(dict(path=path, sha256=hashlib.sha256(b'1.1.0 fixture').hexdigest()))
+        manifest.write_text(json.dumps(document), encoding='utf8')
+        write(self.game, name, b'0.4.0 fixture')
+        self.run_setup('Repair')
+        self.assertEqual((self.game/name).read_bytes(), b'1.1.0 fixture')
+        self.assertTrue((self.game/marker).is_file())
+        self.run_setup('Uninstall')
+        self.assertFalse((self.game/name).exists())
+        self.assertFalse((self.game/marker).exists())
+        self.assertFalse((self.game/'winhttp.dll').exists())
+
     def test_repair_restores_missing_and_damaged_files_with_existing_settings(self):
         self.set_user_data()
         (self.game/PLUGIN).unlink()
