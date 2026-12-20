@@ -10,6 +10,22 @@ public enum AirshipMap { Original, Continuous }
 
 public enum OpenWorldRecruitmentMode { FieldExchange, Roster, Nuzlocke }
 
+// Stored separately from the original 16-bit features. A missing extension always
+// means the old rolls, even when today's launcher has every option checked.
+[Flags]
+public enum CampaignExtras
+{
+    None = 0,
+    ShuffleRecruitGrowth = 1,
+    IndependentRecruitStats = 2,
+    ExpandedRecruitItems = 4,
+    MixedFormations = 8,
+    WiderStats = 16,
+    EnemyVariants = 32,
+    BossVariants = 64,
+    MoreBosses = 128
+}
+
 public enum SevenSealsDifficulty { Original, Hard, Expert, Custom }
 
 // Separate from the historical 16-bit feature mask. Null is the legacy
@@ -42,6 +58,12 @@ public sealed class EncounterDifficulty
         SevenSealsDifficulty.Expert => boss ? new(120, 130) : new(115, 125),
         _ => throw new ArgumentOutOfRangeException(nameof(profile))
     };
+
+    public static EncounterRange ProfilePercent(SevenSealsDifficulty profile, bool boss, bool wider)
+    {
+        var range = ProfilePercent(profile, boss);
+        return wider ? new(range.Minimum - 15, range.Maximum + 15) : range;
+    }
 
     public static EncounterDifficulty RelaxedEnemies { get; } = new(true, new(1, 55), new(75, 105), new(-1, 1), new(-15, 0));
     public static EncounterDifficulty RelaxedBosses { get; } = new(true, new(5, 65), new(75, 110), new(-2, 2), new(-15, 0));
@@ -163,6 +185,9 @@ public enum OpenWorldFeatures
 /// <summary>Rules chosen when starting an S1 Open World campaign.</summary>
 public sealed class OpenWorldOptions
 {
+    // Keep Original at its historical numeric value. The preference is local
+    // and does not belong to the seed, campaign flags or flight coordinates.
+    public const AirshipMap DefaultFlightMap = AirshipMap.Continuous;
     public const int EndgameLevel = 60;
     public const OpenWorldFeatures DefaultFeatures = OpenWorldFeatures.ItemShops | OpenWorldFeatures.EquipmentShops |
         OpenWorldFeatures.Prices | OpenWorldFeatures.Recruits | OpenWorldFeatures.Enemies | OpenWorldFeatures.Bosses |
@@ -195,8 +220,25 @@ public sealed class OpenWorldOptions
     public bool SevenSealsV12 { get; }
     public SevenSealsDifficulty Difficulty { get; }
     public bool GraduatedExperience { get; }
-    public bool UsesProfileStats => SevenSealsV10 && Difficulty != SevenSealsDifficulty.Custom;
-    public bool ScalesEndgameBosses => SevenSealsV11 && UsesProfileStats;
+    public CampaignExtras Extras { get; }
+    public static CampaignExtras ReadExtras(Func<string, bool> enabled)
+    {
+        var result = CampaignExtras.None;
+        foreach (CampaignExtras option in Enum.GetValues(typeof(CampaignExtras)))
+            if (option != CampaignExtras.None && enabled(option.ToString())) result |= option;
+        return result;
+    }
+    public bool StoryProfiles { get; }
+    public bool UsesProfileStats => (SevenSealsV10 || StoryProfiles) && Difficulty != SevenSealsDifficulty.Custom;
+    public bool EndgameBossScaling { get; }
+    public bool ScalesEndgameBosses => (StoryProfiles ? EndgameBossScaling : SevenSealsV11) && UsesProfileStats;
+    public bool ShuffleRecruitGrowth => (Extras & CampaignExtras.ShuffleRecruitGrowth) != 0;
+    public bool IndependentRecruitStats => ShuffleRecruitStats && (Extras & CampaignExtras.IndependentRecruitStats) != 0;
+    public bool ExpandedRecruitItems => ShuffleRecruitItems && (Extras & CampaignExtras.ExpandedRecruitItems) != 0;
+    public bool MixedFormations => ShuffleEnemies && (Extras & CampaignExtras.MixedFormations) != 0;
+    public bool MoreBosses => StoryProfiles && ShuffleBosses && (Extras & CampaignExtras.MoreBosses) != 0;
+    public bool WiderStats => (Extras & CampaignExtras.WiderStats) != 0;
+    public bool Variants(bool boss) => (Extras & (boss ? CampaignExtras.BossVariants : CampaignExtras.EnemyVariants)) != 0;
     public bool NearVanilla { get; }
     public bool ExpandedBossPool => Variety.HasValue && (Variety.Value & EncounterVariety.ExpandedBosses) != 0;
     public bool ShuffleItemShops => (Features & OpenWorldFeatures.ItemShops) != 0;
@@ -271,17 +313,32 @@ public sealed class OpenWorldOptions
             graduatedExperience, sevenSealsV11, sevenSealsV12: false)
     { }
 
+    // Keep the exact v1.0.4 constructor for already-compiled companion tools.
+    public OpenWorldOptions(OpenWorldFeatures features, OpenWorldRecruitmentMode recruitmentMode, int experienceMultiplier,
+        int potchMultiplier, bool matchRecruitLevelsToTir, EncounterDifficulty enemyDifficulty, EncounterDifficulty bossDifficulty,
+        EncounterVariety? variety, bool sevenSealsV7, bool sevenSealsV8, bool nearVanilla,
+        bool sevenSealsV9, bool sevenSealsV10, SevenSealsDifficulty difficulty,
+        bool graduatedExperience, bool sevenSealsV11, bool sevenSealsV12)
+        : this(features, recruitmentMode, experienceMultiplier, potchMultiplier, matchRecruitLevelsToTir, enemyDifficulty,
+            bossDifficulty, variety, sevenSealsV7, sevenSealsV8, nearVanilla, sevenSealsV9, sevenSealsV10, difficulty,
+            graduatedExperience, sevenSealsV11, sevenSealsV12, CampaignExtras.None)
+    { }
+
     public OpenWorldOptions(OpenWorldFeatures features, OpenWorldRecruitmentMode recruitmentMode, int experienceMultiplier,
         int potchMultiplier, bool matchRecruitLevelsToTir, EncounterDifficulty enemyDifficulty, EncounterDifficulty bossDifficulty,
         EncounterVariety? variety, bool sevenSealsV7 = false, bool sevenSealsV8 = false, bool nearVanilla = false,
         bool sevenSealsV9 = false, bool sevenSealsV10 = false, SevenSealsDifficulty difficulty = SevenSealsDifficulty.Original,
-        bool graduatedExperience = true, bool sevenSealsV11 = false, bool sevenSealsV12 = false)
+        bool graduatedExperience = true, bool sevenSealsV11 = false, bool sevenSealsV12 = false,
+        CampaignExtras extras = CampaignExtras.None)
         : this(features, recruitmentMode, experienceMultiplier, true, potchMultiplier, matchRecruitLevelsToTir, false,
             enemyDifficulty ?? throw new ArgumentNullException(nameof(enemyDifficulty)),
             bossDifficulty ?? throw new ArgumentNullException(nameof(bossDifficulty)), variety)
     {
         if (difficulty is < SevenSealsDifficulty.Original or > SevenSealsDifficulty.Custom)
             throw new ArgumentOutOfRangeException(nameof(difficulty));
+        if ((uint)extras > byte.MaxValue || (extras != CampaignExtras.None && !sevenSealsV12))
+            throw new ArgumentOutOfRangeException(nameof(extras));
+        Extras = extras;
         SevenSealsV12 = sevenSealsV12;
         SevenSealsV11 = sevenSealsV11 || SevenSealsV12;
         SevenSealsV10 = sevenSealsV10 || SevenSealsV11;
@@ -311,14 +368,31 @@ public sealed class OpenWorldOptions
     }
 
     internal static OpenWorldOptions ForStory(OpenWorldFeatures features, bool permanentLosses, int experience, int potch,
-        EncounterDifficulty? enemies, EncounterDifficulty? bosses) =>
+        EncounterDifficulty? enemies, EncounterDifficulty? bosses, SevenSealsDifficulty? profile = null,
+        bool graduatedExperience = false, CampaignExtras extras = CampaignExtras.None, bool endgameBossScaling = false) =>
         new(features, permanentLosses ? OpenWorldRecruitmentMode.Nuzlocke : OpenWorldRecruitmentMode.FieldExchange,
-            experience, false, potch, matchRecruitLevelsToTir: false, story: true, enemies, bosses);
+            experience, false, potch, matchRecruitLevelsToTir: false, story: true, enemies, bosses,
+            profile: profile, graduatedExperience: graduatedExperience, extras: extras, endgameBossScaling: endgameBossScaling);
 
     private OpenWorldOptions(OpenWorldFeatures features, OpenWorldRecruitmentMode recruitmentMode, int experienceMultiplier,
         bool levelOneStart, int potchMultiplier, bool matchRecruitLevelsToTir, bool story,
-        EncounterDifficulty? enemyDifficulty, EncounterDifficulty? bossDifficulty, EncounterVariety? variety = null)
+        EncounterDifficulty? enemyDifficulty, EncounterDifficulty? bossDifficulty, EncounterVariety? variety = null,
+        SevenSealsDifficulty? profile = null, bool graduatedExperience = false, CampaignExtras extras = CampaignExtras.None,
+        bool endgameBossScaling = false)
     {
+        if (profile is < SevenSealsDifficulty.Original or > SevenSealsDifficulty.Custom ||
+            (uint)extras > byte.MaxValue || (!profile.HasValue && (graduatedExperience || endgameBossScaling || extras != CampaignExtras.None)))
+            throw new ArgumentOutOfRangeException(nameof(profile));
+        StoryProfiles = profile.HasValue;
+        EndgameBossScaling = endgameBossScaling;
+        if (profile.HasValue)
+        {
+            if (!story || enemyDifficulty is null || bossDifficulty is null)
+                throw new ArgumentException("Shuffle profiles require both encounter classes.");
+            Difficulty = profile.Value;
+            GraduatedExperience = graduatedExperience;
+            Extras = extras;
+        }
         var supported = levelOneStart || story ? OriginalFeatures | RecruitTraits | AdditionalRules : OriginalFeatures;
         if ((features & ~supported) != 0)
             throw new ArgumentOutOfRangeException(nameof(features));

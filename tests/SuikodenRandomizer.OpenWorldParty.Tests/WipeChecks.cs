@@ -355,8 +355,9 @@ internal static class WipeChecks
         flags[2] = false;
         party.x = 58;
         NativeCleanupReturned(0);
-        Check(NativeContinue() && party.x == 58 && tir.hp == 0 && party.player_kazu == 2 && run.Boss.RecoveredWipes == 0,
-            "A formation callback that redirected defeat still armed a later Nuzlocke recovery.");
+        Check(NativeContinue() && party.x == 58 && tir.hp == 0 && run.Boss.RecoveredWipes == 0 &&
+            ToranOpenParty.IsLost(2) && ToranOpenParty.ActiveRoles().SequenceEqual([Tir]),
+            "A redirected defeat armed a later recovery or left a recorded casualty in combat.");
     }
 
     private static void CheckStaleOrigins()

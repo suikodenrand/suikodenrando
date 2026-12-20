@@ -15,12 +15,19 @@ namespace SuikodenRandomizer.Suikoden2Plugin;
 internal sealed partial class Gsd2Runtime
 {
     partial void PrepareStoryRecruitRolls(GSD2.GAME_WORK game, GSD2.CHARA_DATA starts, ref Action<int, GSD2.C_VARIA_DAT>? initialize);
+    partial void PrepareStoryGrowth(ref IReadOnlyDictionary<int, int>? growth);
     partial void BeginStoryRules();
+    partial void OpenRun(bool loading);
+    partial void IdentifyRun();
+    partial void CaptureRunSettings();
+    partial void EndRun();
+    partial void RecordRunFailure();
     partial void ResetStoryRules();
     partial void RestoreStoryRules(string identity);
     partial void SaveStoryRules(string identity);
     static partial void RequireNoOrphanedStoryRules(string identity);
     internal static Gsd2Runtime? Current { get; set; }
+    internal byte EquippedRune { get; private set; }
     internal static Func<bool> ExecutionAllowed { get; private set; } = () => true;
     internal static Func<long> OwnershipEpoch { get; private set; } = () => 0;
     internal static Func<bool> MayOwnSaveContext { get; private set; } = () => true;
@@ -105,12 +112,14 @@ internal sealed partial class Gsd2Runtime
     internal void Trace(string message) => Gsd2Plugin.PluginLog.LogInfo(message);
     internal void Fail(string message)
     {
+        RecordRunFailure();
         if (FaultReason is null) Gsd2Plugin.PluginLog.LogError(message);
         FaultReason = message;
     }
     internal void BeginNewGame()
     {
         if (!ObserveOwnedBoundary()) return;
+        OpenRun(loading: false);
         RestorePublishedTables();
         Profile = Gsd2Plugin.Mode switch
         {
@@ -119,8 +128,10 @@ internal sealed partial class Gsd2Runtime
             "FixedRandom" => Gsd2AvatarProfile.CreateRandom(Gsd2Plugin.Seed),
             _ => throw new InvalidDataException("Unsupported Suikoden II mode: " + Gsd2Plugin.Mode)
         };
+        IdentifyRun();
         HasAdmittedCampaignBeforeSuspend = false;
         FaultReason = null; IsNewCampaign = true; _newGamePending = true; _loading = false;
+        EquippedRune = 0;
         BeginStoryRules();
         _baseline = null; _originalNames = null; _originalArms = null; _observedData = IntPtr.Zero;
         ActiveStartPoint = Gsd2Plugin.StartPoint;
@@ -132,11 +143,13 @@ internal sealed partial class Gsd2Runtime
         _campSpawnPending = false; _campInitialSnapshotBound = false; _campMap = IntPtr.Zero;
         _fixed = Profile.Mode == "Shuffle" ? null : Gsd2FixedRosterAssignments.Empty(Profile);
         _fighters.Clear(); _canonicalRoles.Clear(); _partySignature = ""; Gsd2Graphics.Reset();
+        CaptureRunSettings();
         Trace("NEW GSD2 campaign " + Profile.ProfileId + "; seed=" + Profile.Seed + "; fingerprint=" + Profile.Fingerprint);
     }
     internal void CancelPendingNewGame()
     {
         if (!ObserveOwnedBoundary()) return;
+        EndRun();
         HasAdmittedCampaignBeforeSuspend = false;
         _campStart.Cancel(); _campSpawnPending = false; _campMap = IntPtr.Zero; _campInitialSnapshotBound = false;
         if (!_newGamePending && Profile is null && _projected is null) return;
@@ -199,7 +212,13 @@ internal sealed partial class Gsd2Runtime
         if (Profile.Mode == "Shuffle")
         {
             foreach (var assignment in Profile.Assignments)
-                if (!KeepCanonical(assignment.Key, assignment.Value))
+                if (IsHeroExchange(assignment.Key, assignment.Value))
+                {
+                    // Only a fresh campaign receives base stat differences. Keep
+                    // imported levels, story equipment, runes and progress local.
+                    ApplyHeroStart(next.c_varia_dat[assignment.Key], assignment.Key, assignment.Value);
+                }
+                else if (!KeepCanonical(assignment.Key, assignment.Value))
                 {
                     Gsd2NativeData.Store(next.c_varia_dat, assignment.Key, Gsd2NativeData.Variable(starts.c_varia_dat[assignment.Value]));
                     rollRecruit?.Invoke(assignment.Value, next.c_varia_dat[assignment.Key]);
@@ -275,7 +294,27 @@ internal sealed partial class Gsd2Runtime
         catch (Exception exception) { Fail("Suikoden II party projection failed: " + exception.Message); }
         finally { _busy = false; }
     }
+    // This is the persistent loadout and first-join history guard. Existing
+    // campaigns have no joining records for either side of a hero exchange.
     private static bool KeepCanonical(int role, int donor) => role == 1 || donor == 1 || role >= 80;
+
+    private bool IsHeroExchange(int role, int donor) => Profile.Mode == "Shuffle" &&
+        role is >= 1 and < 80 && donor is >= 1 and < 80 && role != donor && (role == 1 || donor == 1);
+
+    private static void ApplyHeroStart(GSD2.C_VARIA_DAT fighter, int role, int donor)
+    {
+        if (fighter.para.Count < 7 || fighter.mp.Count < 4)
+            throw new InvalidDataException("Incomplete starting fighter state.");
+        int missing = Math.Max(0, fighter.max_hp - fighter.now_hp);
+        fighter.max_hp = (ushort)Math.Clamp(fighter.max_hp + Gsd2CombatTemplates.HpChange(role, donor), 1, 999);
+        if (fighter.now_hp != 0) fighter.now_hp = (ushort)Math.Max(1, fighter.max_hp - missing);
+        byte previousMagic = fighter.para[1];
+        for (int stat = 0; stat < 7; stat++)
+            fighter.para[stat] = (byte)Math.Clamp(fighter.para[stat] + Gsd2CombatTemplates.StatChange(role, donor, stat), 1, 255);
+        if (fighter.level > 1 && previousMagic != fighter.para[1])
+            for (int rank = 0; rank < 4; rank++)
+                fighter.mp[rank] = Gsd2CombatTemplates.UpdateCharges(fighter.mp[rank], rank, fighter.para[1]);
+    }
     private static string ReadJoiningWeaponPolicy(string? value, bool saved)
     {
         // Bindings made before this policy existed retain their earned state and
@@ -320,8 +359,7 @@ internal sealed partial class Gsd2Runtime
     }
     private static int RiouWeaponReference(GSD2.CHARA_DATA data)
     {
-        // Canonical role1 keeps its native combat setup even when Riou's
-        // appearance is shuffled, so it is the same reference S1 uses for Tir.
+        // Use stored sharpening, including while a natural weapon masks it.
         int value = data.c_varia_dat[Gsd2CharacterCatalog.ProtagonistId].buki_lv;
         if (value < 1 || value > 16) throw new InvalidOperationException("Current canonical Riou weapon level is unavailable.");
         return value;
@@ -399,16 +437,40 @@ internal sealed partial class Gsd2Runtime
         next = rebased;
         var names = Gsd2NativeData.Names(_originalNames);
         var arms = Gsd2NativeData.Arms(_originalArms);
+        IReadOnlyDictionary<int, int>? growth = null;
+        PrepareStoryGrowth(ref growth);
         foreach (var assignment in Assignments)
         {
             int role = assignment.Key, donor = assignment.Value;
             if (role != 1) names[role] = _originalNames[donor];
-            var row = Gsd2NativeData.Row(_baseline.ckd_info[KeepCanonical(role, donor) ? role : donor]);
+            bool exchange = IsHeroExchange(role, donor);
+            int combat = exchange || !KeepCanonical(role, donor) ? donor : role;
+            var row = Gsd2NativeData.Row(_baseline.ckd_info[combat]);
             if (Profile.Mode != "Shuffle")
                 row[1] = (byte)((row[1] & ~0x60) | (_baseline.ckd_info[role][1] & 0x60));
             next.ckd_info[role] = row;
-            Gsd2NativeData.Store(next.c_kotei_dat, role, Gsd2NativeData.Fixed(_baseline.c_kotei_dat[KeepCanonical(role, donor) ? role : donor]));
-            Gsd2NativeData.Store(arms, role, Gsd2NativeData.Arm(_originalArms[KeepCanonical(role, donor) ? role : donor]));
+            // The save contains canonical fixed rows. Rebuild this one field on
+            // every projection from a pristine native row and the saved seed.
+            var definition = Gsd2NativeData.Fixed(_baseline.c_kotei_dat[KeepCanonical(role, donor) ? role : donor]);
+            if (exchange)
+            {
+                // Keep the role's rune slots, restrictions and armor permissions.
+                // Project the donor's native growth and elemental affinities.
+                var source = _baseline.c_kotei_dat[donor];
+                definition.seicyo_type = Gsd2NativeData.Bytes(source.seicyo_type);
+                definition.mon_zoku_aisyo = Gsd2NativeData.Bytes(source.mon_zoku_aisyo);
+                // Native arms_lv/arms_at return 0 for class 6 regardless of
+                // the stored level. Retain earned sharpening. An old animal
+                // slot taking Riou's arms starts at 1 to avoid index -1.
+                var fighter = next.c_varia_dat[role];
+                if (fighter.buki_lv == 0 && ((row[1] & 15) != 6 || role == 1)) fighter.buki_lv = 1;
+                Trace("HERO COMBAT S2 role=" + role + "; donor=" + donor + "; class=" + (row[1] & 15)
+                    + "; range=" + ((_originalArms[combat].info[0] >> 4) & 3) + "; storedLevel=" + fighter.buki_lv);
+            }
+            else if (growth is not null && !KeepCanonical(role, donor) && growth.TryGetValue(donor, out int growthId))
+                definition.seicyo_type = Gsd2NativeData.Bytes(_baseline.c_kotei_dat[growthId].seicyo_type);
+            Gsd2NativeData.Store(next.c_kotei_dat, role, definition);
+            Gsd2NativeData.Store(arms, role, Gsd2NativeData.Arm(_originalArms[combat]));
         }
         var previous = game.chara_data; var previousNames = game.c_teg_dat.name; var previousArms = game.arms_data;
         var namesPointer = names.Pointer;
@@ -484,11 +546,13 @@ internal sealed partial class Gsd2Runtime
     internal void PrepareLoad(string json)
     {
         if (!ObserveOwnedBoundary()) return;
+        OpenRun(loading: true);
         HasAdmittedCampaignBeforeSuspend = false;
         _campStart.Cancel(); _campSpawnPending = false; _campMap = IntPtr.Zero; _campInitialSnapshotBound = false;
         RestorePublishedTables(); Gsd2Graphics.Reset(); FaultReason = null; _projected = null;
         _baseline = null; _originalNames = null; _originalArms = null; _observedData = IntPtr.Zero;
         IsNewCampaign = false; _newGamePending = false; _loading = true; _partySignature = "";
+        EquippedRune = 0;
         Profile = null!; _fixed = null; _fighters.Clear(); _canonicalRoles.Clear();
         ResetStoryRules();
         ActiveJoiningWeaponLevel = "Donor"; _joiningWeaponInitializedDonors.Clear();
@@ -500,6 +564,8 @@ internal sealed partial class Gsd2Runtime
         }
         var (binding, profile) = snapshot;
         Profile = profile;
+        IdentifyRun();
+        EquippedRune = binding.EquippedRune;
         RestoreStoryRules(binding.SaveIdentity);
         if (binding.StartPoint != "Opening" && binding.StartPoint != Gsd2CampStart.Point) throw new InvalidDataException("Saved Suikoden II starting-point policy is unsupported by this build.");
         ActiveStartPoint = binding.StartPoint;
@@ -530,6 +596,7 @@ internal sealed partial class Gsd2Runtime
             && Assignments.Any(pair => !KeepCanonical(pair.Key, pair.Value) && !_joiningWeaponInitializedDonors.Contains(pair.Value)))
             throw new InvalidDataException("Saved Suikoden II joining weapon initialization records are incomplete.");
         RestoreJoiningEquipment(binding);
+        CaptureRunSettings();
         Trace("Restored Suikoden II campaign " + Profile.Fingerprint + "; current config ignored.");
     }
     internal void CompleteLoad(bool success)
@@ -597,6 +664,7 @@ internal sealed partial class Gsd2Runtime
             Seed = Profile.Seed,
             Mode = Profile.Mode,
             IncludeProtagonist = Profile.IncludesProtagonist,
+            EquippedRune = EquippedRune,
             Companions = Profile.CompanionIds.ToArray(),
             ProfileFingerprint = Profile.Fingerprint,
             StartPoint = ActiveStartPoint,
@@ -643,6 +711,7 @@ internal sealed partial class Gsd2Runtime
         string path = BindingPath(identity);
         if (!File.Exists(path)) { RequireNoOrphanedStoryRules(identity); return null; }
         var binding = ReadBinding(path);
+        ValidateStoryEquipment(binding);
         if (binding.Schema != 1 || binding.Game != "GSD2" || binding.SaveIdentity != identity || binding.Build != global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256 || !binding.Initialized)
             throw new InvalidDataException("Suikoden II campaign identity/build does not match this save.");
         var profile = binding.Mode switch
@@ -661,7 +730,16 @@ internal sealed partial class Gsd2Runtime
         using var stream = File.OpenRead(path);
         if (stream.Length > 4 * 1024 * 1024) throw new InvalidDataException("Suikoden II binding is too large.");
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return JsonSerializer.Deserialize<Gsd2CampaignBinding>(reader.ReadToEnd(), JsonOptions)
+        using var document = JsonDocument.Parse(reader.ReadToEnd());
+        bool seen = false;
+        foreach (var field in document.RootElement.EnumerateObject())
+        {
+            if (!field.Name.Equals(nameof(Gsd2CampaignBinding.EquippedRune), StringComparison.OrdinalIgnoreCase)) continue;
+            if (seen || !field.NameEquals(nameof(Gsd2CampaignBinding.EquippedRune)))
+                throw new InvalidDataException("Ambiguous Suikoden II Rune Master equipment.");
+            seen = true;
+        }
+        return document.RootElement.Deserialize<Gsd2CampaignBinding>(JsonOptions)
             ?? throw new InvalidDataException("Empty Suikoden II campaign binding.");
     }
 
@@ -671,8 +749,15 @@ internal sealed partial class Gsd2Runtime
             throw new InvalidDataException("This native Suikoden II snapshot already belongs to a different campaign or policy state.");
     }
 
+    private static void ValidateStoryEquipment(Gsd2CampaignBinding binding)
+    {
+        if (binding.EquippedRune != 0 && (binding.Mode != "Shuffle" || !Gsd2CharacterCatalog.SupportsRune(binding.EquippedRune)))
+            throw new InvalidDataException("Invalid ordinary rune on the Suikoden II protagonist.");
+    }
+
     private static string BindingJson(Gsd2CampaignBinding binding)
     {
+        ValidateStoryEquipment(binding);
         // Older bindings omit the donor defaults. Dictionary insertion order and
         // the order of initialized donor sets have no effect on a restored game.
         binding.JoiningWeaponLevel ??= "Donor";
@@ -772,6 +857,8 @@ internal sealed partial class Gsd2Runtime
 
 internal sealed class Gsd2CampaignBinding
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public byte EquippedRune { get; set; }
     public int Schema { get; set; } = 1;
     public string Game { get; set; } = "GSD2";
     public bool Initialized { get; set; }

@@ -17,7 +17,12 @@ internal sealed partial class MainForm : Form
     private const string AppTitle = "Stars of Destiny Launcher";
     private const string DiscordInvite = "https://discord.gg/NbjPpcG3Cb";
     private const string KoFiPage = "https://ko-fi.com/agilen";
-    private static readonly string VersionedTitle = AppTitle + " " + typeof(MainForm).Assembly.GetName().Version?.ToString(3);
+#if SOD_PLAYTEST
+    private const string BuildLabel = " · Private playtest P1";
+#else
+    private const string BuildLabel = "";
+#endif
+    private static readonly string VersionedTitle = AppTitle + " " + typeof(MainForm).Assembly.GetName().Version?.ToString(3) + BuildLabel;
     private static readonly Color Navy = Color.FromArgb(14, 43, 69);
     private static readonly Color Muted = Color.FromArgb(84, 94, 105);
     private readonly TextBox _folder = new() { Dock = DockStyle.Fill, ReadOnly = true };
@@ -26,7 +31,7 @@ internal sealed partial class MainForm : Form
     private readonly Label _installation = new() { Dock = DockStyle.Fill, AutoSize = false, ForeColor = Muted };
     private readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Fill, ForeColor = Muted };
     private readonly Label _running = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly TabControl _tabs = new LauncherTabs() { Dock = DockStyle.Fill, Padding = new Point(10, 7) };
+    private readonly TabControl _tabs = new LauncherTabs() { Dock = DockStyle.Fill, Padding = new Point(7, 7) };
     private readonly Button _apply = Button("Apply settings");
     private readonly Button _directLaunch = Button("Launch EXE…");
     private readonly Button _launch = Button("Save && launch game");
@@ -112,7 +117,7 @@ internal sealed partial class MainForm : Form
             if (_editor != null) { _editor.Close(); if (_editor != null) { e.Cancel = true; return; } }
             if (!CanDiscard()) e.Cancel = true;
         };
-        _timer.Tick += (_, _) => RefreshStatus();
+        _timer.Tick += (_, _) => { RefreshStatus(); CheckIncidents(); };
         _timer.Start();
         _folder.Text = gameFolder ?? ReadPreferredFolder() ?? GameInstallation.DetectGameFolder() ?? "";
         Shown += (_, _) =>
@@ -123,6 +128,7 @@ internal sealed partial class MainForm : Form
                 RefreshStatus();
             }
             else LoadInstallation(_folder.Text);
+            CheckIncidents();
         };
         // Verify any pending Setup receipt only after Shown has selected the installation.
         ConfigureUpdates();
@@ -231,14 +237,22 @@ internal sealed partial class MainForm : Form
             {
                 AddPage("Open World", BuildOpenWorld(), fitContent: true);
                 AddPage("Randomization", BuildRandomization(openWorld: true), fitContent: true);
-                if (_workspace.OpenWorld?.IsLiberation == false) AddPage("Difficulty", BuildEncounterDifficulty());
+                if (_workspace.OpenWorld?.IsLiberation == false)
+                {
+                    AddPage("Variety", BuildVariety("world."), fitContent: true);
+                    AddPage("Difficulty", BuildEncounterDifficulty());
+                }
                 AddPage("Tracker", BuildTracker(), fitContent: true);
             }
             else
             {
                 AddPage("Characters", BuildCharacters(), fitContent: true);
                 AddPage("Randomization", BuildRandomization(openWorld: false), fitContent: true);
-                if (Mode == PlayMode.Shuffle) AddPage("Difficulty", BuildEncounterDifficulty(GameId + ".story."));
+                if (Mode == PlayMode.Shuffle)
+                {
+                    AddPage("Variety", BuildVariety(GameId + ".story."), fitContent: true);
+                    AddPage("Difficulty", BuildEncounterDifficulty(GameId + ".story."));
+                }
             }
             if (randomized)
             {
@@ -271,6 +285,8 @@ internal sealed partial class MainForm : Form
         page.Controls.Add(left, 0, 1);
         page.Controls.Add(right, 1, 1);
         var modeGroup = SettingsGroup("Character randomization");
+        var startChoice = Choice(GameId + ".start", "New game starts", GameId == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" });
+        var startNote = SettingsNote(GameId == "s1" ? "BeforeViktor skips the opening to the Viktor checkpoint." : "ViktorCamp starts in the camp storage room before Pohl's chores.", 385);
         var modes = SettingsGrid(1, Mode == PlayMode.Shuffle ? 5 : 2);
         modes.Controls.Add(Check("shared.enabled", "Enable Stars of Destiny"));
         modes.Controls.Add(SettingsNote("Controls the randomizer and its shared in-game interface.", 385));
@@ -278,23 +294,33 @@ internal sealed partial class MainForm : Form
         {
             var permanent = Check(GameId + ".story." + StoryRandomizerRules.PermanentLossesKey, "Permanent Death");
             var hero = Check(GameId + ".includeHero", GameId == "s1" ? "Include Tir in character shuffle" : "Include Riou in character shuffle");
-            hero.Enabled = !permanent.Checked;
-            permanent.CheckedChanged += (_, _) =>
+            bool firstGame = GameId == "s1";
+            void ShowStart()
             {
                 if (permanent.Checked) hero.Checked = false;
                 hero.Enabled = !permanent.Checked;
-            };
+                if (!firstGame) return;
+                startChoice.Visible = !permanent.Checked;
+                startChoice.Enabled = !permanent.Checked;
+                startNote.Text = permanent.Checked
+                    ? "Toran Castle · After the Zombie Dragon and castle naming. Six level 18 fighters, level 5 weapons and no Fallen. Joining settings apply to later recruits."
+                    : "BeforeViktor skips the opening to the Viktor checkpoint.";
+            }
+            ShowStart();
+            permanent.CheckedChanged += (_, _) => ShowStart();
             modes.Controls.Add(permanent);
             modes.Controls.Add(hero);
-            modes.Controls.Add(SettingsNote("With Permanent Death, recruits form a reserve, fallen fighters are lost, and the hero keeps the original role.", 385));
+            modes.Controls.Add(SettingsNote(GameId == "s1"
+                ? "Permanent Death uses separate saves and starts at Toran Castle. Tir keeps his role. F6 lists the Fallen."
+                : "Permanent Death uses separate saves. Riou keeps his role. F6 lists the Fallen outside the party and Convoy.", 385));
         }
         modeGroup.Controls.Add(modes);
         left.Controls.Add(modeGroup, 0, 0);
 
         var start = SettingsGroup("Starting point");
         var startFields = SettingsGrid(1, 2);
-        startFields.Controls.Add(Choice(GameId + ".start", "New game starts", GameId == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" }));
-        startFields.Controls.Add(SettingsNote(GameId == "s1" ? "BeforeViktor skips the opening to the Viktor checkpoint." : "ViktorCamp starts in the camp storage room before Pohl's chores.", 385));
+        startFields.Controls.Add(startChoice);
+        startFields.Controls.Add(startNote);
         start.Controls.Add(startFields);
         right.Controls.Add(start, 0, 0);
         var weapons = SettingsGroup("Joining weapon level");
@@ -411,11 +437,12 @@ internal sealed partial class MainForm : Form
             }
             if (_workspace is null) return;
             var profile = Profile!;
+            var selection = _plugins!;
             if (profile.Mode != PlayMode.Vanilla)
             {
                 if (profile.Randomized) _workspace.PrepareTreasureSettingsForApply();
-                _workspace.SaveChanges(RebuildPages);
-                _plugins!.Save();
+                selection = _workspace.SaveForPlay(selection, RebuildPages);
+                profile = selection.Profile;
                 _status.Text = $"{profile.GameName} · {profile.Label} settings saved.";
             }
             try
@@ -429,7 +456,8 @@ internal sealed partial class MainForm : Form
             RefreshStatus();
             if (launch)
             {
-                profile.Launch(_plugins!, gameExe);
+                PreserveRun(profile);
+                profile.Launch(selection, gameExe);
                 _status.Text = TrackerApp.TryAutoOpen(_workspace, _profilePreferenceDirectory, _openWithShell)
                     ?? $"Starting {profile.GameName} · {profile.Label} {(gameExe is null ? "through Steam" : "from the game EXE")}.";
             }
@@ -477,7 +505,7 @@ internal sealed partial class MainForm : Form
     }
     private CheckBox Check(string id, string label)
     {
-        var control = new CheckBox { Text = label, AutoSize = true, Checked = bool.TryParse(Get(id), out bool value) && value, Margin = new Padding(4, 7, 4, 5) };
+        var control = new LauncherCheck { Text = label, AutoSize = true, Checked = bool.TryParse(Get(id), out bool value) && value, Margin = new Padding(4, 7, 4, 5) };
         if (id is "shared.enabled" or "s1.treasureEnabled")
         {
             if (!SupportsHost(new Version(0, 11, 1)))

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>ShuffleAnimations</AssemblyName>
+    <Version>0.4.2</Version>
+    <BepInExPath Condition="'$(BepInExPath)' == ''">$(GamePath)/BepInEx</BepInExPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(BepInExPath)/core/0Harmony.dll;$(BepInExPath)/core/BepInEx.Core.dll;$(BepInExPath)/core/BepInEx.Unity.IL2CPP.dll;$(BepInExPath)/core/Il2CppInterop.Runtime.dll;$(BepInExPath)/interop/*.dll" Exclude="$(BepInExPath)/interop/GSD1.dll;$(BepInExPath)/interop/GSD2.dll"><Private>false</Private></Reference>
+    <Reference Include="GSD1"><HintPath>$(BepInExPath)/interop/GSD1.dll</HintPath><Private>false</Private><Aliases>GSD1</Aliases></Reference>
+    <Reference Include="GSD2"><HintPath>$(BepInExPath)/interop/GSD2.dll</HintPath><Private>false</Private><Aliases>GSD2</Aliases></Reference>
+    <Compile Include="../../src/SuikodenRandomizer.Plugin/Runtime/BuildCompatibility.cs" Link="BuildCompatibility.cs" />
+    <Compile Remove="Checks/**/*.cs" />
+  </ItemGroup>
+  <Import Project="AtlasResources.targets" />
+</Project>

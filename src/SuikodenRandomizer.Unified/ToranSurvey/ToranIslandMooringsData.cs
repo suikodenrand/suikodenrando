@@ -31,4 +31,69 @@ internal static partial class ToranIslandMoorings
                 new(10, 39, 71, new uint[] { 0x4, 0xc, 0x1000e, 0x1801e, 0x1c3f8, 0x1ffc8, 0x17fcc, 0x3ffc, 0x1ffc, 0x7ff, 0x63f, 0x3f, 0x13 }),
             }),
     };
+
+    private static readonly TileMask MagiciansIsland =
+        new(0, 75, 0, new uint[] { 0x1c0, 0x180, 0x180, 0x60, 0xf8, 0x878, 0x3d78, 0x3ffe, 0x1fff, 0xffe, 0xfee, 0x7de, 0x1fe, 0xfc, 0x74, 0x30, 0x20, 0x20 });
+
+    // Bits 0 to 8 are legal road approaches, NW to SE, including the center.
+    private static readonly System.Collections.Generic.Dictionary<(ToranAirshipBerth Berth, int Road), int> Crossings = new()
+    {
+        // Teien
+        [(new(9, 1, 69), 3)] = 0x1c8,
+        [(new(9, 2, 69), 3)] = 0x1c0,
+        [(new(9, 3, 69), 3)] = 0xc0,
+        [(new(9, 4, 70), 3)] = 0x1c8,
+        [(new(9, 5, 70), 3)] = 0x1c0,
+        [(new(9, 6, 69), 3)] = 0x100,
+        [(new(9, 6, 70), 3)] = 0x1e0,
+        [(new(9, 7, 68), 3)] = 0x120,
+        [(new(9, 7, 69), 3)] = 0x1a4,
+        [(new(9, 8, 67), 3)] = 0x180,
+        [(new(9, 9, 67), 3)] = 0x1e0,
+        [(new(9, 10, 66), 3)] = 0x1a6,
+        [(new(9, 12, 65), 3)] = 0x1e8,
+        [(new(9, 13, 63), 3)] = 0x124,
+        [(new(9, 13, 64), 3)] = 0x1a4,
+        [(new(9, 15, 61), 3)] = 0x1c0,
+        [(new(9, 16, 61), 3)] = 0x1e0,
+        [(new(9, 17, 60), 3)] = 0x180,
+        [(new(9, 18, 60), 3)] = 0x1c0,
+        [(new(9, 19, 60), 3)] = 0xc0,
+        [(new(9, 20, 62), 3)] = 0x1c9,
+        [(new(9, 21, 62), 3)] = 0xc0,
+        [(new(9, 21, 84), 3)] = 0x1c8,
+        [(new(9, 22, 63), 3)] = 0xc8,
+        [(new(9, 26, 88), 3)] = 0x1c8,
+        [(new(9, 29, 90), 3)] = 0x1c8,
+        [(new(9, 32, 89), 3)] = 0x180,
+        [(new(9, 34, 89), 3)] = 0x1e0,
+        [(new(9, 35, 88), 3)] = 0x180,
+        // Kaku
+        [(new(9, 109, 101), 1)] = 0xc9,
+        [(new(9, 110, 101), 1)] = 0x140,
+        [(new(9, 110, 102), 1)] = 0x1e8,
+        [(new(9, 111, 100), 1)] = 0x126,
+        [(new(9, 111, 101), 1)] = 0x1a4,
+        [(new(9, 114, 51), 1)] = 0x1e0,
+        [(new(9, 119, 52), 1)] = 0x1e8,
+        [(new(9, 120, 41), 1)] = 0x100,
+        [(new(9, 120, 51), 1)] = 0x1a0,
+        [(new(9, 121, 41), 1)] = 0x180,
+        [(new(9, 121, 46), 1)] = 0x120,
+        [(new(9, 121, 47), 1)] = 0x124,
+        [(new(9, 121, 49), 1)] = 0x124,
+        [(new(9, 121, 50), 1)] = 0x1a4,
+        [(new(9, 122, 41), 1)] = 0x1c0,
+        [(new(9, 122, 45), 1)] = 0x1a4,
+        [(new(9, 123, 40), 1)] = 0x120,
+        [(new(9, 123, 41), 1)] = 0x1e4,
+        [(new(9, 124, 39), 1)] = 0x180,
+        [(new(9, 125, 39), 1)] = 0x1c0,
+        // Great Forest
+        [(new(2, 36, 19), 1)] = 0xc9,
+        [(new(2, 37, 19), 1)] = 0x60,
+        // Garan
+        [(new(1, 6, 56), 3)] = 0x1a4,
+        [(new(1, 8, 54), 3)] = 0xc0,
+    };
 }

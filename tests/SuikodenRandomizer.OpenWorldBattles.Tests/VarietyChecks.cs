@@ -10,7 +10,7 @@ using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using static SuikodenRandomizer.AvatarPlugin.ToranEncounterPlan;
 
-internal static class VarietyChecks
+internal static partial class VarietyChecks
 {
     private static readonly string[] Banks =
     [
@@ -90,8 +90,10 @@ internal static class VarietyChecks
             SelectBoss(Rules(EncounterVariety.LegacyCombined, OpenWorldFeatures.Bosses), "seed", Banks[5], modern: false) is null,
             "Legacy or non-Seven-Seals layouts changed.");
 
+        CheckBossAdmission();
         CheckNativeAdapter();
         CheckCrimsonSoftlock();
+        CheckClayDoll();
         CheckStrength();
         Console.WriteLine($"Expanded variety: all {bossOrders.Count} boss cycles and {guardianOrders.Count} guardian permutations (100,000 seeds), nine native attack records, native-only fallback and difficulty bounds passed.");
     }
@@ -117,9 +119,7 @@ internal static class VarietyChecks
         return new()
         {
             id = bank,
-            monster_data = code == 2
-                ? new[] { Actor(BossActorId(Banks[5]), 1234), active }
-                : new[] { active },
+            monster_data = BossDefinitions(bank, active),
             monster_party = new[] { new MONSTER_PARTY_DATA_SO
             {
                 party_flg = -1073741824, monster_kazu = 1,
@@ -346,6 +346,7 @@ internal static class VarietyChecks
         {
             int code = BossActorCode(bank);
             var stock = Bank(bank);
+            AuditBossResources(records, stock, bank);
             var row = records.GetProperty(stock.GetProperty("monster_party")[0].GetString()!);
             var active = records.GetProperty(stock.GetProperty("monster_data")[code - 1].GetString()!);
             Check(row.GetProperty("party_flg").GetInt32() == -1073741824 && row.GetProperty("monster_kazu").GetInt32() == 1 &&

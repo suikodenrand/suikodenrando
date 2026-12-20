@@ -30,12 +30,15 @@ internal static class S1CampaignExperience
             }
             campaign.Trace("Unrecognized Seven Seals reward data. Keeping native battle XP.");
         }
-        if (campaign.CampaignRules is { SevenSealsV10: true, GraduatedExperience: true } &&
-            campaign.Discovery is { Liberation: null, Seals.Guarded: true } &&
+        var rules = campaign.CampaignRules;
+        Span<int> ceilings = stackalloc int[6];
+        bool capped = false;
+        if (rules.GraduatedExperience && (rules.StoryProfiles || rules.SevenSealsV10 &&
+            campaign.Discovery is { Liberation: null, Seals.Guarded: true }) &&
             ToranDiscoveryBattles.ExperiencePartyLevel(campaign) is int median && median is >= 1 and < 30)
         {
-            Span<int> ceilings = stackalloc int[6];
-            if (TryCeilings(battle, median, ceilings))
+            capped = TryCeilings(battle, median, ceilings);
+            if (capped)
             {
                 // Native has already doubled Fortune awards. Doubling the ceiling
                 // gives the same result as applying Fortune after the base cap.
@@ -43,7 +46,37 @@ internal static class S1CampaignExperience
                     awards[slot] = Math.Min(awards[slot], ceilings[slot - 1]);
             }
         }
-        if (campaign.CampaignRules.ExperienceMultiplier == 1) return;
+        if ((rules.Variants(false) || rules.Variants(true)) && GSD1.BattleBase.g1_exp_table is { Count: >= 30 } table &&
+            battle.p_battle_data is { } players && players.Count > battle.player_kazu)
+        {
+            Span<int> levels = stackalloc int[6];
+            Span<ToranEncounterPlan.Tier> tiers = stackalloc ToranEncounterPlan.Tier[6];
+            if (TryDefeatedLevels(battle, levels, out int count, tiers))
+            {
+                for (int slot = 1; slot <= battle.player_kazu; slot++)
+                {
+                    if (awards[slot] <= 0 || players[slot]?.player_data?.player_base is not { level: >= 1 and <= 99 } fighter)
+                        continue;
+                    long total = 0, bonus = 0, adjusted = 0, adjustedBonus = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int amount = table[ToranEncounterPlan.TableIndex(levels[i], fighter.level)];
+                        if (amount < 0) { total = 0; break; }
+                        total += amount;
+                        var tier = tiers[i];
+                        bonus += (long)amount * (int)tier;
+                        if (ToranDiscoveryBattles.RegionalRewards && tier != ToranEncounterPlan.Tier.Ordinary)
+                            amount = ToranEncounterPlan.ProtectedContribution(amount,
+                                table[tier == ToranEncounterPlan.Tier.Elite ? 14 : 13], fighter.level - levels[i], tier);
+                        adjusted += amount;
+                        adjustedBonus += (long)amount * (int)tier;
+                    }
+                    awards[slot] = ToranEncounterPlan.ProtectedAward(awards[slot], battle.player_kazu, total, bonus,
+                        adjusted, adjustedBonus, capped ? ceilings[slot - 1] : int.MaxValue, 2);
+                }
+            }
+        }
+        if (rules.ExperienceMultiplier == 1) return;
         for (int slot = 1; slot <= battle.player_kazu; slot++)
             awards[slot] = campaign.CampaignRules.ScaleBattleExperience(awards[slot]);
     }
@@ -57,14 +90,13 @@ internal static class S1CampaignExperience
         if (highest <= median) return false;
 
         // One ceiling for the whole fight. A swarm must not grant it six times.
-        int limit = 1000 + 250 * Math.Min(4, highest - median) + 500 * Math.Max(0, median - 20);
         int count = battle.player_kazu;
         if (battle.p_battle_data is not { } players || players.Count <= count) return false;
         for (int i = 1; i <= count; i++)
         {
             if (players[i]?.player_data?.player_base is not { level: >= 1 and <= 99 } fighter) return false;
-            int catchUp = 1000 * Math.Max(0, median - fighter.level);
-            ceilings[i - 1] = (limit + catchUp) * (fighter.monsyo_data?.monsyo_id == 22 ? 2 : 1);
+            ceilings[i - 1] = ToranEncounterPlan.Ceiling(highest, median, fighter.level)
+                * (fighter.monsyo_data?.monsyo_id == 22 ? 2 : 1);
         }
         return true;
     }
@@ -106,7 +138,8 @@ internal static class S1CampaignExperience
         return true;
     }
 
-    private static bool TryDefeatedLevels(GSD1.BATTLE_WORK battle, Span<int> defeated, out int total)
+    private static bool TryDefeatedLevels(GSD1.BATTLE_WORK battle, Span<int> defeated, out int total,
+        Span<ToranEncounterPlan.Tier> tiers = default)
     {
         total = 0;
         int count = battle.player_kazu;
@@ -122,6 +155,7 @@ internal static class S1CampaignExperience
             int id = actor.chara_id;
             if (id == 0) continue;
             if (id > monsters.Count || monsters[id - 1] is not { level: > 0 } enemy) return false;
+            if (!tiers.IsEmpty) tiers[total] = ToranDiscoveryBattles.TierFor(id);
             defeated[total++] = enemy.level;
         }
         return true;

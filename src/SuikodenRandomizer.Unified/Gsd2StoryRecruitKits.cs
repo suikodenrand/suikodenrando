@@ -3,12 +3,19 @@ extern alias GSD2;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SuikodenRandomizer.Core.Discovery;
 using SuikodenRandomizer.Core.Suikoden2;
 
 namespace SuikodenRandomizer.Suikoden2Plugin;
 
 internal sealed partial class Gsd2Runtime
 {
+    partial void PrepareStoryGrowth(ref IReadOnlyDictionary<int, int>? growth)
+    {
+        if (CampaignRules.ShuffleRecruitGrowth)
+            growth = RecruitVariation.Growth(CampaignSeed, 2, Gsd2CharacterCatalog.NormalCombatIds);
+    }
+
     partial void PrepareStoryRecruitRolls(GSD2.GAME_WORK game, GSD2.CHARA_DATA starts, ref Action<int, GSD2.C_VARIA_DAT>? initialize)
     {
         var rules = CampaignRules;
@@ -18,21 +25,28 @@ internal sealed partial class Gsd2Runtime
 
         string seed = CampaignSeed;
         var armor = donorGear ? Gsd2EquipmentBalance.ReadCatalog(game) : null;
-        var stats = rules.ShuffleRecruitStats ? StartingStats(starts, seed) : null;
+        var independent = rules.ShuffleRecruitStats && rules.IndependentRecruitStats
+            ? RecruitVariation.Independent(seed, 2, Gsd2CharacterCatalog.NormalCombatIds, id => starts.c_varia_dat[id].level) : null;
+        var stats = rules.ShuffleRecruitStats && independent is null
+            ? Gsd2RecruitRoll.StartingStats(seed, id => starts.c_varia_dat[id].level) : null;
         if (rules.ShuffleRecruitWeaponLevels) ActiveJoiningWeaponLevel = "Donor";
         initialize = (donor, fighter) =>
         {
-            if (stats is not null)
+            if (rules.ShuffleRecruitStats)
             {
-                var source = starts.c_varia_dat[stats[donor]];
+                var sources = independent?[donor];
+                var source = starts.c_varia_dat[sources?[0] ?? stats![donor]];
                 int missingHp = Math.Max(0, fighter.max_hp - fighter.now_hp);
                 fighter.now_hp = fighter.now_hp == 0 ? (ushort)0 : (ushort)Math.Max(1, source.max_hp - missingHp);
                 fighter.max_hp = source.max_hp;
                 fighter.para = Gsd2NativeData.Bytes(source.para);
-                fighter.mp = Gsd2NativeData.Bytes(source.mp);
+                if (sources is not null)
+                    for (int i = 0; i < 7; i++) fighter.para[i] = starts.c_varia_dat[sources[i + 1]].para[i];
+                // Keep native MP charges with their MAG source (para[1]).
+                fighter.mp = Gsd2NativeData.Bytes(sources is null ? source.mp : starts.c_varia_dat[sources[2]].mp);
             }
             if (rules.ShuffleRecruitWeaponLevels && fighter.buki_lv is >= 1 and <= 16 && (starts.ckd_info[donor][1] & 15) != 6)
-                fighter.buki_lv = (byte)(1 + new Gsd2RecruitRoll(seed, donor, "weapon").Next(16));
+                fighter.buki_lv = (byte)(Gsd2RecruitRoll.WeaponLevel(seed, donor));
             if (rules.ShuffleRecruitRunes)
                 RollStartingRunes(game, starts.c_kotei_dat[donor], donor, fighter, new Gsd2RecruitRoll(seed, donor, "runes"));
             if (!donorGear && !donorItems) return;
@@ -43,26 +57,6 @@ internal sealed partial class Gsd2Runtime
             if (donorItems) RollFirstSupplies(game, starts, donor, kit);
             kit.Apply(fighter);
         };
-    }
-
-    private static Dictionary<int, int> StartingStats(GSD2.CHARA_DATA starts, string seed)
-    {
-        // Native imports may already have leveled individual fighters. Swap complete
-        // stat profiles (including native MP charges) only within the same level.
-        var assignments = new Dictionary<int, int>();
-        foreach (var group in Gsd2CharacterCatalog.NormalCombatIds.GroupBy(id => starts.c_varia_dat[id].level))
-        {
-            var ids = group.ToArray();
-            var shuffled = (int[])ids.Clone();
-            var roll = new Gsd2RecruitRoll(seed, group.Key, "stat-profiles");
-            for (int index = ids.Length - 1; index > 0; index--)
-            {
-                int other = roll.Next(index + 1);
-                (shuffled[index], shuffled[other]) = (shuffled[other], shuffled[index]);
-            }
-            for (int index = 0; index < ids.Length; index++) assignments.Add(ids[index], shuffled[index]);
-        }
-        return assignments;
     }
 
     private static void RollStartingRunes(GSD2.GAME_WORK game, GSD2.C_KOTEI_DAT definition, int donor,
@@ -93,27 +87,17 @@ internal sealed partial class Gsd2Runtime
     partial void RollFirstSupplies(GSD2.GAME_WORK game, GSD2.CHARA_DATA baseline, int donor, Gsd2EquipmentSnapshot equipment)
     {
         if (!CampaignRules.ShuffleRecruitItems || (baseline.ckd_info[donor][1] & 15) == 6) return;
-        var roll = new Gsd2RecruitRoll(CampaignSeed, donor, "items");
-        bool replaced = false;
-        int free = -1;
-        for (int index = 0; index < equipment.Items.Length; index++)
+        var planned = Gsd2RecruitRoll.SupplyPlan(CampaignSeed, donor, equipment.Items, equipment.ItemUses,
+            CampaignRules.ExpandedRecruitItems, baseline.c_kotei_dat[donor].soubi_henkou >> 6);
+        for (int slot = 0; slot < planned.Length; slot++)
         {
-            if (equipment.ItemUses[index] >= 0x10) continue;
-            byte item = equipment.Items[index];
-            if (item is >= 1 and <= 5)
-            {
-                GiveSupply(index);
-                replaced = true;
-            }
-            else if (free < 0 && item == 0 && equipment.ItemUses[index] == 0) free = index;
-        }
-        if (!replaced && free >= 0) GiveSupply(free);
-
-        void GiveSupply(int slot)
-        {
-            byte id = (byte)(1 + roll.Next(5));
+            byte id = planned[slot];
+            if (id == 0) continue;
+            byte uses = game.ovit_data.dogu_data[id].cnt;
+            if (uses is 0 or >= 0x10)
+                throw new InvalidOperationException("Invalid native charge count for recruit supply " + id + ".");
             equipment.Items[slot] = id;
-            equipment.ItemUses[slot] = game.ovit_data.dogu_data[id].cnt;
+            equipment.ItemUses[slot] = uses;
         }
     }
 }

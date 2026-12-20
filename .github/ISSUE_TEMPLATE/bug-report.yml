@@ -1,0 +1,91 @@
+name: Bug report
+description: Report a crash, progression problem, wrong result, visual issue, or launcher bug.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please report one problem per issue. Tell us what happened and how we can reproduce it.
+
+        **A diagnostic ZIP is optional.** You can submit this report without any attachments. GitHub issues and attachments are public, so review anything you share for personal information.
+
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - Suikoden I
+        - Suikoden II
+        - Launcher or installation
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Campaign mode
+      options:
+        - Shuffle
+        - Seven Seals (Open World)
+        - Permanent Death / legacy Nuzlocke
+        - Plugins Only
+        - Vanilla
+        - Other or not applicable
+    validations:
+      required: true
+
+  - type: input
+    id: build
+    attributes:
+      label: Stars of Destiny version
+      description: Look for the version number in the launcher title bar. Enter Unknown if you can't open the launcher.
+      placeholder: "1.0.4"
+    validations:
+      required: true
+
+  - type: input
+    id: seed
+    attributes:
+      label: Campaign seed
+      description: Enter the seed for the affected campaign if you know it. Otherwise, enter Unknown or N/A.
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe what you saw and what you expected to happen.
+      placeholder: "The Rune menu froze when I selected Water on the hero. I expected to see the spell list."
+    validations:
+      required: true
+
+  - type: textarea
+    id: where
+    attributes:
+      label: Where and how can we reproduce it?
+      description: Include the town, room, battle, cutscene, or menu, steps to reach the problem, and whether it happens every time or after reloading.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostic ZIP (optional)
+      description: |
+        To share logs, choose **Report a Bug** in the launcher. Drag the ZIP from the **Bug Reports** folder into this box. Check the date and time to make sure it’s from the session when the problem happened. It can include logs, your campaign seed and settings.
+      placeholder: "Drop a ZIP here or leave this field blank."
+    validations:
+      required: false
+
+  - type: textarea
+    id: setup
+    attributes:
+      label: Additional settings and mods
+      description: Include important options such as difficulty, chest shuffle, shuffled protagonist or Permanent Death, and other installed mods if relevant.
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video
+      description: Attach a screenshot or short clip if it helps show the problem.

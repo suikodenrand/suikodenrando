@@ -58,7 +58,7 @@ internal static partial class Program
             Check(w.Runtime.Profile.Fingerprint == mapping, "Balance policy changed the existing avatar mapping");
         });
 
-        Case("Level1 sets newly copied weapons to native level one and retains protected story loadouts", () =>
+        Case("Level1 sets ordinary weapons to level one and keeps both Tir sharpening levels", () =>
         {
             var w = new World(false);
             AvatarPlugin.ConfiguredJoiningWeaponLevel = "Level1";
@@ -66,11 +66,11 @@ internal static partial class Program
             foreach (var pair in w.Bases) { pair.Value.buki_data.level = 13; pair.Value.buki_data.buki_id = (byte)pair.Key; }
             w.Runtime.BeginNewGame();
             var protectedBases = w.Runtime.Profile.RoleIds.Where(w.Runtime.Profile.KeepsCanonicalLoadout)
-                .ToDictionary(id => id, id => AvatarNativeData.Fingerprint(w.Base(id)));
+                .ToDictionary(id => id, id => AvatarNativeData.CloneBase(w.Base(id)));
             w.Ready();
             foreach (int role in w.Runtime.Profile.RoleIds)
                 if (w.Runtime.Profile.KeepsCanonicalLoadout(role))
-                    Check(AvatarNativeData.Fingerprint(w.Base(role)) == protectedBases[role], "Protected story loadout changed");
+                    CheckTirCombat(w, role, protectedBases[role], true);
                 else
                     Check(w.Base(role).buki_data.level == 1 && w.Base(role).buki_data.buki_id == w.Runtime.Profile.GetDonor(role),
                         "Level1 failed or replaced donor weapon identity");
@@ -168,8 +168,11 @@ internal static partial class Program
             var w = new World(); w.Ready(); var save = WeaponSave('a');
             w.Runtime.WriteJoiningWeaponBinding(save.Identity); w.Runtime.WriteJoiningWeaponBinding(save.Identity);
             bool changed = false;
-            try { JoiningWeaponBindingStore.Write(save.Identity, w.Runtime.CampaignFingerprint, w.Runtime.Profile.Seed,
-                new JoiningWeaponBinding(JoiningWeaponPolicy.Level1, Array.Empty<int>())); }
+            try
+            {
+                JoiningWeaponBindingStore.Write(save.Identity, w.Runtime.CampaignFingerprint, w.Runtime.Profile.Seed,
+                new JoiningWeaponBinding(JoiningWeaponPolicy.Level1, Array.Empty<int>()));
+            }
             catch (InvalidDataException) { changed = true; }
             Check(changed, "Existing native snapshot policy was overwritten");
             bool wrongCampaign = false;

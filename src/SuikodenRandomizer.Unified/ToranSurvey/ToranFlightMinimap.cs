@@ -23,6 +23,7 @@ internal static class ToranFlightMinimap
     private static Texture2D? _pin;
     private static ToranFlightBorders? _borders;
     private static Texture2D? _borderInk;
+    private static GUIStyle? _boarding;
 
     internal static void ChartChanged(GSD1.Fmain_c field, int area)
     {
@@ -150,7 +151,16 @@ internal static class ToranFlightMinimap
 
     internal static void Draw(ToranCampaign run)
     {
-        if (!ToranDiscoveryAirship.IsFlying(run) || GSD1.OldSrcBase.global_work?.fmain_c is not { } field
+        if (!ToranDiscoveryAirship.IsFlying(run))
+        {
+            if (GSD1.OldSrcBase.game_work?.party_data is { field_village_flag: 1 } party &&
+                GSD1.OldSrcBase.global_work?.fmain_c is { } road && ToranAirshipInput.InField(road) &&
+                run.ParkedAirship is { } parked &&
+                ToranAirshipGround.TryRoadBoarding(run, road, parked, party.area_no, out _, out _))
+                DrawBoardingHint();
+            return;
+        }
+        if (GSD1.OldSrcBase.global_work?.fmain_c is not { } field
             || field.field_exit_flg != 0 || field.field_win is not null || field.f_work is not { isLoaded: true }) return;
         int area = GSD1.OldSrcBase.game_work.party_data.area_no, x = field.map_offsetX, y = field.map_offsetY;
         if (_borders?.Area != area)
@@ -198,6 +208,28 @@ internal static class ToranFlightMinimap
                 var point = ToScreen(site.X, site.Y);
                 GUI.DrawTexture(new Rect(point.x - size / 2, point.y - size / 2, size, size), _pin);
             }
+        }
+        finally { GUI.color = before; }
+    }
+
+    // The ship itself is hidden on this chart. The cue follows the actual
+    // boarding input range and does not open a window or claim an action.
+    private static void DrawBoardingHint()
+    {
+        _boarding ??= new GUIStyle { alignment = TextAnchor.MiddleCenter };
+        _boarding.fontSize = Math.Clamp(Screen.height / 48, 15, 28);
+        _boarding.normal.textColor = Color.white;
+        string text = $"Board airship   {ToranAirshipInput.Label}";
+        float width = Math.Min(Screen.width - 24, _boarding.CalcSize(GUIContent.Temp(text)).x + 32);
+        float height = _boarding.fontSize + 18;
+        var rect = new Rect((Screen.width - width) * .5f, Screen.height - height - 32, width, height);
+        var before = GUI.color;
+        try
+        {
+            GUI.color = new Color(.04f, .09f, .12f, .9f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(rect, text, _boarding);
         }
         finally { GUI.color = before; }
     }

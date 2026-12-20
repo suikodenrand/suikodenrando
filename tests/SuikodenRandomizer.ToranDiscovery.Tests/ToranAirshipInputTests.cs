@@ -5,7 +5,7 @@ using UnityEngine;
 namespace SuikodenRandomizer.AvatarPlugin
 {
     // The field owns proximity and movement. This test exercises the input sampler at that boundary.
-    internal static class ToranDiscoveryAirship
+    internal static partial class ToranDiscoveryAirship
     {
         internal static bool InRange = true;
         internal static bool Flying;

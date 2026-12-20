@@ -286,7 +286,7 @@ internal static class ToranDiscoveryGuardianBegin
 }
 
 [HarmonyPatch(typeof(GSD1.BattleBase), nameof(GSD1.BattleBase.battle_draw))]
-internal static class ToranDiscoveryGuardianPalette
+internal static class S1CampaignPalette
 {
     [HarmonyPostfix]
     private static void Postfix() => SealGuardians.Palette();

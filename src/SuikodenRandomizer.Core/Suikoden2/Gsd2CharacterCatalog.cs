@@ -20,6 +20,8 @@ public sealed class Gsd2Character
 /// <summary>Original canonical IDs. Two-cell units remain in footprint-preserving Shuffle only.</summary>
 public static class Gsd2CharacterCatalog
 {
+    public static bool SupportsRune(int id) => id is >= 1 and <= 10 or 12 or 15 or 16;
+
     public const string GameId = "GSD2";
     public const int ProtagonistId = 1;
     public const int CompanionCount = 5;

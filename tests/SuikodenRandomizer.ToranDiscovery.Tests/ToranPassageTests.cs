@@ -38,6 +38,14 @@ namespace SuikodenRandomizer.AvatarPlugin
             SoulSeals = LiberationSealPlan.Count(SealMaskFor(game));
         }
         internal bool HasAirship;
+        internal ToranAirshipBerth Berth = ToranAirshipBerths.Gregminster;
+        internal ToranAirshipBerth? ParkedAirship => HasAirship ? Berth : null;
+        internal void ParkAirship(ToranAirshipBerth berth)
+        {
+            if (!HasAirship || !ToranLandingTerrain.IsOpenAt(berth.Area, berth.X, berth.Y))
+                throw new InvalidOperationException("Invalid airship recovery.");
+            Berth = berth;
+        }
         internal bool BossDefeated;
         internal bool FortressDefeated { get; set; }
         internal void ChallengeFortress(Event_c driver) => driver.eventComTMP = new([71, 0, 253]);
@@ -101,6 +109,7 @@ internal static class ToranPassageTests
         ToranGasparTests.Run();
         ToranSealTests.CheckKeeperPlans();
         ToranSupportTests.Run();
+        ToranSmithTests.Run();
         CheckDwarfChief();
         CheckRoomInteractions();
         ToranKouanTests.CheckDoors();
@@ -406,6 +415,7 @@ internal static class ToranPassageTests
         }
         var campaign = ToranCampaign.Current = new() { AwaitingStart = false };
         ToranSettlementTests.Replay(rooms);
+        if (rooms.TryGetValue(("ve1", 4), out var smith)) ToranSmithTests.Run(smith);
         CheckRoomInteractions(rooms);
         ToranKouanTests.Replay(rooms);
         ToranGateTests.Run(rooms);

@@ -16,6 +16,7 @@ public sealed class ProfilePlugins
 {
     private const string Fix = "Suikoden_Fix.dll", Music = "StarsOfDestinyMusic", Pk = "PKCore.dll";
     private const string Battle = "SuikodenRandomizer.S1BattlePreview.dll";
+    private const string Atlas = "ShuffleAnimations.dll", ForcedFlik = "FlikRunPreview.dll";
     private readonly HashSet<string> _off = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string[]> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _file;
@@ -55,10 +56,17 @@ public sealed class ProfilePlugins
         if (_original.Length > 0) _off.UnionWith(JsonSerializer.Deserialize<string[]>(_original) ?? throw new InvalidDataException("Invalid plugin preferences."));
         _saved = Render();
         if (profile.Mode != PlayMode.Vanilla && Directory.Exists(Source)) Discover();
+        if (profile.Mode != PlayMode.Shuffle) _files.Remove(Atlas);
         List<PluginChoice> choices = new();
         Add(Music, "Music Manager", "Play replacements from your music library.");
         Add(Pk, "PKCore", "Load your PKCore mods and game resources.");
         Add(Fix, "Suikoden Fix", "Use display, audio and quality-of-life fixes.");
+        if (_files.ContainsKey(Atlas))
+        {
+            Add(Atlas, "ShuffleAnimations", "Hero movement and shuffled story scenes. Takes priority over FlikRunPreview.");
+            if (_files.ContainsKey(ForcedFlik))
+                Add(ForcedFlik, "FlikRunPreview", "Forces Flik. Only runs when ShuffleAnimations is off.");
+        }
         foreach (string key in _files.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
             if (!choices.Any(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))
                 Add(key, Path.GetFileNameWithoutExtension(key), "Installed in BepInEx/plugins/" + key);
@@ -160,6 +168,10 @@ public sealed class ProfilePlugins
                 if (payload == null) throw new IOException("Install one copy of the combined Stars of Destiny runtime.");
                 OpenWorldProfile.CheckPayload(payload);
                 if (Profile.Randomized) RequireSaveSupport(payload);
+                if (Profile is { PermanentDeath: true, Game: 1 } &&
+                    !OpenWorldProfile.HasType(Path.Combine(payload, "SuikodenRandomizer.dll"),
+                        "SuikodenRandomizer.AvatarPlugin", "ToranStoryStart"))
+                    throw new InvalidDataException("This game plugin lacks the Toran Castle start. Update the launcher and game plugin together.");
                 if (unlockEquipment) RequireEquipmentLockSupport(payload);
                 foreach (string name in OpenWorldProfile.Payload)
                 {
@@ -197,7 +209,12 @@ public sealed class ProfilePlugins
         string root = Path.Combine(Profile.Loader, "plugins");
         CampaignProfile.Plain(root);
         Directory.CreateDirectory(root);
-        var desired = _files.Where(pair => Enabled(pair.Key)).SelectMany(pair => pair.Value)
+        var selected = _files.Where(pair => Enabled(pair.Key));
+        // Both previews are opt-out plugins. Keep the old choice and source
+        // intact, but never load the conflicting forced actor in this profile.
+        if (_files.ContainsKey(Atlas) && Enabled(Atlas))
+            selected = selected.Where(pair => !pair.Key.Equals(ForcedFlik, StringComparison.OrdinalIgnoreCase));
+        var desired = selected.SelectMany(pair => pair.Value)
             .ToDictionary(path => Path.GetRelativePath(Source, path), path => path, StringComparer.OrdinalIgnoreCase);
         string record = Path.Combine(Profile.Loader, "managed-plugins.json");
         CampaignProfile.Plain(record);

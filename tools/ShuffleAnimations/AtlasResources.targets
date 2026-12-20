@@ -1,0 +1,13 @@
+<Project>
+  <ItemGroup Condition="'$(PreviewArt)' != ''">
+    <LeadArt Include="$(PreviewArt)/S?-???.lead" />
+    <EmbeddedResource Include="@(LeadArt)" LogicalName="%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="$(PreviewArt)/HeroAtlas.index" LogicalName="HeroAtlas.index" WithCulture="false" />
+    <EmbeddedResource Include="$(PreviewArt)/StoryAtlas.index" LogicalName="StoryAtlas.index" WithCulture="false" />
+    <EmbeddedResource Include="$(PreviewArt)/StoryAtlas.bin" LogicalName="StoryAtlas.bin" WithCulture="false" />
+  </ItemGroup>
+  <Target Name="CheckPrivateAtlas" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PreviewArt)' == '' Or !Exists('$(PreviewArt)/HeroAtlas.index') Or '@(LeadArt->Count())' != '149' Or !Exists('$(PreviewArt)/StoryAtlas.index') Or !Exists('$(PreviewArt)/StoryAtlas.bin')"
+           Text="Prepare the private protagonist and event artwork, then set PreviewArt to the folder with both indexes." />
+  </Target>
+</Project>

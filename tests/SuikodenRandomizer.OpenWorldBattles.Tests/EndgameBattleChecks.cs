@@ -31,7 +31,7 @@ internal static partial class Program
             return new()
             {
                 id = bank,
-                monster_data = code == 1 ? new[] { actor } : new[] { Actor("unused", 1, 1, 1), actor },
+                monster_data = VarietyChecks.BossDefinitions(bank, actor),
                 monster_party = new[] { Party(bank, bossFlags, [code, 0, 0, 0, 0, 0]) }
             };
         }

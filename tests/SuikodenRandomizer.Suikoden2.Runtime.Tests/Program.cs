@@ -564,7 +564,7 @@ internal static partial class Program
                 var record=Gsd2FighterRecord.Capture(Fixture().chara_data.c_varia_dat[2]);record.Level=0;Reject<InvalidOperationException>(()=>record.CreateNative());
             })
         };
-        tests = tests.Concat(RiouWeaponChecks()).Concat(EquipmentChecks()).Concat(EquipmentNativeChecks()).Concat(StoryRecruitChecks()).ToArray();
+        tests = tests.Concat(RiouWeaponChecks()).Concat(HeroCombatChecks()).Concat(EquipmentChecks()).Concat(EquipmentNativeChecks()).Concat(StoryRecruitChecks()).ToArray();
         int failed = 0;
         foreach (var test in tests) { try { ResetCampCollaborators(); test.Run(); Console.WriteLine("PASS " + test.Name); } catch (Exception exception) { failed++; Console.WriteLine("FAIL " + test.Name + ": " + exception.Message); } finally { C_VARIA_DAT.BeforeWeaponWrite = null; PARTY_ITEM.BeforeUseWrite = null; Il2CppStructArray<byte>.BeforeWrite = null; OldSrcBase.RejectGameAccess = false; Gsd2Runtime.SetExecutionOwnership(() => true, () => 0); } }
         Console.WriteLine($"{tests.Length - failed}/{tests.Length} actual-linked Suikoden II runtime checks passed.");

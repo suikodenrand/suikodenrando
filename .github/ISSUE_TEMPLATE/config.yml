@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Feature requests
+    url: https://github.com/suikodenrand/suikodenrando/discussions/categories/ideas
+    about: Suggest a new feature or discuss changes with other players.

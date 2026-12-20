@@ -3,7 +3,6 @@ using StarsOfDestiny.Liberation;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using SuikodenRandomizer.Core;
@@ -13,7 +12,7 @@ using SuikodenRandomizer.Core.Treasure;
 
 namespace SuikodenRandomizer.AvatarPlugin;
 
-internal sealed partial class OpenWorldSpoiler
+internal sealed partial class OpenWorldSpoiler : SpoilerPage
 {
     private readonly AvatarShuffleProfile _profile;
     private readonly OpenWorldOptions _rules;
@@ -22,8 +21,6 @@ internal sealed partial class OpenWorldSpoiler
     private CampaignData? _story;
     private bool _pannu;
     private readonly (int First, int Second) _starters;
-    private readonly StringBuilder _body = new();
-    private readonly StringBuilder _navigation = new();
     private string Seed => _profile.Seed;
 
     private OpenWorldSpoiler(AvatarShuffleProfile profile, OpenWorldOptions rules, TreasureShuffleProfile? treasure,
@@ -62,6 +59,7 @@ internal sealed partial class OpenWorldSpoiler
         if (travel != SealTravel.Legacy && rules.EnemyDifficulty is { } enemies && rules.BossDifficulty is { } bosses)
             key += "|balance-v5|" + enemies.Serialize() + "|" + bosses.Serialize();
         if (travel != SealTravel.Legacy && rules.Variety.HasValue) key += "|variety-v6|" + (rules.ExpandedBossPool ? 1 : 0);
+        if (rules.Extras != CampaignExtras.None) key += "|extras-v13|" + ((int)rules.Extras).ToString(CultureInfo.InvariantCulture);
         if (travel != SealTravel.Legacy && rules.SevenSealsV8)
         {
             key += rules.SevenSealsV12 ? $"|seven-seals-v12|{rules.Difficulty}|{rules.GraduatedExperience}"
@@ -94,7 +92,6 @@ internal sealed partial class OpenWorldSpoiler
         return path;
     }
 
-    private static string Escape(string text) => WebUtility.HtmlEncode(text);
     private static string Name(int id) => CombatCatalog.GetName(id);
     private string FighterAt(int role) => Name(_profile.GetDonor(role));
     private static string Change(string before, string after) => before == after ? after : before + " → " + after;
@@ -119,44 +116,11 @@ internal sealed partial class OpenWorldSpoiler
         Battles();
         Rules();
 
-        var html = new StringBuilder(_body.Length + 10000);
-        html.Append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-            .Append("<title>Open World spoiler · ").Append(Escape(Seed)).Append("</title>").Append(Style)
-            .Append("</head><body id=\"top\"><header><div class=\"wrap\"><p class=\"kicker\">Stars of Destiny &nbsp; / &nbsp; Suikoden I · Open World</p>")
-            .Append("<h1>Seed <strong>").Append(Escape(Seed)).Append("</strong></h1><p class=\"party\">")
-            .Append("Tir McDohl &nbsp;·&nbsp; ").Append(Escape(FighterAt(_starters.First))).Append(" &nbsp;·&nbsp; ")
-            .Append(Escape(FighterAt(_starters.Second))).Append("</p><p class=\"meta\">")
-            .Append(_rules.RecruitmentMode).Append(" &nbsp; / &nbsp; ").Append(_rules.ExperienceMultiplier)
-            .Append("× XP &nbsp; / &nbsp; ").Append(_rules.PotchMultiplier).Append("× Potch &nbsp; / &nbsp; Report ")
-            .Append(digest).Append("</p></div></header><div class=\"tools\"><div class=\"wrap\">")
-            .Append("<nav aria-label=\"Jump to section\">").Append(_navigation).Append("</nav>")
-            .Append("<div class=\"filters\"><input id=\"query\" type=\"search\" aria-label=\"Search all tables\" placeholder=\"Find a fighter, location, item or battle ID\">")
-            .Append("<label><input id=\"changed\" type=\"checkbox\"> Changes only</label><output aria-live=\"polite\"></output>")
-            .Append("<button id=\"clear\" type=\"button\">Reset</button></div></div></div><main class=\"wrap\">")
-            .Append(_body).Append("<p id=\"empty\" hidden>No matching rows. Clear a filter to see more.</p>")
-            .Append("<footer>Characters &nbsp;").Append(_profile.Fingerprint).Append("<br>Treasure &nbsp;")
-            .Append(_treasure?.Fingerprint ?? "Off").Append("</footer></main>").Append(Script).Append("</body></html>");
-        return html.ToString();
+        return Page("Suikoden I", "Open World", Seed,
+            new[] { "Tir McDohl", FighterAt(_starters.First), FighterAt(_starters.Second) },
+            new[] { _rules.RecruitmentMode.ToString(), _rules.ExperienceMultiplier + "× XP", _rules.PotchMultiplier + "× Potch", "Report " + digest },
+            _profile.Fingerprint, _treasure?.Fingerprint ?? "Off");
     }
-
-    private void Start(string id, string title, string description, params string[] headings)
-    {
-        _navigation.Append("<a href=\"#").Append(id).Append("\">").Append(Escape(title)).Append("</a>");
-        _body.Append("<section id=\"").Append(id).Append("\"><h2>").Append(Escape(title))
-            .Append("</h2><p>").Append(Escape(description)).Append("</p><div class=\"scroll\"><table><thead><tr>");
-        foreach (string heading in headings) _body.Append("<th scope=\"col\">").Append(Escape(heading)).Append("</th>");
-        _body.Append("</tr></thead><tbody>");
-    }
-
-    private void Row(bool changed, params string[] values)
-    {
-        _body.Append(changed ? "<tr class=\"changed\">" : "<tr>");
-        foreach (string value in values)
-            _body.Append("<td>").Append(Escape(value)).Append("</td>");
-        _body.Append("</tr>");
-    }
-
-    private void End() => _body.Append("</tbody></table></div></section>");
 
     private static string DifficultySummary(bool active, bool guardians, EncounterDifficulty? limits)
     {
@@ -215,6 +179,8 @@ internal sealed partial class OpenWorldSpoiler
         {
             Row(_rules.ExpandedBossPool, "Expanded boss pool", On(_rules.ExpandedBossPool));
         }
+        foreach (var (active, setting, details) in SpoilerCatalog.VariantSettings(_rules))
+            Row(active, setting, details);
         foreach (var feature in Enum.GetValues<OpenWorldFeatures>())
         {
             if (feature == OpenWorldFeatures.None) continue;
@@ -224,7 +190,7 @@ internal sealed partial class OpenWorldSpoiler
                 bool bosses = feature == OpenWorldFeatures.BossStats;
                 if (builtIn)
                 {
-                    var percent = EncounterDifficulty.ProfilePercent(_rules.Difficulty, bosses);
+                    var percent = EncounterDifficulty.ProfilePercent(_rules.Difficulty, bosses, _rules.WiderStats);
                     string description = bosses && _rules.ScalesEndgameBosses ? "% of level-adjusted boss and guardian stats" :
                         "% of original stats" + (bosses ? " · Guardians use the same percentage after adaptive scaling." : "");
                     if (bosses && _rules.SevenSealsV12)

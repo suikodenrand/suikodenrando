@@ -20,7 +20,14 @@ internal static class ToranOpenParty
         internal AvatarRuntime Runtime { get; } = runtime;
         internal ToranRosterRecord Record { get; } = record;
         internal ToranCampaign? Discovery { get; } = discovery;
+        internal Dictionary<int, int> FallenBaseIndices { get; } = new();
         internal bool IsNuzlocke => Discovery is null || Discovery.Options.RecruitmentMode == OpenWorldRecruitmentMode.Nuzlocke;
+        // The first optional story recruits use BASECHK 1. Read the loaded
+        // game's HQ level so returning to an earlier save restores protection.
+        // Existing Fallen records and Tir's role are independent of new KOs.
+        internal bool CanLoseFighters => IsNuzlocke &&
+            (Discovery != null || GSD1.OldSrcBase.game_work is { shiro_data.level: >= 1 and <= 4 } game &&
+                !string.IsNullOrWhiteSpace(game.playerCName));
         internal void Notify(string message)
         {
             if (Discovery is { } run) run.Notify(message);
@@ -54,6 +61,9 @@ internal static class ToranOpenParty
     }
 
     internal static bool IsLost(int role) => Current?.Record.Lost.Contains(role) == true;
+    internal static string[] FallenNames() => Current is { IsNuzlocke: true, Runtime.IsActive: true } run
+        ? run.Record.Lost.Select(role => Name(run, role)).OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray()
+        : Array.Empty<string>();
     internal static bool IsRecruited(ToranCampaign campaign, int role) => Enabled(campaign) && Session(campaign).Record.Recruited.Contains(role);
     internal static bool Register(ToranCampaign campaign, int role) => Enabled(campaign) && Session(campaign).Record.Register(role);
 
@@ -133,7 +143,7 @@ internal static class ToranOpenParty
 
     internal static bool CanRemove(PartySession party, int role) => role != CombatCatalog.TirId &&
         (party.Discovery != null || CombatCatalog.IsNormalCombat(role) && party.Runtime.MapDisplayId(role) != CombatCatalog.TirId &&
-            GSD1.OldSrcBase.game_work?.party_data?.member is { Count: >= 6 } locked && !locked.Contains((byte)role));
+            GSD1.OldSrcBase.game_work?.party_data?.b_chara is { Count: >= 6 } locked && !locked.Contains((sbyte)role));
 
     internal static string Name(ToranCampaign campaign, int role) => Name(Session(campaign), role);
     internal static string Name(PartySession party, int role) => CombatCatalog.GetName(party.Runtime.MapDisplayId(role));
@@ -232,7 +242,7 @@ internal static class ToranOpenParty
 
     internal static void Knockout(int index)
     {
-        if (Current is not { } run || !IsCurrentNuzlocke(run)) return;
+        if (Current is not { CanLoseFighters: true } run || !IsCurrentNuzlocke(run)) return;
         var battle = GSD1.BattleBase.battle_work;
         if (battle is null || index < 1 || index > battle.player_kazu || battle.pm_data is not { } states ||
             battle.p_battle_data is not { } players || index >= states.Count || index >= players.Count ||
@@ -243,11 +253,37 @@ internal static class ToranOpenParty
             run.Record.Register(fighter.chara_id);
         }
         if (!run.Record.Lose(fighter.chara_id)) return;
-        run.Notify(Name(run, fighter.chara_id) + " fell in battle and has left the roster.");
+        run.Notify(Name(run, fighter.chara_id) + " has joined the Fallen.");
     }
 
     private static bool IsCurrentNuzlocke(PartySession run) =>
         ReferenceEquals(Current, run) && run.Runtime.IsActive && run.IsNuzlocke;
+
+    // magic22 clears dead_flg before calling the formation exchange. Apply
+    // the same dead/finished flags as dead_player without invoking it again
+    // (it also handles automatic item use). Never detach a live battle row.
+    internal static bool GuardRevival(int? target = null)
+    {
+        if (Current is not { IsNuzlocke: true, Runtime.IsActive: true, Record.Lost.Count: > 0 } run ||
+            GSD1.BattleBase.battle_work is not { player_kazu: >= 1 and <= AvatarPartyLayout.ResidentCapacity } battle ||
+            battle.pm_data is not { } states || states.Count <= battle.player_kazu ||
+            battle.p_battle_data is not { } players || players.Count <= battle.player_kazu ||
+            target is < 1 || target > battle.player_kazu) return false;
+
+        int last = target ?? battle.player_kazu;
+        bool blocked = false;
+        for (int i = target ?? 1; i <= last; i++)
+        {
+            if (states[i] is not { } state || players[i]?.player_data is not { } fighter ||
+                !run.Record.Lost.Contains(fighter.chara_id)) continue;
+            blocked = true;
+            if (state.dead_flg == 1 && state.hp == 0) continue;
+            state.hp = 0;
+            state.dead_flg = 1;
+            state.finished_flg = 1;
+        }
+        return blocked;
+    }
 
     // Called only for an adjudicated native defeat, while the one-based battle
     // rows still distinguish a KO from a living but incapacitated fighter.
@@ -256,7 +292,7 @@ internal static class ToranOpenParty
     {
         const int capacity = AvatarPartyLayout.ResidentCapacity;
         var battle = GSD1.BattleBase.battle_work;
-        if (!IsCurrentNuzlocke(run) || battle is null || battle.player_kazu is < 1 or > capacity ||
+        if (!IsCurrentNuzlocke(run) || !run.CanLoseFighters || battle is null || battle.player_kazu is < 1 or > capacity ||
             battle.pm_data is not { } states || states.Count <= battle.player_kazu ||
             battle.p_battle_data is not { } players || players.Count <= battle.player_kazu) return false;
         var participants = new Dictionary<int, bool>();
@@ -295,7 +331,7 @@ internal static class ToranOpenParty
         const int tir = CombatCatalog.TirId;
         const int capacity = AvatarPartyLayout.ResidentCapacity;
         var game = GSD1.OldSrcBase.game_work;
-        if (!IsCurrentNuzlocke(run) || game?.party_data is not { } party ||
+        if (!IsCurrentNuzlocke(run) || !run.CanLoseFighters || game?.party_data is not { } party ||
             party.chara_code is not { } codes || codes.Count != capacity ||
             party.narabi is not { } order || order.Count < capacity ||
             game.player_data is not { } residents || residents.Count < capacity) return false;
@@ -324,11 +360,11 @@ internal static class ToranOpenParty
             party.player_kazu = 1;
             if (run.Discovery is null)
             {
-                // Keep the party members explicitly locked by the current story chapter.
-                // Their role IDs are read by later native event scripts even when fallen.
+                // Living chapter locks survive a wipe. Fallen roles only appear in scenes.
                 foreach (int previous in oldOrder.Take(oldCount))
                 {
-                    if ((uint)previous >= capacity || oldCodes[previous] == tir || CanRemove(run, oldCodes[previous])) continue;
+                    if ((uint)previous >= capacity || oldCodes[previous] == tir ||
+                        run.Record.Lost.Contains(oldCodes[previous]) || CanRemove(run, oldCodes[previous])) continue;
                     int next = party.player_kazu++;
                     codes[next] = oldCodes[previous];
                     order[next] = (sbyte)next;
@@ -360,18 +396,7 @@ internal static class ToranOpenParty
     internal static void RemoveFallen()
     {
         if (Current is not { } run || !IsCurrentNuzlocke(run) || run.Record.Lost.Count == 0) return;
-        var party = GSD1.OldSrcBase.game_work?.party_data;
-        if (party?.narabi is not { } order || party.chara_code is not { } codes) return;
-        for (int i = Math.Min((int)party.player_kazu, order.Count) - 1; i >= 0; i--)
-        {
-            int slot = order[i];
-            if ((uint)slot >= codes.Count || !run.Record.Lost.Contains(codes[slot])) continue;
-            int role = codes[slot];
-            if (CanRemove(run, role)) TryExchange(run, -1, role);
-            else if (run.Discovery is null && GSD1.OldSrcBase.game_work?.player_data is { } residents &&
-                slot < residents.Count && residents[slot]?.player_base is { } fighter && fighter.chara_no == role)
-                fighter.hp = 0; // Keep a required actor present for story events.
-        }
+        ToranFallen.Reconcile(run);
     }
 }
 
@@ -385,6 +410,20 @@ internal static class CampaignPartyKnockout
 internal static class CampaignPartyCharacterKnockout
 {
     [HarmonyPostfix] private static void Postfix(int __0) => ToranOpenParty.Knockout(__0);
+}
+
+[HarmonyPatch(typeof(GSD1.BattleBase), nameof(GSD1.BattleBase.SingleRevive_IrekaeFunc))]
+internal static class CampaignPartyRevive
+{
+    [HarmonyPrefix] internal static bool Prefix(int __0) => !ToranOpenParty.GuardRevival(__0);
+}
+
+// The battle driver advances pending actions and HP effects independently of
+// SingleRevive. Enforce recorded losses after each step, including delayed heals.
+[HarmonyPatch(typeof(GSD1.BattleChapter), nameof(GSD1.BattleChapter.Update))]
+internal static class CampaignPartyRevivalGuard
+{
+    [HarmonyPostfix] internal static void Postfix() => ToranOpenParty.GuardRevival();
 }
 
 // Apply casualty removals once native battle callbacks have released their player

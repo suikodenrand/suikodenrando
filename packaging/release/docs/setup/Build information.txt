@@ -1,10 +1,10 @@
-Stars of Destiny 1.0.4 - Full Windows Release
+Stars of Destiny 1.1.0 - Full Windows Release
 Windows x64 / Steam Suikoden I & II HD Remaster
 
 See the release tag for the source used to build the plug-in and launcher.
 
-Combined randomizer 1.0.4
-Launcher and dialogue editor 1.0.4 with private Windows Desktop .NET 10.0.14 runtimes
+Combined randomizer 1.1.0
+Launcher and dialogue editor 1.1.0 with private Windows Desktop .NET 10.0.14 runtimes
 Suikoden Fix upstream release 1.5.2b
 BepInEx 6.0.0-be.697 IL2CPP Windows x64 with private .NET 6.0.7 loader runtime
 NSIS 3.11 setup includes Repair and Uninstall.

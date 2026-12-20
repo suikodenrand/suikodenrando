@@ -40,6 +40,7 @@ internal sealed record LauncherColors(Color Base, Color Panel, Color Field, Colo
             return;
         }
         if (control is LauncherTabs tabs) { tabs.Palette = this; tabs.Invalidate(); }
+        if (control is LauncherCheck check) check.DisabledText = Muted;
         var back = header ? Header : control is Form or TabControl ? Base : Panel;
         bool hint = control is Label && (control.ForeColor == Color.FromArgb(84, 94, 105) || control.Tag as string == "hint");
         if (hint && control.Tag == null) control.Tag = "hint";
@@ -61,6 +62,12 @@ internal sealed record LauncherColors(Color Base, Color Panel, Color Field, Colo
             button.BackColor = header ? Header : Field;
             button.ForeColor = header ? Color.White : Text;
             button.FlatAppearance.MouseOverBackColor = header ? Color.FromArgb(42, 68, 103) : Border;
+            if (button.Tag as string == "selected-difficulty")
+            {
+                button.BackColor = button.FlatAppearance.MouseOverBackColor = Emphasis;
+                button.ForeColor = OnAccent;
+                button.FlatAppearance.BorderColor = Emphasis;
+            }
         }
         if (control is ComboBox combo)
         {
@@ -99,6 +106,34 @@ internal sealed record LauncherColors(Color Base, Color Panel, Color Field, Colo
             g.FillPolygon(brush, new[] { new Point(35, y), new Point(31, y - 2), new Point(31, y + 2) });
         }
         g.Restore(state);
+    }
+}
+
+// Disabled WinForms labels use etched dark text, unreadable on a dark panel.
+// Keep the native disabled glyph, enabled/focus behavior and high contrast mode.
+internal sealed class LauncherCheck : CheckBox
+{
+    internal Color DisabledText = SystemColors.GrayText;
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Enabled || SystemInformation.HighContrast || RightToLeft == RightToLeft.Yes ||
+            CheckAlign != ContentAlignment.MiddleLeft || Appearance != Appearance.Normal)
+        {
+            base.OnPaint(e);
+            return;
+        }
+        // ButtonBase can paint opaquely. Erase the previous contents of the
+        // invalidated region before drawing our own disabled glyph and text.
+        using var background = new SolidBrush(BackColor);
+        e.Graphics.FillRectangle(background, e.ClipRectangle);
+        var state = Checked ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedDisabled :
+            System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedDisabled;
+        var size = CheckBoxRenderer.GetGlyphSize(e.Graphics, state);
+        CheckBoxRenderer.DrawCheckBox(e.Graphics, new Point(0, (Height - size.Height) / 2), state);
+        int start = size.Width + 1;
+        TextRenderer.DrawText(e.Graphics, Text, Font, Rectangle.FromLTRB(start, 0, Width, Height), DisabledText,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
     }
 }
 

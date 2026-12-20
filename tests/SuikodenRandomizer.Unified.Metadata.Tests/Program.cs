@@ -44,15 +44,15 @@ const string s1Namespace = "SuikodenRandomizer.AvatarPlugin";
 const string s2Namespace = "SuikodenRandomizer.Suikoden2Plugin";
 const string bootstrap = unifiedNamespace + ".UnifiedPlugin";
 Version assemblyVersion = md.GetAssemblyDefinition().Version;
-Require("combined assembly version 1.0.4", assemblyVersion == new Version(1, 0, 4, 0));
+Require("combined assembly version 1.1.0", assemblyVersion == new Version(1, 1, 0, 0));
 var plugins = Attributed("BepInEx.BepInPlugin");
 Require("exactly one BepInEx bootstrap", plugins.SequenceEqual(new[] { bootstrap }));
 var pluginAttribute = types[bootstrap].GetCustomAttributes().Single(h => AttributeType(h) == "BepInEx.BepInPlugin");
 var pluginArguments = md.GetBlobReader(md.GetCustomAttribute(pluginAttribute).Value);
-Require("BepInEx bootstrap retains GUID and version 1.0.4", pluginArguments.ReadUInt16() == 1
+Require("BepInEx bootstrap retains GUID and version 1.1.0", pluginArguments.ReadUInt16() == 1
     && pluginArguments.ReadSerializedString() == "agilen.starsofdestiny"
     && !string.IsNullOrEmpty(pluginArguments.ReadSerializedString())
-    && pluginArguments.ReadSerializedString() == "1.0.4");
+    && pluginArguments.ReadSerializedString() == "1.1.0");
 Require("exactly one BasePlugin subclass", types.Count(p => TypeName(p.Value.BaseType) == "BepInEx.Unity.IL2CPP.BasePlugin") == 1);
 Require("exactly one Unity frame/UI component", types.Where(p => TypeName(p.Value.BaseType) == "UnityEngine.MonoBehaviour").Select(p => p.Key).SequenceEqual(new[] { "SuikodenRandomizer.Unified.UnifiedOverlay" }));
 Require("standalone UI drivers excluded", !types.ContainsKey("SuikodenRandomizer.AvatarPlugin.AvatarOverlay") && !types.ContainsKey("SuikodenRandomizer.Suikoden2Plugin.Gsd2Driver"));
@@ -231,7 +231,7 @@ Require("engine and feature installers share the one dispatcher", calls.Where(c 
     .Select(c => c.Caller).OrderBy(name => name, StringComparer.Ordinal)
     .SequenceEqual(new[] { unifiedNamespace + ".CharacterEquipmentLocks.InstallIfEnabled", unifiedNamespace + ".DialogueNative.Install",
         unifiedNamespace + ".S1ShopEquipment.InstallIfEnabled", unifiedNamespace + ".SaveSeedMenu.Install",
-        bootstrap + ".Load", bootstrap + ".LoadEngine" }));
+        unifiedNamespace + ".StoryRuneSlots.InstallGame", bootstrap + ".InstallEnemyDisplay", bootstrap + ".Load", bootstrap + ".LoadEngine" }));
 Require("one BepInEx component registration in the unified bootstrap",
     calls.Where(c => c.Owner == "BepInEx.Unity.IL2CPP.BasePlugin" && c.Name == "AddComponent")
         .Select(c => c.Caller).SequenceEqual(new[] { bootstrap + ".Load" }));
@@ -260,6 +260,56 @@ bool Hooks(string engine, string assembly, string patch, string nativeType, stri
     });
 }
 bool Calls(string caller, string owner, string method) => calls.Contains((caller, owner, method));
+Require("S2 movement and lead-only dash use the native player selectors",
+    Hooks(s2Namespace, "GSD2", "Gsd2ShuffleMovement", "EVENTCON", "NewEventPlayerMove") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2ShuffleDash", "MACHICON", "EPartyFieldOPDS") &&
+    Calls(s2Namespace + ".Gsd2ShuffleMovement.Prefix", s2Namespace + ".Gsd2CardinalInput", "Filter") &&
+    Calls(s2Namespace + ".Gsd2ShuffleDash.PlayerBank", s2Namespace + ".Gsd2NpcDirectionAdapters", "Dash"));
+Require("S2 cleanup covers the map and battle entry, with separate scene-only roles",
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPartyMap", "MapChapter", "Update") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPartyBattleEntry", "BattleManager", "BattleCharaInit") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPartyBattleComplete", "BattleChapter", "OnDestroy") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPartyRevivalGuard", "BattleChapter", "Update") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPartyGate", "EVENTCON", "EventFormTbl") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPartyScene", "EVENTCON", "ECPartySetFuncCom") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPartyInitialScene", "EVENTCON", "ECInitPartySet") &&
+    Calls(s2Namespace + ".Gsd2StoryPartyBattleEntry.Prefix", s2Namespace + ".Gsd2StoryParty", "RemoveFallen") &&
+    !Calls(s2Namespace + ".Gsd2StoryParty.RemoveFallen", s2Namespace + ".Gsd2StoryParty", "CanRemove") &&
+    Calls(s2Namespace + ".Gsd2StoryParty.CanRemove", s2Namespace + ".Gsd2StoryParty", "RequiredForJourney"));
+Require("S1 scene order, actor counts and field artwork have scoped handlers, and the duel keeps its own initializer",
+    HooksS1("StoryFallenGregminsterPreload", "P_player_c", "LoadPlayer") &&
+    HooksS1("StoryFallenSceneOrder", "Event_c", "seiretuPartyMember") &&
+    HooksS1("StoryFallenSceneActors", "Event_c", "SetPartyHuman") &&
+    HooksS1("StoryFallenSceneSprite", "Event_c", "h2DACreateEvent") &&
+    Calls(s1Namespace + ".StoryFallenSceneSprite.Prefix", "AnimeSpriteManager", "Create2DAnime") &&
+    !Calls(s1Namespace + ".StoryFallenSceneSprite.Prefix", "P_player_c", "LoadPlayer") &&
+    !Calls(s1Namespace + ".StoryFallenSceneSprite.Prefix", "P_player_c", "AddPlayer") &&
+    HooksS1("CampaignPartyRevive", "BattleBase", "SingleRevive_IrekaeFunc") &&
+    HooksS1("CampaignPartyRevivalGuard", "BattleChapter", "Update") &&
+    HooksS1("StoryFallenDuel", "G1_i_main_c", "player_initialize"));
+Require("Full F6 status shows either game's read-only Fallen roster",
+    Calls(unifiedNamespace + ".UnifiedOverlay.Draw", s1Namespace + ".ToranOpenParty", "FallenNames") &&
+    Calls(unifiedNamespace + ".UnifiedOverlay.Draw", s2Namespace + ".Gsd2StoryParty", "FallenNames") &&
+    Calls(unifiedNamespace + ".UnifiedOverlay.Draw", unifiedNamespace + ".FallenRoster", "Format"));
+Require("Elite recovery uses native round initialization in each game",
+    HooksS1("S1EliteRecovery", "BattleBase", "battle_main_initialize") &&
+    Hooks(s2Namespace, "GSD2", "S2EliteRecovery", "BattleManager", "BattleMakeInitialize") &&
+    Calls(s1Namespace + ".ToranDiscoveryBattles.RecoverElites", s1Namespace + ".EliteRecovery", "Claim") &&
+    Calls(s2Namespace + ".Gsd2StoryEncounters.RecoverElites", s1Namespace + ".EliteRecovery", "Claim"));
+Require("S2 battle variants use actor-linked XP and drop hooks and the battle draw callback",
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryPalette", "BattleManager", "BattleDraw") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2CampaignExperience", "BattleManager", "calc_exp") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2CampaignVictoryRewards", "BattleManager", "get_monster_okane") &&
+    Calls(s2Namespace + ".Gsd2CampaignExperience.Postfix", s2Namespace + ".Gsd2StoryEncounters", "RewardTier") &&
+    Calls(s2Namespace + ".Gsd2CampaignVictoryRewards.Prefix", s2Namespace + ".Gsd2StoryEncounters", "RewardTier"));
+Require("Seven Seals checks actual shuttle arrival and guardian defeat, including boss immunity before native combat",
+    Calls(s1Namespace + ".ToranDiscoveryFountainPatch.Postfix", s1Namespace + ".ToranIslandPassage", "Arrived") &&
+    Calls(s1Namespace + ".ToranDiscoveryBattles.Ready", s1Namespace + ".ToranDiscoveryBattles", "MissingBossTraits") &&
+    Calls(s1Namespace + ".ToranDiscoveryBattles.Apply", s1Namespace + ".ToranDiscoveryBattles", "MissingBossTraits") &&
+    Calls(s1Namespace + ".SealGuardians.Reward", s1Namespace + ".LiberationEncounters", "DefeatedAll"));
+Require("S1 phase bosses use the encounter setup qualification",
+    Calls(s1Namespace + ".ToranDiscoveryBattles.Ready", s1Namespace + ".ToranDiscoveryBattles", "ScriptedBossBank") &&
+    Calls(s1Namespace + ".ToranDiscoveryBattles.ScriptedBossBank", s1Namespace + ".ToranEncounterPlan", "ScriptedBossForms"));
 Require("optional shop equipment hooks the native Suikoden I purchase phase and refreshes its item window",
     Calls(bootstrap + ".Load", unifiedNamespace + ".S1ShopEquipment", "InstallIfEnabled")
     && Hooks(unifiedNamespace, "GSD1", "S1ShopEquipmentPicker", "h_omise_c", "omise_kau04")
@@ -608,10 +658,81 @@ var expectedSaveMenuPatches = new[] { unifiedNamespace + ".SaveSeedMenuInitPatch
 var expectedEquipmentPatches = new[] { "S1EquipmentMenuLocks", "S1RuneMenuLocks", "S1RuneRemovalLock", "S2EquipmentMenuLocks",
     "S1ShopEquipmentPicker", "S1ShopEquipmentReset" }
     .Select(name => unifiedNamespace + "." + name);
-var expectedUnifiedPatches = expectedDialoguePatches.Concat(expectedSaveMenuPatches).Concat(expectedEquipmentPatches).ToHashSet(StringComparer.Ordinal);
-string PatchNamespace(string name) => md.GetString(types[name].Namespace);
-Require("only allowed dialogue, save menu and equipment patches in the unified namespace",
+var expectedRunePatches = new[] { "S1BattleStoryMenu", "S1BattleStoryMagic", "S1BattleStoryReset",
+    "S1BattleStoryCommands", "S1RuneMasterParty", "S1PassiveEffects", "S1PassiveEffects+Speed",
+    "S1RuneMaster+Preview", "S1RuneMaster+Attach", "S1RuneMaster+RemovalChoice", "S1RuneMaster+Remove",
+    "S2RuneMaster+Shop", "S2RuneMaster+Payment", "S2RuneMaster+Lock", "S2RuneMaster+Compatibility", "S2BattleStoryRune+Prepare",
+    "S2BattleStoryRune+Commands", "S2BattleStoryRune+Menu", "S2BattleStoryRune+Clear",
+    "S2BattleStoryRune+Panic", "S2BattleStoryRune+Targeting", "S2BattleStoryRune+Resolve",
+    "S1FieldStoryRune", "S1FieldStoryRune+Rows", "S1RuneStatus", "S2RuneStatus", "S2RuneStatusClear" }
+    .Select(name => unifiedNamespace + "." + name).ToHashSet(StringComparer.Ordinal);
+var expectedUnifiedPatches = expectedDialoguePatches.Concat(expectedSaveMenuPatches).Concat(expectedEquipmentPatches)
+    .Concat(expectedRunePatches).Append(unifiedNamespace + ".BattleEnemyDisplay").ToHashSet(StringComparer.Ordinal);
+const string enemyList = unifiedNamespace + ".BattleEnemyDisplay";
+Require("battle list uses the shared native monster cell and both tier resolvers",
+    Calls(bootstrap + ".Load", bootstrap, "InstallEnemyDisplay") &&
+    Hooks(unifiedNamespace, "ShareUI", "BattleEnemyDisplay", "ShareUI.Battle.UIBattleMain", "SetMonsterWindowMonsterNameColor") &&
+    Calls(unifiedNamespace + ".UnifiedOverlay.Update", enemyList, "Refresh") &&
+    Calls(unifiedNamespace + ".UnifiedOverlay.OnDestroy", enemyList, "Clear") &&
+    Calls(enemyList + ".First", "PM_DATA", "get_hp") && Calls(enemyList + ".First", "PM_DATA", "get_max_hp") &&
+    Calls(enemyList + ".Second", "PM_DATA", "get_hp") && Calls(enemyList + ".Second", "PM_DATA", "get_max_hp") &&
+    Calls(enemyList + ".First", s1Namespace + ".ToranDiscoveryBattles", "TierFor") &&
+    Calls(enemyList + ".Second", s2Namespace + ".Gsd2StoryEncounters", "RewardTier") &&
+    Calls(s1Namespace + ".ToranDiscoveryBattles.DrawEnemyColors", s1Namespace + ".ToranDiscoveryBattles", "Highlight") &&
+    Calls(s2Namespace + ".Gsd2StoryEncounters.Draw", s1Namespace + ".ToranDiscoveryBattles", "Highlight"));
+string PatchNamespace(string name) => md.GetString(types[name.Split('+')[0]].Namespace);
+Require("only allowed dialogue, save menu, battle list, story rune and equipment patches in the unified namespace",
     expectedUnifiedPatches.SetEquals(patches.Where(name => PatchNamespace(name) == unifiedNamespace)));
+const string slots = unifiedNamespace + ".StoryRuneSlots";
+Require("both rune menus use native selection without overlay input or drawing",
+    Calls(bootstrap + ".Load", slots, "Install") && Calls(unifiedNamespace + ".UnifiedOverlay.Update", slots, "Update")
+    && !Calls(unifiedNamespace + ".UnifiedOverlay.OnGUI", slots, "Draw")
+    && Hooks(unifiedNamespace, "GSD1", "S1RuneMasterParty", "Fmain_c", "monsho_party_chk")
+    && Calls(slots + ".Install", unifiedNamespace + ".S1RuneMaster", "get_Patches")
+    && Calls(slots + ".Install", unifiedNamespace + ".S2RuneMaster", "get_Patches")
+    && Hooks(unifiedNamespace, "GSD1", "S1BattleStoryCommands", "BattleBase", "make_command_data")
+    && Hooks(unifiedNamespace, "GSD2", "S2BattleStoryRune+Prepare", "BattleManager", "make_command_data")
+    && Hooks(unifiedNamespace, "GSD1", "S1BattleStoryMenu", "BattleBase", "command01")
+    && Hooks(unifiedNamespace, "GSD2", "S2BattleStoryRune+Commands", "BattleManager", "command01")
+    && Hooks(unifiedNamespace, "GSD2", "S2BattleStoryRune+Targeting", "BattleManager", "make_magic_mokuhyo_data")
+    && Hooks(unifiedNamespace, "GSD2", "S2BattleStoryRune+Resolve", "BattlePlayerCharacter", "PlayerCalcMagic"));
+Require("rune hooks do not require a separate keyboard or GUI", !calls.Any(c =>
+    (c.Caller.StartsWith(slots + ".", StringComparison.Ordinal) ||
+     c.Caller.StartsWith(unifiedNamespace + ".S1BattleStory", StringComparison.Ordinal) ||
+     c.Caller.StartsWith(unifiedNamespace + ".S1FieldStoryRune", StringComparison.Ordinal) ||
+     c.Caller.StartsWith(unifiedNamespace + ".S2BattleStory", StringComparison.Ordinal) ||
+     c.Caller.StartsWith(unifiedNamespace + ".S1RuneMaster", StringComparison.Ordinal) ||
+     c.Caller.StartsWith(unifiedNamespace + ".S2RuneMaster", StringComparison.Ordinal)) &&
+    (c.Owner == "UnityEngine.GUI" || c.Owner.StartsWith("UnityEngine.InputSystem.", StringComparison.Ordinal))));
+const string fieldRune = unifiedNamespace + ".S1FieldStoryRune";
+Require("S1 field runes use native menu rows and leave equipment, healing and charge spending to the game",
+    Hooks(unifiedNamespace, "GSD1", "S1FieldStoryRune+Rows", "G_cmd_c", "make_monsyo_window") &&
+    Calls(slots + ".Update", fieldRune, "Reset") && Calls(fieldRune + ".Prefix", slots, "Field") &&
+    Calls(fieldRune + ".Draw", "ShareUI.Menu.UIMainEmblemMenu", "SetEmblemList") &&
+    Calls(fieldRune + ".Restore", "PLAYER_MONSYO", "set_monsyo_id") &&
+    !calls.Any(c => c.Caller.StartsWith(fieldRune, StringComparison.Ordinal) &&
+        (c.Name is "TryChange" or "set_magic_point" or "set_hp" or "set_monsyo_data" or "set_EquippedRune" ||
+        c.Owner.StartsWith("System.IO.", StringComparison.Ordinal))));
+Require("HD status shows equipped runes without changing equipment, inventory or saves",
+    Hooks(unifiedNamespace, "GSD1", "S1RuneStatus", "UICharacterStatusExtension", "SetCharacterStatus") &&
+    Hooks(unifiedNamespace, "GSD2", "S2RuneStatus", "UICharacterStatusExtension", "SetCharacterStatus") &&
+    Hooks(unifiedNamespace, "GSD2", "S2RuneStatusClear", "UICharacterStatusExtension", "SetNonCombatCharacterStatus") &&
+    Calls(slots + ".Update", unifiedNamespace + ".StoryRuneStatusLayout", "Reset") &&
+    Calls(unifiedNamespace + ".StoryRuneStatus.Ordinary", slots, "Field") &&
+    !calls.Any(c => (c.Caller.StartsWith(unifiedNamespace + ".StoryRuneStatus", StringComparison.Ordinal) ||
+        c.Caller.StartsWith(unifiedNamespace + ".S1RuneStatus", StringComparison.Ordinal) ||
+        c.Caller.StartsWith(unifiedNamespace + ".S2RuneStatus", StringComparison.Ordinal)) &&
+        (c.Name is "TryChange" or "set_mon_eqp" or "set_monsyo_id" or "set_monsyo_data" or "set_EquippedRune" ||
+        c.Owner == "UnityEngine.GUI" || c.Owner.StartsWith("System.IO.", StringComparison.Ordinal))));
+Require("Rune Masters own the new slot and battles no longer depend on an inventory address",
+    Hooks(unifiedNamespace, "GSD1", "S1RuneMaster+Attach", "h_monsyo_c", "monsyo_tsukeru03") &&
+    Hooks(unifiedNamespace, "GSD1", "S1RuneMaster+RemovalChoice", "h_monsyo_c", "monsyo_hazusu01") &&
+    Hooks(unifiedNamespace, "GSD1", "S1RuneMaster+Remove", "h_monsyo_c", "monsyo_hazusu02") &&
+    Hooks(unifiedNamespace, "GSD2", "S2RuneMaster+Lock", "G2_SYS", "G2_eqp_chk") &&
+    Hooks(unifiedNamespace, "GSD2", "S2RuneMaster+Compatibility", "G2_SYS", "G2_embl_seigen") &&
+    Calls(slots + ".Read", unifiedNamespace + ".StoryRuneSelection", "BattleRune") &&
+    !calls.Any(c => c.Caller == slots + ".Read" && c.Owner == unifiedNamespace + ".OrbInventory" && c.Name != "HasStoryRune") &&
+    !types.ContainsKey(unifiedNamespace + ".StoryRuneMenu"));
 Require("declarative patches stay in exact engine namespaces or the unified allowlist", patches.All(name =>
     PatchNamespace(name) == s1Namespace || PatchNamespace(name) == s2Namespace || expectedUnifiedPatches.Contains(name)));
 // No live-qualified cross-actor attack callbacks remain. Assert the actual
@@ -646,7 +767,8 @@ var report = new
     pluginClasses = plugins,
     patchClassCounts = patches.GroupBy(name => PatchNamespace(name) == s1Namespace ? "GSD1"
         : PatchNamespace(name) == s2Namespace ? "GSD2" : expectedDialoguePatches.Contains(name) ? "Dialogue"
-        : expectedSaveMenuPatches.Contains(name) ? "SaveMenu" : "Equipment").ToDictionary(g => g.Key, g => g.Count()),
+        : expectedSaveMenuPatches.Contains(name) ? "SaveMenu" : expectedRunePatches.Contains(name) ? "StoryRune" : "Equipment")
+        .ToDictionary(g => g.Key, g => g.Count()),
     dialoguePatchClassCounts = dialogueGroups.ToDictionary(group => group.Key, group => group.Value.Length),
     embeddedDialogueCatalogs = resourceReport,
     targetCodeExecuted = false,

@@ -24,8 +24,20 @@ internal static class ToranDiscoveryGear
         if (run.ParkedAirship is { } berth)
         {
             var site = ToranAirshipBerths.Nearby(berth.Area, berth.X, berth.Y, 0);
-            gear += site is { } named ? "\nAirship parked at " + named.Name + "."
+            gear += berth == ToranAirshipBerths.Gregminster ? "\nAirship outside Gregminster's south gate."
+                : site is { } named ? "\nAirship parked at " + named.Name + "."
                 : $"\nAirship parked in {ToranFlightBorders.RegionName(berth.Area)} ({berth.X}, {berth.Y}).";
+            if (run.Liberation is null && ToranOpenParty.Enabled(run))
+            {
+                if (ToranIslandMoorings.OnMagiciansIsland(berth))
+                    gear += "\nRide back from Magician's Island with Futch to bring your airship to Gregminster.";
+                else if (GSD1.OldSrcBase.game_work?.party_data is { field_village_flag: 1, party_ido_syudan: 0 } party &&
+                    ToranIslandMoorings.TryRoadApproach(berth, party.area_no, out int x, out int y, out int mask))
+                {
+                    int bit = System.Numerics.BitOperations.TrailingZeroCount((uint)mask);
+                    gear += $"\nOn this map, board at ({x + bit % 3 - 1}, {y + bit / 3 - 1}).";
+                }
+            }
             gear += $"\n{ToranAirshipInput.Label} to board or land.";
         }
         if (run.BossDefeated) gear += "\nDefeated the " + run.RuinsGuardian + ".";

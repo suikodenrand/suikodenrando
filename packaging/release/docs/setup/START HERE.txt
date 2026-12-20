@@ -1,6 +1,6 @@
-STARS OF DESTINY 1.0.4 - FULL WINDOWS RELEASE
+STARS OF DESTINY 1.1.0 - FULL WINDOWS RELEASE
 Suikoden I & II HD Remaster | Steam | Windows x64
-Launcher 1.0.4
+Launcher 1.1.0
 Choose Discord in the launcher to open the community server invite.
 
 UPDATES
@@ -17,7 +17,7 @@ INSTALL
 1. Close the game, launcher and editors. Keep a paired backup
    of the game's Save and BepInEx/config folders outside the game directory
    if you already have a campaign. Starting New Game may replace autosave.
-2. Run the Stars of Destiny 1.0.4 setup EXE. Select the folder containing
+2. Run the Stars of Destiny 1.1.0 setup EXE. Select the folder containing
    Suikoden I and II HD Remaster.exe and GameAssembly.dll.
 3. The combined randomizer, launcher, BepInEx and Suikoden Fix are included.
 4. Complete setup. Open the launcher from the current user's Start Menu:
@@ -42,13 +42,13 @@ Save your edits and relaunch the game. Back up your custom text in
 StarsOfDestiny/Suikoden I/Open World/Dialogue.json.
 
 WHAT IS INCLUDED
-- Combined Suikoden I / II randomizer 1.0.4, with separate game settings.
+- Combined Suikoden I / II randomizer 1.1.0, with separate game settings.
 - Shuffle for both games with quick starts and optional Permanent Death.
 - Suikoden I Open World - Seven Seals.
 - Supported English dialogue-name replacement in both games.
 - Native shuffled-character Unite previews for both games.
 - Suikoden I seeded chest shuffle, off until you enable it.
-- Windows launcher 1.0.4, preset import/export and configuration backups.
+- Windows launcher 1.1.0, preset import/export and configuration backups.
 - BepInEx 6 IL2CPP x64 build 697 and its private loader runtime.
 - Suikoden Fix 1.5.2b and its launcher settings.
 - Repair and uninstall in the setup executable, plus transaction restore tools.

@@ -1,0 +1,179 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using SaveBindingEditor.Core;
+using StarsOfDestiny.Launcher.Core;
+using SuikodenRandomizer.Core.Discovery;
+using SuikodenRandomizer.Core.Treasure;
+using static ShuffleBindingFixture;
+
+internal static class ShuffleSourceChecks
+{
+    internal static void Run()
+    {
+        var root = Directory.CreateTempSubdirectory("sod-shuffle-source-");
+        try
+        {
+            foreach (int game in new[] { 1, 2 }) CheckGame(root.FullName, game);
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static void CheckGame(string root, int game)
+    {
+        var campaign = new CampaignProfile(root, game, PlayMode.Shuffle);
+        Directory.CreateDirectory(campaign.Config);
+        File.WriteAllText(Path.Combine(campaign.Loader, CampaignProfile.Marker), campaign.Id);
+        if (game == 1) File.WriteAllText(Path.Combine(campaign.Config, SettingsCatalog.S1File), "[Treasure]\nEnabled = false\n");
+        var workspace = SettingsWorkspace.LoadProfile(campaign, () => false);
+        string prefix = game == 1 ? "s1." : "s2.";
+        workspace.Set(prefix + "seed", "preview");
+        workspace.SetBoolean(prefix + "includeHero", true);
+        workspace.SetBoolean(prefix + "chests", true);
+        workspace.SetBoolean(prefix + "story.ShuffleEnemyStats", true);
+        workspace.SetBoolean(prefix + "story." + StoryRandomizerRules.PermanentLossesKey, true);
+        workspace.SetBoolean(prefix + "story." + EncounterDifficulty.AdaptiveKey(false), true);
+        workspace.Set(prefix + "story.ExperienceMultiplier", "3");
+
+        string expectedFiles = Snapshot(campaign.Root);
+        workspace.SetBoolean(prefix + "story.ShuffleRecruitWeaponLevels", true);
+        Check(ShuffleSpoilerSource.Read(workspace).WeaponPolicy == "Donor", "Randomized weapon roll did not override joining policy.");
+        workspace.SetBoolean(prefix + "story.ShuffleRecruitWeaponLevels", false);
+        var preview = ShuffleSpoilerSource.Read(workspace);
+        Check(preview.IsPreview && preview.SaveIdentity is null && preview.Profile.Seed == "preview"
+            && !preview.Profile.IncludesProtagonist && preview.Rules.PermanentLosses && preview.ShuffleChests == true
+            && preview.Rules.Options.EnemyDifficulty?.Adaptive == true && preview.Rules.Options.ExperienceMultiplier == 3
+            && (game == 1 ? preview.S1Treasure?.Count > 0 : preview.Rules.ShuffleChests),
+            "New Shuffle preview did not follow the staged hero, difficulty or chest rules.");
+        Check(ShuffleSpoilerSource.Discover(workspace).Count == 0 && expectedFiles == Snapshot(campaign.Root),
+            "A preview created a binding or wrote to the profile.");
+
+        string saved = WriteBinding(campaign, new string('a', 64), true);
+        Check((game == 1) == (preview.StartPoint == "Toran Castle after naming")
+            && ShuffleSpoilerSource.Discover(workspace).Count == 0, "Permanent Death exposed an ordinary save or wrong start.");
+        string other = WriteBinding(workspace.PlayProfile!, new string('a', 64), false);
+        Check(ShuffleSpoilerSource.Discover(workspace).Single().Path == other, "Permanent Death did not isolate identical identities.");
+        workspace.SetBoolean(prefix + "story." + StoryRandomizerRules.PermanentLossesKey, false);
+        string original = WriteBinding(campaign, new string('b', 64), false);
+        string legacy = WriteBinding(campaign, new string('c', 64), null);
+        expectedFiles = Snapshot(campaign.Root);
+        var choices = ShuffleSpoilerSource.Discover(workspace);
+        Check(choices.Count == 3 && choices.Any(s => s.Path == saved), "Saved Shuffle profiles missing.");
+
+        workspace.SetBoolean(prefix + "chests", false);
+        workspace.PrepareTreasureSettingsForApply();
+        var first = ShuffleSpoilerSource.Read(workspace, saved);
+        Check(!first.IsPreview && first.Game == game && first.Profile.Seed == Seed && first.Profile.IncludesProtagonist
+            && first.ShuffleChests == true && first.Rules.Options.PotchMultiplier == 4 && !first.Rules.PermanentLosses
+            && first.Rules.Options.EnemyDifficulty is null && first.Rules.Options.ShuffleBosses
+            && first.WeaponPolicy == (game == 1 ? "TirVariance" : "RiouVariance")
+            && first.EquipmentPolicy == "Donor" && first.StartPoint == (game == 1 ? null : "ViktorCamp"),
+            "A saved profile inherited current settings or lost its original policies.");
+        // Reference values from each runtime's JoiningWeaponDelta for this bound seed.
+        var offset = typeof(ShuffleSpoilerSource).GetMethod("WeaponOffset", BindingFlags.NonPublic | BindingFlags.Static)!
+            .CreateDelegate<Func<ShuffleSpoilerInput, int, int, int?>>();
+        Check(offset(first, 2, first.Profile.Assignments[2]) == (game == 1 ? -2 : -1)
+            && offset(first, 4, first.Profile.Assignments[4]) == (game == 1 ? 3 : 2)
+            && offset(first with { WeaponPolicy = "Level1" }, 2, first.Profile.Assignments[2]) is null,
+            "Joining offset drifted from the runtime or applied to a fixed policy.");
+        if (game == 2)
+            Check(offset(first, 1, 13) is null && offset(first, 6, 76) is null, "Protected or natural weapon got a level offset.");
+        CheckHeroLoadouts(first, root);
+        RecruitSpoilerChecks.Run(first, root);
+        if (game == 1)
+        {
+            Check(first.S1TreasurePaused, "Staging a change to a legacy pause overrode the applied setting.");
+            var expected = TreasureShuffleProfile.Create(Seed);
+            Check(first.S1Treasure?.Count == expected.Assignments.Count &&
+                expected.Assignments.All(item => first.S1Treasure[item.Key] == item.Value), "Bound chest mapping drifted.");
+        }
+        workspace.SetBoolean(prefix + "chests", true);
+        Check(ShuffleSpoilerSource.Read(workspace, original).ShuffleChests == false, "Disabled saved chests adopted new defaults.");
+        var absent = ShuffleSpoilerSource.Read(workspace, legacy);
+        Check(absent.Rules == StoryRandomizerRules.Original && absent.S1Treasure is null &&
+            (game == 1 ? absent.ShuffleChests is null : absent.ShuffleChests == false), "Legacy rules were invented.");
+        if (game == 1)
+        {
+            string html = ShuffleSpoiler.Render(absent, root);
+            string chests = html.Split("<section id=\"treasure\">")[1].Split("</section>")[0];
+            Check(chests.Contains("Unresolved") && !chests.Contains("<tr class=\"changed\">"),
+                "An unresolved S1 chest was reported as a changed reward.");
+        }
+        workspace.Reload();
+        var after = ShuffleSpoilerSource.Read(workspace, saved);
+        Check(first.Profile.Fingerprint == after.Profile.Fingerprint && first.Profile.Assignments.SequenceEqual(after.Profile.Assignments)
+            && first.ShuffleChests == after.ShuffleChests && expectedFiles == Snapshot(campaign.Root),
+            "Inspecting a binding rerolled assignments or modified the campaign.");
+
+        string wrong = Path.Combine(campaign.Config, Path.GetFileName(saved));
+        Reject(() => ShuffleSpoilerSource.Read(workspace, wrong));
+        string folder = Path.GetDirectoryName(saved)!;
+        string rules = StoryRandomizerRules.BindingPath(game == 1 ? Path.GetDirectoryName(folder)! : folder, first.SaveIdentity!);
+        File.AppendAllText(rules, "unrelated binding");
+        Reject(() => ShuffleSpoilerSource.Read(workspace, saved));
+    }
+
+    private static void CheckHeroLoadouts(ShuffleSpoilerInput input, string root)
+    {
+        int hero = input.Game == 1 ? 8 : 1;
+        var profile = input.Profile;
+        Check(profile.Assignments[hero] != hero, "Hero protection fixture needs a non-self assignment.");
+        var flags = OpenWorldFeatures.RecruitStats | OpenWorldFeatures.RecruitRunes | OpenWorldFeatures.RecruitWeaponLevels |
+            OpenWorldFeatures.RecruitEquipment | OpenWorldFeatures.RecruitItems;
+        var rolled = input with { Rules = new StoryRandomizerRules(flags, false, 1, 1, false), WeaponPolicy = "Donor" };
+        string Name(int id) => System.Net.WebUtility.HtmlEncode(ShuffleProfiles.GetName(profile.Game, id));
+        foreach (var source in new[] { input, rolled, rolled with { IsPreview = true, SaveIdentity = null } })
+        {
+            string html = ShuffleSpoiler.Render(source, root);
+            Check(html.Contains("each use their own weapon") && !html.Contains("Protected role loadout"),
+                "A hero exchange still advertised the original role's weapon.");
+            foreach (var (role, donor) in profile.Assignments.Where(p => p.Key == hero || p.Value == hero))
+            {
+                string level = source.IsPreview ? "Original role level" : "Saved sharpening (minimum 1)";
+                string stats = source.IsPreview ? Name(donor) : "Saved stats kept";
+                Check(html.Contains($"<td>{role}</td><td>{donor}</td><td>Own weapon, {level.ToLowerInvariant()}</td>"),
+                    "A hero exchange advertised a weapon level roll.");
+                Check(html.Contains($"<tr class=\"changed\"><td>{Name(donor)}</td><td>{level}</td><td>{stats}</td>" +
+                    $"<td>{Name(role)}</td><td>{Name(role)}</td><td>{Name(role)}</td></tr>"),
+                    "A hero exchange lost the role's story kit or misreported the fighter's stats.");
+            }
+            Check(html.Contains("See starting rolls") == source.Rules.Options.ShuffleRecruitWeaponLevels,
+                "Weapon previews did not follow the policy for unprotected roles.");
+            if (input.Game == 2)
+                Check(html.Contains("<td>6</td><td>76</td><td>Natural weapon</td>"),
+                    "An S2 natural weapon advertised a sharpening policy.");
+        }
+        if (input.Game != 2) return;
+        string Preview(string seed) => ShuffleSpoiler.Render(input with
+        {
+            Profile = ShuffleProfiles.Create(input.Profile.Game, seed, true),
+            IsPreview = true,
+            SaveIdentity = null
+        }, root);
+        string gabocha = Preview("4cfbebf860");
+        Check(gabocha.Contains("<td>1</td><td>29</td><td>Own weapon, original role level</td>") &&
+            gabocha.Contains("<td>48</td><td>1</td><td>Own weapon, level 1</td>"),
+            "Gabocha and Riou's weapon previews did not account for Mukumuku's original level zero.");
+        string shiro = Preview("178");
+        Check(shiro.Contains("<td>1</td><td>26</td><td>Natural weapon</td>") && shiro.Contains("minimum reference level of 1"),
+            "A natural weapon on Riou's role advertised ordinary sharpening.");
+        Check(!Preview("446").Contains("each use their own weapon"), "An unchanged Riou was described as a swap.");
+    }
+
+    private static string Snapshot(string root) => string.Join("\n", Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+        .Order(StringComparer.Ordinal).Select(p => p + File.GetLastWriteTimeUtc(p).Ticks + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)))));
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static void Reject(Action read)
+    {
+        try { read(); }
+        catch (InvalidDataException) { return; }
+        throw new InvalidOperationException("Foreign or invalid saved Shuffle input was accepted.");
+    }
+}

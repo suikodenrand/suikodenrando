@@ -6,6 +6,7 @@ internal static class ToranAirshipBerthsTests
 {
     internal static void Run()
     {
+        ToranAirshipRecoveryTests.Run();
         // The same landmark has different field coordinates on the lake chart.
         var yard = new ToranLandingSite(ToranAirshipBerths.Shipyard, "Teien shipyard", 37, 100);
         if (!ToranAirshipBerths.Projected(9).Contains(yard) || ToranAirshipBerths.IsBerth(new(9, 37, 100)))

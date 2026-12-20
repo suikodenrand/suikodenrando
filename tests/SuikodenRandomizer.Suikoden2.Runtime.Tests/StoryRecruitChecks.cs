@@ -46,6 +46,13 @@ internal static partial class Program
     private static IEnumerable<(string Name, Action Run)> StoryRecruitChecks()
     {
         yield return ("SOD-030 reference arrays preserve 85 rows and equipment across 30 bound Shuffle loads", ReferenceLoadChecks);
+        yield return ("S2 independent stat, growth and expanded pocket planners across 256 seeds", VariationPlannerChecks);
+        foreach (string policy in new[] { "Donor", "MatchRole" })
+            foreach (bool includeHero in new[] { false, true })
+                foreach (var flags in new[] { CampaignExtras.ShuffleRecruitGrowth, CampaignExtras.IndependentRecruitStats,
+                    CampaignExtras.ShuffleRecruitGrowth | CampaignExtras.IndependentRecruitStats })
+                    yield return ($"S2 {policy}, include Riou={includeHero}, {flags} replay", () =>
+                        RecruitVariationChecks(policy, includeHero, flags));
         foreach (string mode in new[] { "Shuffle", "FixedChosen", "FixedRandom" })
             foreach (string equipmentPolicy in new[] { "MatchRole", "Donor" })
                 yield return ("S2 " + mode + "/" + equipmentPolicy + " seeded recruit kits preserve story and earned state", () =>
@@ -104,7 +111,10 @@ internal static partial class Program
                 }
                 );
         if (Environment.GetEnvironmentVariable("SRR_GSD2_RECRUIT_MASTERS") is { Length: > 0 } path)
+        {
             yield return ("S2 retail starting armor and slot restrictions for all 78 fighters", () => CheckRetailArmor(path));
+            yield return ("S2 retail stats, growth and expanded item sources across 256 seeds", () => RetailVariationChecks(path));
+        }
     }
 
     private static void CheckRetailArmor(string path)

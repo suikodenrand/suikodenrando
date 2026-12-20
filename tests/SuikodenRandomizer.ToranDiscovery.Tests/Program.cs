@@ -161,9 +161,9 @@ internal static class Program
     {
         Require(plan.Load(root, "airborne", fingerprint, out _, out _, out var legacyPosition) is { Flying: true }
             && legacyPosition is null, "An old in-flight save invented an independent world position.");
-        Require(!ToranFlightWorld.UseContinuousMap(default, legacyPosition) &&
-            ToranFlightWorld.UseContinuousMap(AirshipMap.Continuous, legacyPosition),
-            "Regional saves must use the selected flight map and default to native scenery.");
+        Require(!ToranFlightWorld.UseContinuousMap(AirshipMap.Original, legacyPosition) &&
+            ToranFlightWorld.UseContinuousMap(OpenWorldOptions.DefaultFlightMap, legacyPosition),
+            "A regional save must respect explicit Original and otherwise default to Continuous.");
         foreach (var travel in new[] { SealTravel.Progressive, SealTravel.Free })
         {
             foreach (var map in new[] { AirshipMap.Original, AirshipMap.Continuous })

@@ -1,0 +1,70 @@
+# Campaign variety and difficulty
+
+Start a **new game** to change a campaign's rolls. Keep the save and its profile together. Older saves keep their recorded rules.
+
+## Pick a starting point
+
+Choose **Shuffle** in either game or **Seven Seals** in Suikoden I. For more variety with familiar combat, keep **Original**, enable Starting stats and Starting items, then try **Roll each starting stat**, **Shuffle growth rates** and **Wider starting item pool** on the Variety tab. Add **Mix formation types** with enemy shuffle for a different lineup. Try **Hard** before adding stronger variants if you want to judge those changes separately.
+
+The game's own HD difficulty and the optional Suikoden Fix multipliers still apply. Leave the Fix multipliers at 1× for a direct comparison. Zero damage on either side can prevent a battle from ending.
+
+## Difficulty
+
+| Profile | Ordinary encounters | Supported bosses |
+| --- | --- | --- |
+| Original, the default | 100% | 100% |
+| Hard | 105–115% | 108–118% |
+| Expert | 115–125% | 120–130% |
+| Custom | Your enemy settings | Your boss settings |
+
+Choose **Characters only** in Presets to keep native encounters and rewards. Difficulty alone preserves optional shuffles and multipliers. In Suikoden I Shuffle, replacements use the new opponent’s own stats scaled to the encounter level. Turn off enemy shuffle to keep the original lineups. **Wider difficulty ranges** extends both ends by 15 percentage points. On Original that gives 85–115%. Custom retains your manual switches, ranges and adaptive settings.
+
+In Shuffle, enable **Endgame boss scaling** to let supported bosses on built-in profiles grow above a living party median of 60. A level 75 boss becomes 76 at median 61. Levels stop at 99. Late boss base HP limits are 30,000, 35,400 and 39,000 on Original, Hard and Expert respectively, subject to Suikoden II's 32,767 combat limit. Seven Seals has its own guardian rules.
+
+In Suikoden I Shuffle, Neclord, Crystal Core and Golden Hydra use profile stats on their original forms. Their story scripts and lineups stay in place. Suikoden II's final battle keeps its original behavior.
+
+**Graduated XP ceiling** is independent of the preset. It starts off in Shuffle. With it off, the game calculates XP per fighter. With it on, an early win against a higher-level enemy can award up to 1,250–2,000 base XP at party levels 1–20. Lower-level fighters have more room. The ceiling rises from 21 and ends at 30. Fortune, configured reward multipliers and eligible variant bonuses still apply.
+
+## What changes between seeds
+
+- **Starting attributes** can come from different fighters. Each column keeps its original distribution. In II, ordinary starting HP stays apart from large allies and the two exceptional 200/240 HP starts.
+- **Growth rates** shuffle the native growth patterns independently. They change future level-ups. Earned stats stay with the save.
+- **Wider starting item pool** adds five elemental Rune Pieces in I and more ordinary scrolls and consumables in II. Protected equipment, fixed pockets and full bags can prevent a change.
+- **Mixed formations** keep the enemy count and allow a different combination of species on compatible rows. Boss selection stays separate.
+- **More boss opponents** adds Sonya and Shell Venus in I. Seven Seals uses its existing expanded boss setting. In II, Golden Wolf can exchange places with Harpy or Pest Rat. Adding Wolf broadens the cast but reduces the possible matchups at some individual slots. Double Head keeps its phase logic.
+
+## Stronger variants
+
+Enemy and boss variants are separate options. Form depends on the seed, encounter and species. An enemy can be ordinary in one formation and elite in another. A retry of the same row keeps its form.
+
+| Form | Approximate share of eligible rolls | HP | Other non-attack stats | XP contribution | Potch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 70% | unchanged | unchanged | unchanged | unchanged |
+| Veteran, amber | 22% | +25% | +10% | +25% | +50% |
+| Elite, violet | 8% | +50% | +20% | +50% | +100% |
+
+In regular fights an elite can recover 10% of maximum HP once, between rounds at half health or below. A defeated enemy stays defeated. Bosses and guardians do not get this recovery. Guardian colors identify their seals.
+
+Only credited enemies contribute to the XP bonus. Mixed groups give a proportional bonus. HP caps, rounding, party bonuses and the game's reward limits can affect the result. In I, a veteran's potch rounds up to an even value. A zero award stays zero.
+
+Rare slots rated 1–5 after any rarity shuffle gain 50% for veterans or 100% for elites, rounded up. In I the game chooses one of three slots before testing the rate. In II rates are weights. Eligible solo boss variants without a rare drop can gain a rare orb chance of about 2% for a veteran or 4% for an elite. Guaranteed and scripted rewards stay in place.
+
+## Saves, movement and reports
+
+When **Include Riou** is active in II Shuffle, leave **Disable diagonal movement** unchecked for eight-way movement. Without custom animations, replacements use side-facing frames for diagonal steps and faster steps for running. If the replacement's movement animations cannot be verified, the game falls back to four directions. Travel speed and your saved settings stay unchanged.
+
+The optional **ShuffleAnimations** 0.4.2 add-on supplies diagonal steps, running and story actions for the character assigned to Tir or Riou in the loaded campaign. It keeps each replacement’s original four-way walk and battle art. When both preview plugins are selected, the launcher leaves the older **FlikRunPreview** out of the active Shuffle profile. Turn both off to check ordinary Shuffle behavior.
+
+With **Permanent Death**, keep the protagonist in the original role. Fallen fighters leave combat slots after battle. Press **F6** until the full panel appears to see the read-only **Fallen** list. Use **Page Up** and **Page Down** for longer lists. A fallen character can appear in a scripted scene without rejoining the party. In II the two Convoy slots remain available to real escorts. Mandatory scenes still need in-game playtesting.
+
+Check **Permanent Death** in Shuffle to use that game's separate **Permanent Death** folder. Each game keeps its own manual saves, autosaves and campaign records. Uncheck it to see your earlier Shuffle saves, including older runs that already have permanent losses. Loading a save keeps its recorded rules and Fallen. No saves are moved or converted.
+
+**Suikoden I** starts after the Zombie Dragon, with headquarters named Toran and nobody Fallen. Tir and the five expedition fighters begin at level 18 with level 5 weapons, compatible armor, Medicine and 5,000 potch for the party. Tir has his first Soul Eater spell. Yam Koo's role starts at level 8 in reserve. The founding scene and subsequent party changes follow the story. The ordinary starting point and later joining settings are preserved. Older saves before castle naming count no new permanent losses until HQ is named. Suikoden II keeps its selected start. Seven Seals is unchanged.
+
+Choose **Generate spoiler** to preview a new seed or select a saved Shuffle binding. A saved report uses that binding's decisions. In II, matching local game files provide the detailed tables. Missing data, unconfirmed shops and possible rare finds are labeled. In a shared shop list, story events can select different prices. A saved binding with campaign rules supports read-only cast searches. Rebuilding its checkpoint with a different cast could discard campaign history and is blocked.
+
+Click **Report a Bug** in the launcher to open the GitHub form. Describe what happened and how to reproduce it. You can submit the form without attachments.
+
+The launcher also opens the **Bug Reports** folder in File Explorer and highlights a ZIP with the available logs and session details. Attaching the archive is optional. If you want to share it, check the date and time to find the affected session. You can find the seed and settings in Report.txt inside the ZIP. GitHub issues and attachments are public, so review the files for personal information before sharing them.
+
+Choose **Feature requests** to suggest an idea on GitHub.

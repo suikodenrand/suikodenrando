@@ -15,6 +15,8 @@ internal static class S2DonorWeapons
 {
     private static readonly Tables Data = ReadTables();
 
+    internal static bool IsNatural(int donor) => Data.Characters[donor].WeaponClass == 6;
+
     internal static IReadOnlyList<WeaponChange> Rebuild(JsonObject root, ShuffleProfile profile)
     {
         if (profile.Game != BindingGame.SuikodenII) throw new InvalidDataException("An S2 weapon profile is required.");

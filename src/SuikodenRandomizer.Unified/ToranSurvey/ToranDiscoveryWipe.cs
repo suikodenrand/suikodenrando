@@ -20,7 +20,7 @@ internal static partial class ToranDiscoveryWipe
     internal static void Capture()
     {
         _origin = _eligible = _queued = null;
-        if (ToranOpenParty.Current is not { IsNuzlocke: true } run || !run.Runtime.IsActive) return;
+        if (ToranOpenParty.Current is not { CanLoseFighters: true } run || !run.Runtime.IsActive) return;
         var game = GSD1.OldSrcBase.game_work;
         if (game?.battle_data is not { } owner || game.party_data is not { } party || party.field_village_flag > 1) return;
         // Story events own village battle outcomes, including their authored losses.
@@ -109,7 +109,11 @@ internal static class CampaignWipeStart
     [HarmonyPrefix]
     internal static void Prefix()
     {
-        try { ToranDiscoveryWipe.Capture(); }
+        try
+        {
+            ToranOpenParty.RemoveFallen();
+            ToranDiscoveryWipe.Capture();
+        }
         catch (Exception error) { ToranOpenParty.Current?.Runtime.Trace("Open World could not capture the battle origin: " + error.Message); }
     }
 }
@@ -124,7 +128,14 @@ internal static class CampaignWipeExit
         catch (Exception error) { ToranOpenParty.Current?.Runtime.Trace("Open World battle recovery failed: " + error.Message); }
     }
 
-    [HarmonyPostfix] internal static void Postfix(int __result) => ToranDiscoveryWipe.AfterCleanup(__result);
+    [HarmonyPostfix, HarmonyPriority(Priority.Last)]
+    internal static void Postfix(int __result)
+    {
+        ToranDiscoveryWipe.AfterCleanup(__result);
+        // Wait for the native writeback, reward and encounter callbacks to release
+        // their battle rows. This also handles consecutive scripted encounters.
+        ToranOpenParty.RemoveFallen();
+    }
 }
 
 [HarmonyPatch(typeof(GSD1.BattleBase), nameof(GSD1.BattleBase.battle_game_over))]

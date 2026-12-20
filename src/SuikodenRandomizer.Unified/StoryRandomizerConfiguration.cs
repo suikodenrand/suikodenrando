@@ -14,16 +14,26 @@ internal static class StoryRandomizerConfiguration
         foreach (var (key, feature) in StoryRandomizerRules.FeatureKeys)
             if (config.Bind(section, key, false, "Seeded rule for new character randomizer campaigns.").Value)
                 features |= feature;
-        bool roster = config.Bind(section, StoryRandomizerRules.PermanentLossesKey, false, "Permanent Death for new Shuffle campaigns. Keeps the protagonist in the original role and permanently loses fallen recruits.").Value;
+        bool roster = config.Bind(section, StoryRandomizerRules.PermanentLossesKey, false,
+            "Permanent Death for new Shuffle campaigns. The hero keeps their original role. The Suikoden I Permanent Death profile starts at Toran Castle after naming it.").Value;
         var range = new ConfigDescription("Reward multiplier for new story campaigns. At 1x Suikoden Fix can supply its own multiplier.",
             new AcceptableValueRange<int>(1, 4));
         int xp = config.Bind(section, "ExperienceMultiplier", 1, range).Value;
         int potch = config.Bind(section, "PotchMultiplier", 1, range).Value;
         var enemies = Difficulty(false);
         var bosses = Difficulty(true);
-        return (features & (OpenWorldFeatures.EnemyStats | OpenWorldFeatures.BossStats)) != 0
-            ? new(features, roster, xp, potch, shuffleChests, enemies, bosses)
-            : new(features, roster, xp, potch, shuffleChests);
+        bool manual = (features & (OpenWorldFeatures.EnemyStats | OpenWorldFeatures.BossStats)) != 0;
+        var profile = config.Bind(section, "Difficulty", manual ? SevenSealsDifficulty.Custom : SevenSealsDifficulty.Original,
+            "Shuffle only. Original, Hard and Expert keep local levels and native attacks. Custom uses manual controls.").Value;
+        if (!Enum.IsDefined(typeof(SevenSealsDifficulty), profile))
+            profile = manual ? SevenSealsDifficulty.Custom : SevenSealsDifficulty.Original;
+        bool graduated = config.Bind(section, "GraduatedExperience", false,
+            "Optional early ceiling on XP from higher-level opponents. Ends at living party median 30.").Value;
+        var extras = OpenWorldOptions.ReadExtras(key =>
+            config.Bind(section, key, false, "Optional variation for new Shuffle campaigns.").Value);
+        bool scale = config.Bind(section, "EndgameBossScaling", false,
+            "Scale supported bosses above living party median level 60 on Original, Hard or Expert. New games only.").Value;
+        return new(features, roster, xp, potch, shuffleChests, enemies, bosses, profile, graduated, extras, scale);
 
         EncounterDifficulty Difficulty(bool boss)
         {

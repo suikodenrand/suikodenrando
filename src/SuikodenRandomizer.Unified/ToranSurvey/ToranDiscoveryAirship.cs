@@ -274,27 +274,6 @@ internal static partial class ToranDiscoveryAirship
         if (_field == field.Pointer) ToranAirshipShadow.Clear();
     }
 
-    private static bool LocalBerth(GSD1.Fmain_c field, ToranAirshipBerth berth, int area, out int x, out int y)
-    {
-        if (!ToranFlightRoutes.TryProject(berth.Area, berth.X, berth.Y, area, out x, out y)) return false;
-        // Previously saved named clearings keep their original boarding tile.
-        // Other charts show the hull only where their artwork also has open land.
-        return area == berth.Area || (area is 0 or 11 && berth.Area is 0 or 11) ||
-            ToranAirshipGround.VisibleGround(field, area, x, y);
-    }
-
-    private static bool TryBoardingTile(GSD1.Fmain_c field, ToranAirshipBerth berth, int area,
-        out int berthX, out int berthY)
-    {
-        int x = field.map_offsetX, y = field.map_offsetY;
-        // A dock can change the live transport before the serialized party mode changes.
-        if (field.field_apx == 1)
-            return ToranIslandMoorings.TryBoard(berth, area, x, y, out berthX, out berthY);
-        berthX = berthY = 0;
-        return field.field_apx == 0 && LocalBerth(field, berth, area, out berthX, out berthY) &&
-            Math.Abs(x - berthX) <= 1 && Math.Abs(y - berthY) <= 1;
-    }
-
     internal static bool CanInteract(ToranCampaign campaign, GSD1.Fmain_c field) =>
         campaign.ParkedAirship is { } berth && !_restore && (Flying(field) ||
             (GSD1.OldSrcBase.game_work?.party_data is { } party && TryBoardingTile(field, berth, party.area_no, out _, out _)));

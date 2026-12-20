@@ -12,7 +12,7 @@ internal sealed partial class AvatarRuntime
 {
     internal ToranSurveyCampaign? Survey { get; private set; }
     internal ToranCampaign? Discovery { get; private set; }
-    partial void ResetSurvey() { Discovery?.ReleaseSoulEater(); Survey = null; Discovery = null; ResetStoryRules(); }
+    partial void ResetSurvey() { Discovery?.ReleaseSoulEater(); Survey = null; Discovery = null; CastleStart = null; ResetStoryRules(); }
 
     partial void ConfigureDiscoveryShuffle(ref AvatarShuffleProfile? profile)
     {
@@ -22,6 +22,13 @@ internal sealed partial class AvatarRuntime
 
     partial void ArmSurvey()
     {
+        if (ProfileSaveDirectory.ToranStart)
+        {
+            if (StoryRoster is not { Record.Lost.Count: 0 } || Profile.IncludesTir || Profile.IsOpenWorld)
+                throw new InvalidOperationException("A fresh Permanent Death profile with Tir is required for the castle start.");
+            CastleStart = new ToranStoryStart();
+            return;
+        }
         if (AvatarPlugin.StartToranDiscovery)
         {
             if (!ToranPrivateSlots.DiscoveryPlayer || Profile.IncludesTir)
@@ -47,7 +54,7 @@ internal sealed partial class AvatarRuntime
             var progress = plan.Load(ToranCampaign.BindingDirectory, identity, Profile.Fingerprint,
                 out int sealProgress, out bool originalChests, out var flightPosition, out bool liberation, out var travel,
                 out bool islandFieldEntry, out bool sonyaDefeated, out var talisman, out var fortress)
-                ?? throw new InvalidDataException("This private save is missing its discovery progress.");
+                ?? throw new InvalidDataException("This save is missing its Open World progress.");
             if (liberation || ToranOpenWorldConfiguration.IsLiberation)
                 throw new InvalidDataException("Select the matching Open World campaign before loading this save.");
             var session = liberation ? ToranLiberationNativeSave.Restore(identity, Profile.Seed) : null;
@@ -77,6 +84,8 @@ internal sealed partial class AvatarRuntime
 
     partial void SaveSurvey(string identity)
     {
+        if (CastleStart is { Prepared: false })
+            throw new InvalidOperationException("The castle party is still initializing.");
         if (Discovery is { } run)
         {
             if (run.Liberation is { } session)
@@ -95,20 +104,12 @@ internal sealed partial class AvatarRuntime
     partial void CheckUnboundSurveyLoad()
     {
         if (ToranPrivateSlots.DiscoveryPlayer)
-            throw new InvalidDataException("This private save is missing its randomizer campaign binding.");
+            throw new InvalidDataException("This Open World save is missing its campaign binding.");
     }
 }
 
-internal sealed class ToranSurveyCampaign
+internal sealed partial class ToranSurveyCampaign
 {
-    // Captured ordinary level-one HQ story state. Collection bytes start fresh.
-    private static readonly (int Index, byte Value)[] FoundingFlags =
-    {
-        (0, 248), (1, 243), (2, 247), (3, 255), (4, 75), (5, 237), (6, 255),
-        (7, 191), (8, 255), (9, 191), (10, 255), (11, 127), (12, 235), (20, 60),
-        (24, 224), (29, 32), (35, 22), (37, 64), (39, 23), (46, 31), (47, 136)
-    };
-    private static readonly byte[] TirStats = { 67, 86, 67, 78, 69, 72 };
     internal static string BindingDirectory => Path.Combine(AvatarRuntime.Folder, "toran-survey-v1");
     internal static ToranSurveyCampaign? Current => AvatarRuntime.Current is { IsAdmitted: true } runtime ? runtime.Survey : null;
     internal readonly AvatarRuntime Runtime;
@@ -149,29 +150,6 @@ internal sealed class ToranSurveyCampaign
         party.party_ido_syudan = 0;
         _awaitingSpawn = _prepareCompanions = true;
         Runtime.Trace("TORAN SURVEY initialized level-1 HQ before native map reconstruction.");
-    }
-
-    internal static void PrepareStartingParty(GSD1.GAME_WORK game, bool openWorld = false)
-    {
-        ViktorStart.Apply(game, openWorld);
-        var party = game.party_data;
-        var tir = AvatarNativeData.FindBase(CombatCatalog.TirId);
-        foreach (var (index, value) in FoundingFlags) game.tmpEventFlagS[index] = value;
-        game.playerCName = "Toran";
-        party.mochi_kin = 5000;
-        if (openWorld)
-        {
-            GSD1.G_monsyo_h.calc_magic_point(tir);
-            return;
-        }
-        foreach (int member in new[] { 27, 98, 99 }) game.member_flag[member] = 9;
-        game.shiro_data.level = 1;
-        tir.level = 18;
-        tir.exp = 81;
-        tir.hp = tir.max_hp = 199;
-        tir.buki_data.level = 5;
-        for (int i = 0; i < TirStats.Length; i++) tir.noryoku[i] = TirStats[i];
-        GSD1.G_monsyo_h.calc_magic_point(tir);
     }
 
     internal void Spawn(int x, int y)
@@ -256,6 +234,12 @@ internal static class ToranPlayerInitPatch
     [HarmonyPrefix, HarmonyPriority(Priority.First)]
     internal static void Prefix(int __0)
     {
+        if (AvatarRuntime.Current is { IsAdmitted: true, CastleStart: { } start } runtime)
+        {
+            try { start.BeforeInit(runtime, __0); }
+            catch (Exception e) { runtime.Fail("Permanent Death start failed: " + e.Message); }
+            return;
+        }
         if (ToranCampaign.Current is { } discovery)
         {
             try { discovery.BeforeInit(__0); }
@@ -281,6 +265,12 @@ internal static class ToranSpawnPatch
     [HarmonyPostfix]
     private static void Postfix(int __0, int __1)
     {
+        if (AvatarRuntime.Current is { IsAdmitted: true, CastleStart: { } start } runtime)
+        {
+            try { start.Spawn(runtime, __0, __1); }
+            catch (Exception e) { runtime.Fail("Permanent Death arrival failed: " + e.Message); }
+            return;
+        }
         if (ToranSurveyCampaign.Current is not { } survey) return;
         try { survey.Spawn(__0, __1); }
         catch (Exception e) { survey.Runtime.Fail("Toran arrival failed: " + e.Message); }

@@ -37,8 +37,7 @@ internal static class ToranOpenWorldConfiguration
     internal static bool Track { get; private set; }
     internal static string TrackerView { get; private set; } = "standard";
     internal static SealTravel Travel { get; private set; } = SealTravel.Progressive;
-    internal static AirshipMap FlightMap { get; private set; } = AirshipMap.Original;
-    internal static bool SharpContinuousMap { get; private set; }
+    internal static AirshipMap FlightMap { get; private set; } = OpenWorldOptions.DefaultFlightMap;
     internal static bool IsLiberation { get; private set; }
     internal static bool PannuEnabled { get; private set; }
     internal static string Opening { get; private set; } = "gregminster";
@@ -53,10 +52,8 @@ internal static class ToranOpenWorldConfiguration
         IsLiberation = string.Equals(objective, "liberation", StringComparison.OrdinalIgnoreCase);
         Travel = config.Bind(section, "ProgressiveTravel", true, "Start on foot. Turn off for immediate sailing and flight.").Value
             ? SealTravel.Progressive : SealTravel.Free;
-        FlightMap = config.Bind(section, "AirshipMap", AirshipMap.Original,
-            "Original uses the game's regional maps. Continuous uses the wrapping HD world map. Applies to existing campaigns.").Value;
-        SharpContinuousMap = config.Bind(section, "SharpContinuousMap", false,
-            "Stream a higher detail 32-pixel-per-tile surface in Continuous flight. Uses the 16-pixel map while chunks load or if unavailable.").Value;
+        FlightMap = config.Bind(section, "AirshipMap", OpenWorldOptions.DefaultFlightMap,
+            "Continuous streams the sharper wrapping world map in HD. Original uses the game's regional maps. Applies to existing campaigns.").Value;
         var defaults = OpenWorldOptions.Default;
         OpenWorldFeatures features = OpenWorldFeatures.None;
         void Toggle(string key, OpenWorldFeatures flag, bool initial, string description)
@@ -129,6 +126,8 @@ internal static class ToranOpenWorldConfiguration
             variety = expandedBosses ? EncounterVariety.ExpandedBosses : EncounterVariety.None;
         }
         NewGame = new OpenWorldOptions(features, party, xp, potch, matchLevels, Difficulty(false), Difficulty(true), variety,
-            nearVanilla: nearVanilla, difficulty: profile, graduatedExperience: graduatedExperience, sevenSealsV12: !IsLiberation);
+            nearVanilla: nearVanilla, difficulty: profile, graduatedExperience: graduatedExperience, sevenSealsV12: !IsLiberation,
+            extras: IsLiberation ? CampaignExtras.None : OpenWorldOptions.ReadExtras(key => key != nameof(CampaignExtras.MoreBosses) &&
+                config.Bind(section, key, false, "Optional variation for new Seven Seals campaigns.").Value));
     }
 }

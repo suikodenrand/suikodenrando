@@ -16,6 +16,24 @@ internal static partial class ToranIslandMoorings
 
     private readonly record struct Mooring(TileMask Water, TileMask[] Land);
 
+    internal static bool OnMagiciansIsland(ToranAirshipBerth parked) =>
+        parked.Area is 0 or 11 && MagiciansIsland.Contains(0, parked.X, parked.Y) &&
+        ToranLandingTerrain.IsOpenAt(parked.Area, parked.X, parked.Y);
+
+    internal static bool IslandFieldOffset(int x, int y) =>
+        MagiciansIsland.Contains(0, x, y) || (x is 81 or 82 && y is 5 or 6);
+
+    // Restrict recovery to the connected approach on each side of a real
+    // crossing. The hidden center may lie just beyond the edge of the road map.
+    internal static bool TryRoadApproach(ToranAirshipBerth parked, int road, out int x, out int y, out int mask)
+    {
+        x = y = 0;
+        return Crossings.TryGetValue((parked, road), out mask) &&
+            ToranLandingTerrain.IsOpenAt(parked.Area, parked.X, parked.Y) &&
+            ToranFlightRoutes.TryProjectWorld(parked.Area, parked.X, parked.Y, road, out x, out y) &&
+            !ToranLandingTerrain.IsOpenSurfaceAt(road, x, y);
+    }
+
     // Check each shore on the chart that owns it. Overlapping charts share
     // world coordinates but can differ in their walkable land and coastline.
     internal static bool TryBoard(ToranAirshipBerth parked, int sailingArea, int boatX, int boatY,

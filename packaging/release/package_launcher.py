@@ -19,7 +19,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = "1.0.4"
+VERSION = "1.1.0"
 SUPPORTED_HOST = VERSION
 ROOT = "StarsOfDestiny Launcher/"
 PROJECT_LICENSE = "StarsOfDestiny Manual/Licenses/Stars-of-Destiny-MIT-LICENSE.txt"

@@ -32,7 +32,10 @@ internal static class AvatarNewGamePatch
             }
             else if (step == (int)GSD1.TitleChapter.State.MenuInit
                 || step == (int)GSD1.TitleChapter.State.MenuSelect)
+            {
+                runtime.ScreenPreviewDismissed = true;
                 ViktorStart.Cancel();
+            }
         }
         catch (Exception exception) { AvatarRuntime.Current?.Fail("New Game boundary inspection failed: " + exception.Message); }
     }

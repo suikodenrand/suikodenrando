@@ -19,7 +19,8 @@ public sealed record SettingDefinition(string Id, string FileName, string Sectio
     internal bool TrackerPreference => Section == "Tracker";
     internal bool OpenWorldPreference => TrackerPreference || Id is EquipmentLockOptions.SettingId or S1ShopEquipmentOptions.SettingId;
     internal bool CampaignRule => Id is "s1.seed" or "s1.chests" || Section == "OpenWorld";
-    internal bool SevenSealsOnly => Id is "world.ExpandedBossPool" or "world.NearVanilla" or "world.Difficulty" or "world.GraduatedExperience";
+    internal bool SevenSealsOnly => Id is "world.ExpandedBossPool" or "world.NearVanilla" or "world.Difficulty" or "world.GraduatedExperience"
+        || Section == "OpenWorld" && Enum.TryParse<CampaignExtras>(Key, out _);
     internal bool LiberationOnly => Id is "world.LiberationStart" or "world.LiberationFlight" or "world.PannuYakuta";
     internal bool SharedWithOpenWorld => FileName == SettingsCatalog.FixFile
         ? Id is not ("fix.ExperienceMultiplier" or "fix.MoneyMultiplier")
@@ -49,7 +50,8 @@ public static class SettingsCatalog
     public static bool IsRetiredSetting(string file, string section, string key) =>
         file.Equals(S1File, StringComparison.OrdinalIgnoreCase) &&
         section.Equals("OpenWorld", StringComparison.OrdinalIgnoreCase) &&
-        key.Equals("VaryEnemyAttacks", StringComparison.OrdinalIgnoreCase);
+        (key.Equals("VaryEnemyAttacks", StringComparison.OrdinalIgnoreCase) ||
+         key.Equals("SharpContinuousMap", StringComparison.OrdinalIgnoreCase));
 
     public static bool IsOpenWorldSetting(string file, string section, string key, bool liberation = false)
     {
@@ -78,6 +80,15 @@ public static class SettingsCatalog
         });
     }
 
+    // Match BepInEx when reading hand-edited profiles and old presets. Leave
+    // unknown choices intact so validation can surface them to the player.
+    internal static string ResolveFlightMap(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return OpenWorldOptions.DefaultFlightMap.ToString();
+        return !value.Contains(',') && Enum.TryParse<AirshipMap>(value, true, out var map) && Enum.IsDefined(map)
+            ? map.ToString() : value;
+    }
+
     public static string Normalize(SettingDefinition setting, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -97,6 +108,7 @@ public static class SettingsCatalog
                     throw new ArgumentException("This seed contains an escape sequence the game changes when saving its settings.");
                 return seed;
             case SettingKind.Choice:
+                if (setting.Id == "world.AirshipMap") trimmed = ResolveFlightMap(trimmed);
                 return setting.Choices!.FirstOrDefault(choice => string.Equals(choice, trimmed, StringComparison.OrdinalIgnoreCase))
                     ?? throw Invalid(setting);
             case SettingKind.Companions:
@@ -217,6 +229,12 @@ public static class SettingsCatalog
                 game.Prefix == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" });
             yield return new(game.Prefix + ".chests", game.File, "Treasure", "ShuffleChests", "false", SettingKind.Boolean);
             string story = game.Prefix + ".story.";
+            yield return new(story + "Difficulty", game.File, StoryRandomizerRules.Section, "Difficulty",
+                nameof(SevenSealsDifficulty.Original), SettingKind.Choice, Enum.GetNames<SevenSealsDifficulty>());
+            yield return new(story + "EndgameBossScaling", game.File, StoryRandomizerRules.Section, "EndgameBossScaling", "false", SettingKind.Boolean);
+            yield return new(story + "GraduatedExperience", game.File, StoryRandomizerRules.Section, "GraduatedExperience", "false", SettingKind.Boolean);
+            foreach (string key in Enum.GetNames<CampaignExtras>().Skip(1))
+                yield return new(story + key, game.File, StoryRandomizerRules.Section, key, "false", SettingKind.Boolean);
             foreach (var (key, _) in StoryRandomizerRules.FeatureKeys)
                 yield return new(story + key, game.File, StoryRandomizerRules.Section, key, "false", SettingKind.Boolean);
             yield return new(story + StoryRandomizerRules.PermanentLossesKey, game.File, StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey, "false", SettingKind.Boolean);
@@ -235,9 +253,8 @@ public static class SettingsCatalog
         yield return new("tracker.autoOpen", S1File, "Tracker", "AutoOpen", "false", SettingKind.Boolean);
         yield return new("tracker.mode", S1File, "Tracker", "Mode", "standard", SettingKind.Choice, new[] { "standard", "blind", "developer" });
         yield return new("world.ProgressiveTravel", S1File, "OpenWorld", "ProgressiveTravel", "true", SettingKind.Boolean);
-        yield return new("world.AirshipMap", S1File, "OpenWorld", "AirshipMap", nameof(AirshipMap.Original), SettingKind.Choice,
+        yield return new("world.AirshipMap", S1File, "OpenWorld", "AirshipMap", OpenWorldOptions.DefaultFlightMap.ToString(), SettingKind.Choice,
             Enum.GetNames<AirshipMap>());
-        yield return new("world.SharpContinuousMap", S1File, "OpenWorld", "SharpContinuousMap", "false", SettingKind.Boolean);
         yield return new("world.PannuYakuta", S1File, "OpenWorld", "PannuYakuta", "false", SettingKind.Boolean);
         yield return new("world.LiberationStart", S1File, "OpenWorld", "LiberationStart", "gregminster", SettingKind.Choice,
             new[] { "gregminster", "toran" });
@@ -261,6 +278,8 @@ public static class SettingsCatalog
         yield return new("world.Difficulty", S1File, "OpenWorld", nameof(world.Difficulty),
             nameof(SevenSealsDifficulty.Original), SettingKind.Choice, Enum.GetNames<SevenSealsDifficulty>());
         yield return new("world.GraduatedExperience", S1File, "OpenWorld", nameof(world.GraduatedExperience), "true", SettingKind.Boolean);
+        foreach (string key in Enum.GetNames<CampaignExtras>().Skip(1).Where(key => key != nameof(CampaignExtras.MoreBosses)))
+            yield return new("world." + key, S1File, "OpenWorld", key, "false", SettingKind.Boolean);
         yield return new("world.RecruitmentMode", S1File, "OpenWorld", nameof(world.RecruitmentMode), world.RecruitmentMode.ToString(), SettingKind.Choice,
             Enum.GetNames<OpenWorldRecruitmentMode>());
         yield return new("world.ExperienceMultiplier", S1File, "OpenWorld", nameof(world.ExperienceMultiplier), world.ExperienceMultiplier.ToString(CultureInfo.InvariantCulture),

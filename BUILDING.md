@@ -1,6 +1,6 @@
-# Building Stars of Destiny 1.0.4
+# Building Stars of Destiny 1.1.0
 
-This checkout builds randomizer **1.0.4**, launcher **1.0.4** and the standalone Open World dialogue editor **1.0.4**.
+This checkout builds randomizer **1.1.0**, launcher **1.1.0** and the standalone Open World dialogue editor **1.1.0**.
 
 Local builds use manual [launcher update checks](docs/launcher-updates.md) by default. Production builds require the release owner’s trusted public key, reviewed packages and signed update metadata.
 
@@ -54,13 +54,13 @@ From the repository root, set your local game path in PowerShell:
 ```powershell
 $game = 'D:\SteamLibrary\steamapps\common\Suikoden I and II HD Remaster'
 dotnet --version
-dotnet build src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj -c Release "-p:GamePath=$game" -p:Version=1.0.4
-dotnet publish src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -o artifacts/1.0.4/launcher
-dotnet publish src/StarsOfDestiny.DialogueEditor/StarsOfDestiny.DialogueEditor.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -o artifacts/1.0.4/editor
-Copy-Item -LiteralPath artifacts/1.0.4/editor/StarsOfDestiny.DialogueEditor.exe -Destination artifacts/1.0.4/launcher
+dotnet build src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj -c Release "-p:GamePath=$game" -p:Version=1.1.0
+dotnet publish src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -o artifacts/1.1.0/launcher
+dotnet publish src/StarsOfDestiny.DialogueEditor/StarsOfDestiny.DialogueEditor.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.14 -o artifacts/1.1.0/editor
+Copy-Item -LiteralPath artifacts/1.1.0/editor/StarsOfDestiny.DialogueEditor.exe -Destination artifacts/1.1.0/launcher
 ```
 
-Apply the global `Version=1.0.4` property to the **unified runtime build only**, matching the production build's version metadata for all four runtime payload DLLs. Both desktop apps use their own project versions.
+Apply the global `Version=1.1.0` property to the **unified runtime build only**, matching the production build's version metadata for all four runtime payload DLLs. Both desktop apps use their own project versions.
 
 For the public release, pass `-PublicArrowMediaDirectory <directory>` to Build-Release.ps1. It requires the approved `10arrows.png` and `item_fanfare.wav` files, verifies their pinned SHA-256 hashes, and embeds them in a separate public build output. Packaging also checks the exact embedded resource inventory and hashes.
 
@@ -109,7 +109,7 @@ dotnet run --project tests/StarsOfDestiny.Launcher.Ui.Tests/StarsOfDestiny.Launc
 The UI checks require a Windows desktop environment. The compiled-host metadata checks take the built unified DLL and an output report path:
 
 ```powershell
-dotnet run --project tests/SuikodenRandomizer.Unified.Metadata.Tests/SuikodenRandomizer.Unified.Metadata.Tests.csproj -c Release -- src/SuikodenRandomizer.Unified/bin/Release/SuikodenRandomizer.dll artifacts/1.0.4/metadata-checks.json
+dotnet run --project tests/SuikodenRandomizer.Unified.Metadata.Tests/SuikodenRandomizer.Unified.Metadata.Tests.csproj -c Release -- src/SuikodenRandomizer.Unified/bin/Release/SuikodenRandomizer.dll artifacts/1.1.0/metadata-checks.json
 ```
 
 For separate historical preview work only, the pairing test verifies the build-property guard against a locally reviewed DLL. Set $atbSha256 to its SHA-256 first.
@@ -130,7 +130,7 @@ Run both runtime fixture projects and both launcher projects listed above. The l
 python -m unittest discover -s packaging/release/tests -v
 ```
 
-The 1.0.4 checks cover S1 save admission and fixed rosters, S2 recruitment, save binding collisions and graphics, launcher settings and installer recovery. Record native playtesting separately. Historical evidence for the joining equipment feature is in the [0.14.4 notes](docs/release-0.14.4.md).
+The 1.1.0 checks cover S1 save admission and fixed rosters, S2 recruitment, save binding collisions and graphics, launcher settings and installer recovery. Record native playtesting separately. Historical evidence for the joining equipment feature is in the [0.14.4 notes](docs/release-0.14.4.md).
 
 For broader native coverage, record these checks separately in each game:
 
@@ -144,12 +144,12 @@ For native campaign verification, use a disposable profile. In both titles, star
 
 ## Build release packages
 
-The product version is 1.0.4. Use a clean commit including release notes. Choose fresh output and dependency directories. The PowerShell script checks the game build, approved pickup media and the matching desktop runtimes. Install NSIS 3.11 and put the files listed in `packaging/release/dependencies.json` in the dependency folder or explicitly request `-DownloadDependencies`.
+The product version is 1.1.0. Use a clean commit including release notes. Choose fresh output and dependency directories. The PowerShell script checks the game build, approved pickup media and the matching desktop runtimes. Install NSIS 3.11 and put the files listed in `packaging/release/dependencies.json` in the dependency folder or explicitly request `-DownloadDependencies`.
 
 ```powershell
 $sha = git rev-parse HEAD
 if (git status --porcelain) { throw 'Use a clean source commit.' }
-$out = Join-Path $PWD 'artifacts/1.0.4'
+$out = Join-Path $PWD 'artifacts/1.1.0'
 $build = @{
     GamePath = $game
     OutputDirectory = $out
@@ -163,11 +163,15 @@ $build = @{
 # For a production build, supply the owner's verified public key before building.
 # $build.UpdatePublicKey = $publicKey
 ./packaging/Build-Release.ps1 @build
-python -B packaging/release/package_launcher.py --launcher-dir "$out/launcher" --source-commit $sha --output "$out/standalone" --manual-zip "$out/packages/Stars-of-Destiny-1.0.4-Mod-Only-Windows.zip"
-Copy-Item "$out/standalone/Stars-of-Destiny-1.0.4-Launcher-Windows.zip*" "$out/packages"
+python -B packaging/release/package_launcher.py --launcher-dir "$out/launcher" --source-commit $sha --output "$out/standalone" --manual-zip "$out/packages/Stars-of-Destiny-1.1.0-Mod-Only-Windows.zip"
+Copy-Item "$out/standalone/Stars-of-Destiny-1.1.0-Launcher-Windows.zip*" "$out/packages"
 ```
 
 A build without the trusted public key is for local qualification only. Never distribute a test key. Review hashes, source commit, included licenses, both desktop applications and all four runtime DLLs. Compare the standalone launcher with the other two distributions. On disposable game copies, check install, repair from an older version, uninstall, configuration and save retention, and actual signed update handoff and restart. Run the [signing procedure](docs/launcher-updates.md#for-release-maintainers) with the standalone ZIP included. Confirm the signature, payload lengths and all three package digests before publishing. Keep signing material outside Git. The public artifacts must come from the reviewed, tagged commit. Different build environments can produce different bytes.
+
+### Local animation qualification
+
+The launcher and runtime recognize Shuffle Animations independently of the playtest build label. For an unsigned local candidate, add `LocalShuffleAnimationArt` to the build parameters with the path to the prepared atlas described in [Shuffle Animations](tools/ShuffleAnimations/README.md). This builds the optional 0.4.2 component and includes it in local Setup and manual packages. Check all 152 resources against the input and verify both Shuffle profiles. Keep these packages and generated artwork local. Omit this option for distribution. The normal build does not embed this artwork.
 
 ## Reproduce historical public downloads
 

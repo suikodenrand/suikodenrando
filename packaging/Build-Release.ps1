@@ -11,6 +11,7 @@ param(
     [string]$PopTrackerPackPath,
     [string]$PublicArrowMediaDirectory,
     [string]$SourceCommit,
+    [string]$LocalShuffleAnimationArt,
     [string]$UpdatePublicKey,
     [switch]$DownloadDependencies,
     [switch]$StageOnly
@@ -30,7 +31,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $callerLocation = $ExecutionContext.SessionState.Path
 $game = $callerLocation.GetUnresolvedProviderPathFromPSPath($GamePath)
 if (-not $OutputDirectory) {
-    $buildFolder = 'artifacts/1.0.4'
+    $buildFolder = 'artifacts/1.1.0'
     $OutputDirectory = Join-Path $repo $buildFolder
 }
 $output = $callerLocation.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -76,6 +77,10 @@ function Invoke-Dotnet([string[]]$Arguments) {
     & $Dotnet @Arguments
     if ($LASTEXITCODE -ne 0) { throw "dotnet command failed with exit code $LASTEXITCODE." }
 }
+if ($LocalShuffleAnimationArt) {
+    if ($UpdatePublicKey) { throw 'The local animation atlas is excluded from update-enabled packages.' }
+    $atlas = (Resolve-Path -LiteralPath $LocalShuffleAnimationArt).ProviderPath
+}
 $media = @()
 $runtimeBin = 'src/SuikodenRandomizer.Unified/bin/Release'
 if ($PublicArrowMediaDirectory) {
@@ -107,9 +112,15 @@ try {
     if ((& $Dotnet --version).Trim() -ne '10.0.403') { throw 'Use the .NET SDK version pinned in global.json: 10.0.403.' }
     $common = @('-c', 'Release', '--disable-build-servers', '-m:1', '-p:BuildInParallel=false', '-p:RestoreDisableParallel=true', '-p:NuGetAudit=false')
     Invoke-Dotnet (@('build', 'src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj',
-        '-p:Version=1.0.4', "-p:GamePath=$game") + $media + $common)
+        '-p:Version=1.1.0', "-p:GamePath=$game") + $media + $common)
     foreach ($name in @('SuikodenRandomizer.dll', 'SuikodenRandomizer.Core.dll', 'SuikodenRandomizer.Suikoden2.Core.dll', 'SuikodenRandomizer.Shared.dll')) {
         Copy-Item -LiteralPath (Join-Path $repo "$runtimeBin/$name") -Destination (Join-Path $runtime $name)
+    }
+    if ($LocalShuffleAnimationArt) {
+        Invoke-Dotnet (@('build', 'tools/ShuffleAnimations/ShuffleAnimations.csproj',
+            "-p:GamePath=$game", "-p:PreviewArt=$atlas") + $common)
+        $compiled = Join-Path $repo 'tools/ShuffleAnimations/bin/Release/net6.0/ShuffleAnimations.dll'
+        Copy-Item -LiteralPath $compiled -Destination (Join-Path $runtime 'ShuffleAnimations.dll')
     }
     Invoke-Dotnet (@('publish', 'src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj',
         '-r', 'win-x64', '--self-contained', 'true', '-o', $launcher,
@@ -128,6 +139,7 @@ try {
             '--runtime-dir', $runtime, '--launcher-dir', $launcher,
             '--dotnet', $Dotnet, '--dependencies', $DependenciesDirectory,
             '--output', (Join-Path $output 'packages'))
+        if ($LocalShuffleAnimationArt) { $arguments += '--local-shuffle-animations' }
         if ($MakeNsis) { $arguments += @('--makensis', $MakeNsis) }
         if ($SourceCommit) { $arguments += @('--runtime-source-commit', $SourceCommit, '--launcher-source-commit', $SourceCommit) }
         if ($DownloadDependencies) { $arguments += '--download-dependencies' }
@@ -136,12 +148,15 @@ try {
         & $Python @arguments
         if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE." }
     }
-    $report = [ordered]@{version='1.0.4'; packageMode=$PackageMode; runtime=$runtime;
+    $report = [ordered]@{version='1.1.0'; packageMode=$PackageMode; runtime=$runtime;
         launcher=$launcher; sourceCommit=$SourceCommit; gameModified=$false; published=$false}
+    if ($LocalShuffleAnimationArt) {
+        $report['localShuffleAnimations'] = '0.4.2'
+    }
     if ($UpdatePublicKey) {
         $report.updatePublicKey = $UpdatePublicKey
         $report.supportedGame = $expectedGame
     }
     [IO.File]::WriteAllText((Join-Path $output 'release-build.json'), ($report | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
-    Write-Output "Built Stars of Destiny 1.0.4 in $output"
+    Write-Output "Built Stars of Destiny 1.1.0 in $output"
 } finally { Pop-Location }

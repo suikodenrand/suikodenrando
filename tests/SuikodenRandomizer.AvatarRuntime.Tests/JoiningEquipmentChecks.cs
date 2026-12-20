@@ -13,6 +13,18 @@ internal static partial class Program
 {
     private static void RunJoiningEquipmentChecks()
     {
+        Case("The S1 ordinary rune travels with the campaign through repeated save and load", () =>
+        {
+            var world = EquipmentWorld("Shuffle");
+            world.Ready();
+            var bound = VarianceSave(world, 'e');
+            world.Runtime.State.EquippedRune = 27;
+            world.Runtime.WriteCampaignBinding(bound, bound.Identity);
+            world.Runtime.WriteCampaignBinding(bound, bound.Identity);
+            world.Runtime.State.EquippedRune = 0;
+            world.Runtime.PrepareLoad(bound);
+            Check(world.Runtime.State.EquippedRune == 27, "S1 dropped the ordinary rune during load.");
+        });
         Case("Save menu reads the S1 snapshot's seed and formation for shuffle and both roster modes", () =>
         {
             foreach (string mode in new[] { "Shuffle", "FixedChosen", "FixedRandom" })

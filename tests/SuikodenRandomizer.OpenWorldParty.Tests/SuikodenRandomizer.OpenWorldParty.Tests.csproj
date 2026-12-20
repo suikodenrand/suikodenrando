@@ -12,6 +12,9 @@
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/StoryRoster.cs" Link="StoryRoster.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRoster2.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/StoryCampaignRules.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRunes/StoryRuneSelection.cs" />
+    <Compile Include="../../src/Shared/AvatarShuffleBindingJson.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/AvatarBindingStore.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryPartyMenu.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2RosterRooms.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranOpenParty.cs" Link="ToranOpenParty.cs" />

@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>1.0.4</Version>
+    <Version>1.1.0</Version>
     <AssemblyName>StarsOfDestiny.Launcher.Core</AssemblyName>
     <RootNamespace>StarsOfDestiny.Launcher.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="StarsOfDestiny.Launcher.Tests" />
     <EmbeddedResource Include="SaveBindings/Data/*.json" LogicalName="SaveBindingEditor.Core.Data.%(Filename)%(Extension)" />
     <Compile Include="../Shared/AvatarShuffleBindingJson.cs" Link="SaveBindings/AvatarShuffleBindingJson.cs" />
     <Compile Include="../Shared/CtbPortraitIndex.cs" Link="CtbPortraitIndex.cs" />
@@ -13,6 +14,8 @@
     <Compile Include="../SuikodenRandomizer.Unified/ToranSurvey/Spoilers/*.cs" Link="OpenWorld/%(Filename)%(Extension)" />
     <Compile Include="../SuikodenRandomizer.Unified/ToranSurvey/ToranWorldSites.cs" Link="OpenWorld/ToranWorldSites.cs" />
     <Compile Include="../SuikodenRandomizer.Unified/ToranSurvey/ToranEncounter*.cs" Link="OpenWorld/%(Filename)%(Extension)" />
+    <Compile Include="../SuikodenRandomizer.Unified/Gsd2EncounterPlan.cs" Link="Shuffle/Gsd2EncounterPlan.cs" />
+    <Compile Include="../SuikodenRandomizer.Unified/Gsd2EncounterCatalog.cs" Link="Shuffle/Gsd2EncounterCatalog.cs" />
     <Compile Include="../SuikodenRandomizer.Unified/ToranSurvey/ToranRecruitRolls.cs" Link="OpenWorld/ToranRecruitRolls.cs" />
     <Compile Include="../SuikodenRandomizer.AvatarPlugin/JoiningEquipmentPlan.cs" Link="OpenWorld/JoiningEquipmentPlan.cs" />
     <ProjectReference Include="../SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />

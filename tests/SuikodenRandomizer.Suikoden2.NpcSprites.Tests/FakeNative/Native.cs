@@ -58,6 +58,22 @@ public sealed class EVENTCON : NativeObject
     public int okaz;
     public List<EVENT_HUMAN>? ehuman;
     public void EventHitoAnimeCreate() { }
+    public void NewEventPlayerMove() { }
+}
+public sealed class MACHICON
+{
+    public OPD_DATA?[] syuopd = new OPD_DATA?[2];
+    public OPD_DATA? EPartyFieldOPDS(byte slot) => syuopd[slot];
+}
+public sealed class SYS_WORK { public uint pad_dat; public MACHICON? mcon; }
+public static class OldSrcBase { public static SYS_WORK? sys_work; }
+public sealed class GRInputManager
+{
+    public enum Type { Cancel = 5 }
+    public sealed class SingleKey { public bool press; }
+    public static GRInputManager? Instance;
+    public static bool IsInstantiated => Instance is not null;
+    public Dictionary<Type, SingleKey> keys = new();
 }
 public sealed class ANIME : NativeObject
 {

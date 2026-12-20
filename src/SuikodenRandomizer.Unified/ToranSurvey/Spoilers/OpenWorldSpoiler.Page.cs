@@ -1,7 +1,53 @@
+using System.Linq;
+using System.Net;
+using System.Text;
+
 namespace SuikodenRandomizer.AvatarPlugin;
 
-internal sealed partial class OpenWorldSpoiler
+internal class SpoilerPage
 {
+    private readonly StringBuilder _body = new();
+    private readonly StringBuilder _navigation = new();
+    private static string Escape(string text) => WebUtility.HtmlEncode(text);
+
+    internal string Page(string game, string mode, string seed, string[] party, string[] metadata, string characters, string treasure)
+    {
+        var html = new StringBuilder(_body.Length + 10000);
+        html.Append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+            .Append("<title>").Append(Escape(mode)).Append(" spoiler · ").Append(Escape(seed)).Append("</title>").Append(Style)
+            .Append("</head><body id=\"top\"><header><div class=\"wrap\"><p class=\"kicker\">Stars of Destiny &nbsp; / &nbsp; ").Append(Escape(game)).Append(" · ").Append(Escape(mode)).Append("</p>")
+            .Append("<h1>Seed <strong>").Append(Escape(seed)).Append("</strong></h1><p class=\"party\">")
+            .Append(string.Join(" &nbsp;·&nbsp; ", party.Select(Escape))).Append("</p><p class=\"meta\">")
+            .Append(string.Join(" &nbsp; / &nbsp; ", metadata.Select(Escape)).Replace("&#215;", "×")).Append("</p></div></header><div class=\"tools\"><div class=\"wrap\">")
+            .Append("<nav aria-label=\"Jump to section\">").Append(_navigation).Append("</nav>")
+            .Append("<div class=\"filters\"><input id=\"query\" type=\"search\" aria-label=\"Search all tables\" placeholder=\"Find a fighter, location, item or battle ID\">")
+            .Append("<label><input id=\"changed\" type=\"checkbox\"> Changes only</label><output aria-live=\"polite\"></output>")
+            .Append("<button id=\"clear\" type=\"button\">Reset</button></div></div></div><main class=\"wrap\">")
+            .Append(_body).Append("<p id=\"empty\" hidden>No matching rows. Clear a filter to see more.</p>")
+            .Append("<footer>Characters &nbsp;").Append(Escape(characters)).Append("<br>Treasure &nbsp;")
+            .Append(Escape(treasure)).Append("</footer></main>").Append(Script).Append("</body></html>");
+        return html.ToString();
+    }
+
+    internal void Start(string id, string title, string description, params string[] headings)
+    {
+        _navigation.Append("<a href=\"#").Append(id).Append("\">").Append(Escape(title)).Append("</a>");
+        _body.Append("<section id=\"").Append(id).Append("\"><h2>").Append(Escape(title))
+            .Append("</h2><p>").Append(Escape(description)).Append("</p><div class=\"scroll\"><table><thead><tr>");
+        foreach (string heading in headings) _body.Append("<th scope=\"col\">").Append(Escape(heading)).Append("</th>");
+        _body.Append("</tr></thead><tbody>");
+    }
+
+    internal void Row(bool changed, params string[] values)
+    {
+        _body.Append(changed ? "<tr class=\"changed\">" : "<tr>");
+        foreach (string value in values)
+            _body.Append("<td>").Append(Escape(value)).Append("</td>");
+        _body.Append("</tr>");
+    }
+
+    internal void End() => _body.Append("</tbody></table></div></section>");
+
     private const string Style = """
         <style>
         :root {color-scheme:light;--navy:#142e3d;--ink:#1c3340;--green:#116555;--line:#d8dfdb;--paper:#f8f7f2}

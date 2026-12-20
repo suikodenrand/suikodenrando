@@ -1,0 +1,141 @@
+Stars of Destiny  |  Shuffle Animations 0.4.2  |  Windows x64
+Local animation checks for Suikoden I and II HD Remaster
+
+Start here
+----------
+This is an overlay for a working 1.1.0 test copy with its loader
+already in place. Keep the public installation separate. Close the
+game and launcher before copying files. Use a clean test folder. A portable
+OpenWorld.profile beside an OpenWorldRuntime folder in the launcher
+or its support folder can select an older runtime. Keep other DLL
+backups outside BepInEx, including any renamed Flik preview.
+
+1. Back up StarsOfDestiny.Launcher.exe and the four DLLs inside
+   BepInEx\plugins\SuikodenRandomizer outside the test game folder.
+   Back up any previous BepInEx\plugins\ShuffleAnimations.dll there too.
+2. Extract the ZIP to a temporary folder. Copy StarsOfDestiny.Launcher.exe,
+   the StarsOfDestiny Launcher folder and BepInEx from it into the root
+   of the test game, alongside Suikoden I and II HD Remaster.exe.
+   Merge folders, replacing the matching files. Keep the other game files.
+   Do not place copies inside individual campaign folders.
+3. Open that launcher. Check that its title shows 1.1.0.
+   Select the game, then Shuffle. In Plugins, enable ShuffleAnimations.
+   The included launcher leaves the older FlikRunPreview out of the
+   active Shuffle profile whenever ShuffleAnimations is enabled. Uncheck
+   FlikRunPreview as well for a clean comparison with the new plugin off.
+   Repeat for the other game. Launch through this copy of the launcher.
+4. For a NEW game, keep Enable Stars of Destiny on. In Characters, turn
+   Permanent Death off for the example seeds. Other story actors can
+   change even with Include Tir or Include Riou off. Keep the opening
+   scenes enabled. Enter a seed, use Save & launch game, choose the same
+   game at the title and start a new campaign. Use a spare slot.
+
+For an EXISTING Shuffle campaign the saved assignment wins. Changing
+the launcher seed or inclusion toggle cannot recast that save. If the
+hero was excluded or rolled himself, his own art stays in use. Keep a
+separate backup of test saves before testing. No save conversion is needed.
+
+Naming and loading screens
+--------------------------
+Try a new Shuffle with the hero included. In I, seed 179 should show
+Lester. In both games, seed 2313 should show Viktor. Check the first
+frame on the name keyboard, the turn and the final gesture. Cancel and
+retry, then finish the name and compare the character on the first map.
+In II, look for doubled limbs or missing flashes when the weapon moves.
+
+Load a spare save with a different lead. Let several map changes play.
+The game may pick another runner. In I, Tir and Gremio follow their own
+assignments, while Ted stays himself. In II, Riou and Nanami follow
+theirs, while Jowy stays himself. In I also check the fan dance and
+the washing scene if they appear. Confirm text and shadows remain.
+Before a campaign is known the original animation can appear.
+
+To check an unchanged hero, use I seed 23 or II seed 51, or turn hero
+shuffle off for a new game. The other performers can still be shuffled.
+
+Story scenes to check first
+---------------------------
+Seed 1 with the hero excluded. Tir and Riou should keep their own art.
+In I, look for Milia playing Cleo, Krin playing Gremio and Blackman
+playing Pahn. In II, Nanami's role goes to Flik. Watch the transitions
+from a walk into a gesture, then back to ordinary movement. Check for a
+flash of the original character, a floating hand, a gap under a prop or
+a partner blocking a face. Confirm dialogue ends and control returns.
+
+Seed 2313 with the hero included. In I, Mina plays Tengaar and Kessler
+plays Hix. In II, watch Viktor and Makumaku moving together in scenes
+that originally showed Riou and Nanami. Check that both are visible.
+If only one actor changes, any other role should retain its own art.
+Some outfits and stage props are deliberate parts of the scene.
+
+For a direct exchange in II, use 6765 with Include Riou on. During
+the carry, Riou plays Nanami and Nanami plays Riou. Use 2 to change
+the rider alone or 446 for the original pair. In Hai Yo's cooking
+contest, check the walk, bow, stirring, tasting and return to idle.
+Watch for a loose spoon, a second hat or a sudden change of actor.
+Watch the hand in front of the bottle when Viktor pours, the pan as
+Nanami moves it, and the rifle as Clive picks it up. On a non-human
+replacement, check the paw, claw or tentacle reaches the same point.
+In I, watch Hix and Gen during the Gregminster ending scenes.
+Check again after returning to the title and loading another test save.
+
+This build covers identified story poses from the supplied export.
+Other NPCs, unidentified drawings and events before campaign selection
+may retain the original art. Each body shape still needs live checks.
+
+Lead movement with Include Tir or Include Riou on
+-------------------------------------------------
+Leave Disable diagonal movement unchecked for the eight-way test.
+2313   Viktor in both games. Check hands, boots and stops facing south.
+8868   Flik in both games. Watch his cape when running north.
+23     Tir stays Tir in I.        51     Riou stays Riou in II.
+18     Eileen in I.                262    Kanak in I.
+178    Shiro in II.                93     Gadget in II.
+11     Mukumuku in II.             97     Chuchura in II.
+
+SEEDS.txt lists every eligible replacement, the original heroes and 16
+seeds with the same character in both games. Each game has separate art.
+
+In II, try 2313 at Viktor's Camp with the opening skipped. In the storage
+room, walk and run in each diagonal for several seconds. Release both
+directions together, then one first. Turn at a wall and release dash.
+Check you can move again after stopping, closing the menu, leaving and
+re-entering. Try Toggle Dash both ways. Check keyboard and controller.
+If there is a freeze, stop testing that save and keep the first error.
+Disable diagonal movement for a recovery test. If you use NoClip, also
+check with it disabled in the test profile.
+
+In I, try the first area with free movement. Run and walk in all eight
+directions. Check the transition to idle, reflections, town exits, the
+world map and return to town. Look for a flash of Tir or a missing actor.
+
+In both games, ordinary north/south/east/west walks and battle sprites
+should stay the character's own. Check a battle and return to the field.
+Save in a spare slot, restart and reload. Switch to a different assignment
+and back. Look at hands, props, water, scene transitions and interactions
+such as carrying another character. Check the scene ends normally.
+The title and loading screens may show the original hero before a campaign
+is bound. Unsupported layouts are left alone.
+
+What to record
+--------------
+In the active profile, use Log. Look for "Shuffle Animations 0.4 ready".
+The hero's name editor uses boot_01 in I and boot_06 in II.
+The hero's loading animation uses loading_00 in I and boot_00 in II.
+"Story animation S2 role #18 -> #2" identifies Flik in Nanami's place.
+The number in parentheses identifies the scene group and pose.
+If the hero changes, look for "Shuffle lead" with the game and actor ID.
+For Viktor, look for
+S1 #35 or S2 #3. "Shuffle animation" reports the first applied pattern
+for each action group. Normal four-direction walks have no custom line.
+Record the seed, game, actor, setting, map, action, direction and first
+error or layout warning. A screenshot or short clip helps with timing
+and overlap. In-game playback is the remaining test.
+
+Rollback
+--------
+For a quick comparison turn BOTH preview plugins off in Plugins and
+relaunch through 1.1.0. To undo the overlay, close both apps, restore the
+backed-up launcher and four runtime DLLs together, and remove only the
+new ShuffleAnimations.dll or restore your prior copy. Leave profiles,
+configuration and saves in place. This test build is for local use only.

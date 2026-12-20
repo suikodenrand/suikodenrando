@@ -61,6 +61,29 @@ internal static class ToranAirshipGround
             (tile >= data.atari || (area is 0 or 11 && tile is 76 or 161));
     }
 
+    // A road may own a different chart than the shore we landed on. Only
+    // board from the party's actual, validated tile. Never center the camera
+    // on an obscured (or out-of-bounds) projected hull.
+    internal static bool TryRoadBoarding(ToranCampaign? run, GSD1.Fmain_c field, ToranAirshipBerth parked, int area,
+        out int x, out int y)
+    {
+        x = y = 0;
+        if (!ToranIslandMoorings.TryRoadApproach(parked, area, out int cx, out int cy, out int mask) ||
+            field.field_apx != 0 || field.f_work is not { isLoaded: true } ||
+            run is not { Liberation: null, Runtime.IsActive: true } || run.ParkedAirship != parked ||
+            !ToranOpenParty.Enabled(run) || ToranDiscoveryAirship.IsFlying(run) ||
+            GSD1.OldSrcBase.game_work?.party_data is not { field_village_flag: 1, party_ido_syudan: 0 } party ||
+            party.area_no != area)
+            return false;
+        int px = field.map_offsetX, py = field.map_offsetY;
+        int dx = px - cx + 1, dy = py - cy + 1;
+        if ((uint)dx > 2 || (uint)dy > 2 || (mask & (1 << (dy * 3 + dx))) == 0 || !OpenHere(field, area, px, py))
+            return false;
+        x = px;
+        y = py;
+        return true;
+    }
+
     internal static bool TryTarget(GSD1.Fmain_c field, int area, int x, int y, out ToranAirshipBerth berth)
     {
         berth = default;

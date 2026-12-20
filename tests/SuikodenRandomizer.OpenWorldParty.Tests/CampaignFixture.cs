@@ -9,6 +9,7 @@ namespace SuikodenRandomizer.AvatarPlugin;
 internal sealed partial class AvatarRuntime
 {
     internal static AvatarRuntime? Current;
+    internal AvatarShuffleCampaignState State = AvatarShuffleCampaignState.CreateUnbound();
     internal static string Folder => ToranCampaign.BindingDirectory;
     private FixedRosterProfile? _fixedProfile;
     private readonly string _fixedSeed = "fixture-fixed";
@@ -22,6 +23,8 @@ internal sealed partial class AvatarRuntime
     static partial void RequireNoOrphanedStoryRules(string identity);
     internal void StartStory()
     {
+        State = AvatarShuffleCampaignState.CreateNew(Profile);
+        State.ApplyNewGame(() => true);
         ResetStoryRules();
         BeginStoryRules();
     }
@@ -87,6 +90,14 @@ internal sealed partial class AvatarRuntime
     internal AvatarShuffleProfile Profile { get; set; } = AvatarShuffleProfile.CreateOpenWorld("test-roster", true);
     internal bool IsActive { get; set; } = true;
     internal int MapDisplayId(int role) => Profile.GetDonor(role);
+    internal int MissingProxy = -1, MissingArtwork = -1;
+    internal PLAYER_DATA? ProxyFor(int role) => IsActive && role != MissingProxy && Profile.IsRole(role)
+        ? new() { chara_id = role, field_data = new() { opd_data = new(MapDisplayId(role)) } } : null;
+    internal bool TryGetOriginal(int id, out PLAYER_DATA data)
+    {
+        data = new() { chara_id = id, field_data = new() { opd_data = new(id) } };
+        return id != MissingArtwork;
+    }
     internal IReadOnlyList<int> ActiveResidentSlots()
     {
         var party = OldSrcBase.game_work.party_data;

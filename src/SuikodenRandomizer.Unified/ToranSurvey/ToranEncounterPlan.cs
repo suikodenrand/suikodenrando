@@ -45,13 +45,14 @@ internal static partial class ToranEncounterPlan
     }
 
     internal static bool VaryStats(OpenWorldOptions rules, bool regular, string bank) =>
-        rules.UsesProfileStats && rules.Difficulty == SevenSealsDifficulty.Original
+        rules.UsesProfileStats && rules.Difficulty == SevenSealsDifficulty.Original && !rules.WiderStats
             ? rules.ScalesEndgameBosses && !regular && IsStatBoss(bank)
-            : regular ? rules.ShuffleEnemyStats : rules.ShuffleBossStats && IsStatBoss(bank);
+            : regular ? rules.UsesProfileStats || rules.ShuffleEnemyStats
+                : (rules.UsesProfileStats || rules.ShuffleBossStats) && IsStatBoss(bank);
 
     internal static Encounter? SelectBoss(OpenWorldOptions rules, string seed, string bank, bool modern = true) =>
-        rules.ShuffleBosses && IsCompatibleBoss(bank, modern && rules.ExpandedBossPool)
-            ? modern && rules.ExpandedBossPool ? ExpandedBoss(seed, bank) : Boss(seed, bank)
+        rules.ShuffleBosses && IsCompatibleBoss(bank, modern && rules.ExpandedBossPool || rules.MoreBosses)
+            ? modern && rules.ExpandedBossPool || rules.MoreBosses ? ExpandedBoss(seed, bank) : Boss(seed, bank)
             : null;
 
     // Match species by multiplicity. A secondary actor outside the initial
@@ -59,14 +60,52 @@ internal static partial class ToranEncounterPlan
     internal static int SourceSlot(Lineup original, Lineup donor, int donorIndex)
     {
         int slot = Array.IndexOf(donor.Members, (byte)(donorIndex + 1));
-        return slot < 0 ? -1 : original.Members[slot] - 1;
+        if (slot < 0) return -1;
+        if (original.Shape != donor.Shape)
+        {
+            // Project the midpoint of this species' block onto the sorted local
+            // lineup. A merged species still needs one shared stat/loot record.
+            if (!CompatibleShape(original.Shape, donor.Shape, mixed: true))
+                throw new InvalidOperationException("Cannot pair incompatible formations.");
+            int midpoint = donor.Shape[slot] - '0';
+            for (int i = 0; i < slot; i++) midpoint += 2 * (donor.Shape[i] - '0');
+            slot = 0;
+            while (slot + 1 < original.Shape.Length && midpoint >= 2 * (original.Shape[slot] - '0'))
+                midpoint -= 2 * (original.Shape[slot++] - '0');
+        }
+        return original.Members[slot] - 1;
+    }
+
+    internal static bool CompatibleShape(string local, string candidate, bool mixed)
+    {
+        if (local == candidate) return local.Length > 0 && local != "-";
+        if (!mixed) return false;
+        static int Count(string shape)
+        {
+            int total = 0;
+            foreach (char group in shape)
+            {
+                if (group is < '1' or > '6') return 0;
+                total += group - '0';
+            }
+            return total;
+        }
+        int actors = Count(local);
+        return actors is >= 1 and <= 6 && actors == Count(candidate);
     }
 
     // Other winnable bosses have bespoke formations. Their stats may vary,
     // but the identities driving their phases, victory scripts and endings stay intact.
-    internal static bool IsStatBoss(string bank) => IsShuffleBoss(bank) || bank is
-        "ve3_map_20_battle_01" or "vf2_map_09_battle_01" or
-        "vs1_map_02_battle_01" or "vs1_map_06_battle_01" or "vzv_map_00_battle_00";
+    internal static bool IsStatBoss(string bank) => IsShuffleBoss(bank) || ScriptedBossForms(bank) != 0 ||
+        bank is "vs1_map_02_battle_01" or "vs1_map_06_battle_01";
+
+    internal static int ScriptedBossForms(string bank) => bank switch
+    {
+        "ve3_map_20_battle_01" => 1, // Neclord
+        "vf2_map_09_battle_01" => 2, // Crystal Core
+        "vzv_map_00_battle_00" => 3, // Golden Hydra
+        _ => 0
+    };
 
     private static byte[] Digest(string seed, string domain, string identity) =>
         SHA256.HashData(Encoding.UTF8.GetBytes("s1-world-encounters-v1\n" + seed + "\n" + domain + "\n" + identity));
@@ -84,7 +123,7 @@ internal static partial class ToranEncounterPlan
         return new(donors[Array.IndexOf(BossBanks, bank)], 0);
     }
 
-    internal static Encounter? Regular(string seed, string bankId, string firstMonster, string formation, string shape)
+    internal static Encounter? Regular(string seed, string bankId, string firstMonster, string formation, string shape, bool mixed = false)
     {
         var pool = new List<Encounter>();
         foreach (var (bank, shapes) in RegularBanks)
@@ -92,7 +131,7 @@ internal static partial class ToranEncounterPlan
             if (bank == bankId || firstMonster.StartsWith(bank + "_monster_data_", StringComparison.Ordinal)) continue;
             var rows = shapes.Split(' ');
             for (int row = 0; row < rows.Length; row++)
-                if (rows[row] == shape) pool.Add(new(bank, row));
+                if (CompatibleShape(shape, rows[row], mixed)) pool.Add(new(bank, row));
         }
         if (pool.Count == 0) return null;
         var hash = Digest(seed, "encounters", firstMonster + "/" + formation);
@@ -174,12 +213,12 @@ internal static partial class ToranEncounterPlan
             : new Strength((byte)oldLevel, (ushort[])values.Clone());
 
         // Apply the profile once, after level growth. Attacks always follow the actual opponent.
-        if (rules.Difficulty == SevenSealsDifficulty.Original) return baseline;
+        if (rules.Difficulty == SevenSealsDifficulty.Original && !rules.WiderStats) return baseline;
 
-        var range = EncounterDifficulty.ProfilePercent(rules.Difficulty, boss);
+        var range = EncounterDifficulty.ProfilePercent(rules.Difficulty, boss, rules.WiderStats);
         // v12 keeps Original's capped baseline. Leave room for the single
         // profile roll on top of it, only for bosses above the party threshold.
-        int hpLimit = endgame && rules.SevenSealsV12
+        int hpLimit = endgame && (rules.SevenSealsV12 || rules.StoryProfiles)
             ? EncounterDifficulty.EndgameBossHpLimit(rules.Difficulty) : EncounterDifficulty.BaseHpLimit;
         var traits = Digest(seed, "balance-v5-traits-" + stars, monster);
         for (int i = 0; i < baseline.Stats.Length; i++)

@@ -31,38 +31,15 @@ internal sealed partial class MainForm
             Anchor = AnchorStyles.Left,
             AccessibleDescription = mapHelp
         };
-        map.Items.AddRange(new[] { "Original overworld", "Continuous world", "Continuous (sharper)" });
+        map.Items.AddRange(new[] { "Original overworld", "Continuous world" });
         bool continuous = string.Equals(Get("world.AirshipMap"), nameof(AirshipMap.Continuous), System.StringComparison.OrdinalIgnoreCase);
-        bool sharper = bool.TryParse(Get("world.SharpContinuousMap"), out bool value) && value;
-        map.SelectedIndex = continuous ? (sharper ? 2 : 1) : 0;
+        map.SelectedIndex = continuous ? 1 : 0;
         map.SelectedIndexChanged += (_, _) =>
         {
             Set("world.AirshipMap", map.SelectedIndex > 0 ? nameof(AirshipMap.Continuous) : nameof(AirshipMap.Original));
-            if (map.SelectedIndex > 0) Set("world.SharpContinuousMap", map.SelectedIndex == 2 ? "true" : "false");
         };
         intro.Controls.Add(map, 2, 0);
-        var preview = Button("Generate spoiler");
-        preview.AccessibleDescription = "Save and open a spoiler for the seed and options shown here.";
-        preview.Click += (_, _) =>
-        {
-            if (_workspace?.OpenWorld is null) return;
-            try
-            {
-                _advanced?.EndEdit();
-                string report = _workspace.GenerateOpenWorldSpoiler();
-                _status.Text = "Seed spoiler saved to " + report;
-                OpenPath(report);
-            }
-            catch (System.Exception error) { ShowError(error); }
-        };
-        var folder = Tip(Button("Spoiler folder"), "Open the folder containing saved spoiler reports for this profile.");
-        folder.Click += (_, _) =>
-        {
-            if (_workspace?.OpenWorld is not { } profile) return;
-            if (System.IO.Directory.Exists(profile.SpoilerDirectory)) OpenPath(profile.SpoilerDirectory);
-            else _status.Text = "Generate a spoiler or start an Open World game to create your first report.";
-        };
-        intro.Controls.Add(Buttons(preview, folder), 3, 0);
+        intro.Controls.Add(SpoilerButtons(null), 3, 0);
         page.Controls.Add(intro, 0, 0);
 
         var party = SettingsGroup("Recruitment and party");
@@ -98,6 +75,72 @@ internal sealed partial class MainForm
         return page;
     }
 
+    private sealed record SpoilerChoice(string Label, string? Path)
+    {
+        public override string ToString() => Label;
+    }
+
+    private Control SpoilerButtons(ComboBox? source)
+    {
+        var preview = Button("Generate spoiler");
+        preview.AccessibleDescription = "Save and open a report for the selected seed or saved campaign.";
+        preview.Click += (_, _) =>
+        {
+            if (_workspace is null) return;
+            try
+            {
+                _advanced?.EndEdit();
+                string report = source is null ? _workspace.GenerateOpenWorldSpoiler()
+                    : ShuffleSpoiler.Write(_workspace, ((SpoilerChoice)source.SelectedItem!).Path);
+                _status.Text = "Seed spoiler saved to " + report;
+                OpenPath(report);
+            }
+            catch (System.Exception error) { ShowError(error); }
+        };
+        var folder = Tip(Button("Spoiler folder"), "Open the folder containing saved spoiler reports for this profile.");
+        folder.Click += (_, _) =>
+        {
+            if (_workspace is null) return;
+            string directory = _workspace.OpenWorld?.SpoilerDirectory ?? ShuffleSpoiler.DirectoryPath(_workspace);
+            if (System.IO.Directory.Exists(directory)) OpenPath(directory);
+            else _status.Text = "Generate a spoiler to create your first report.";
+        };
+        return Buttons(preview, folder);
+    }
+
+    private Control ShuffleSpoilers()
+    {
+        var bar = SettingsGrid(3, 1, equalColumns: false);
+        bar.Margin = Padding.Empty;
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.Controls.Add(new Label { Text = "Spoiler source", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+        var source = Tip(new AppComboBox { AccessibleName = "Spoiler source", Dock = DockStyle.Fill, DropDownWidth = 510 },
+            "Preview the seed and settings shown here, or pick a saved campaign to see its original assignments and rules. Generating a report leaves your saves and settings unchanged.");
+        var preview = new SpoilerChoice("New campaign preview · current settings", null);
+        source.Items.Add(preview);
+        source.SelectedIndex = 0;
+        source.DropDown += (_, _) =>
+        {
+            if (_workspace is null) return;
+            try
+            {
+                var selected = source.SelectedItem as SpoilerChoice;
+                var saves = ShuffleSpoilerSource.Discover(_workspace).OrderByDescending(s => s.LastWriteTimeUtc).ToList();
+                source.Items.Clear();
+                source.Items.Add(preview);
+                foreach (var save in saves)
+                    source.Items.Add(new SpoilerChoice($"Saved · {save.LastWriteTimeUtc.ToLocalTime():g} · {save.Seed} · {save.Identity[..System.Math.Min(10, save.Identity.Length)]}", save.Path));
+                source.SelectedItem = source.Items.Cast<SpoilerChoice>().FirstOrDefault(s => s.Path == selected?.Path) ?? preview;
+            }
+            catch (System.Exception error) { ShowError(error); }
+        };
+        bar.Controls.Add(source, 1, 0);
+        bar.Controls.Add(SpoilerButtons(source), 2, 0);
+        return bar;
+    }
+
     private Control BuildRandomization(bool openWorld)
     {
         string prefix = openWorld ? "world." : GameId + ".story.";
@@ -110,7 +153,11 @@ internal sealed partial class MainForm
         right.Controls.Add(BuildRewards(prefix), 0, 1);
         page.Controls.Add(left, 0, 0);
         page.Controls.Add(right, 1, 0);
-        return page;
+        if (openWorld || Mode != PlayMode.Shuffle) return page;
+        var panel = SettingsGrid(1, 2);
+        panel.Controls.Add(ShuffleSpoilers(), 0, 0);
+        panel.Controls.Add(page, 0, 1);
+        return panel;
     }
 
     private Control BuildRecruitOptions(string prefix)
@@ -217,8 +264,8 @@ internal sealed partial class MainForm
             {
                 if (multiplier.SelectedItem is not KeyValuePair<string, string> value) return;
                 Set(key, value.Key);
-                if (key == "world.ExperienceMultiplier" && _difficultyXp is { IsDisposed: false })
-                    _difficultyXp.Text = ExperienceSummary();
+                if (key == prefix + "ExperienceMultiplier" && _difficultyXp is { IsDisposed: false })
+                    _difficultyXp.Text = ExperienceSummary(prefix);
             };
             rewards.Controls.Add(Tip(multiplier, help));
         }

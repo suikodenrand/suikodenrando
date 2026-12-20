@@ -21,6 +21,9 @@ internal sealed partial class AvatarRuntime
     internal AvatarShuffleProfile Profile => State.Profile ?? throw new InvalidOperationException("No shuffle campaign is bound.");
     internal string? FaultReason { get; private set; }
     internal bool IsAdmitted => CanExecute && FaultReason is null && (_fixedProfile is not null ? !_fixedLoading : State.Origin != RoleAvatarCampaignOrigin.UnboundSave);
+    // Cancelling New Game stays in the same native title chapter. The
+    // prepared roster is no longer a valid source for menu animation.
+    internal bool ScreenPreviewDismissed { get; set; }
     internal bool HasOpenWorldWarehouse => IsAdmitted && State.Profile?.IsOpenWorld == true;
     internal bool IsActive => IsAdmitted && (_fixedProfile is not null ? _fixedStarted : State.IsInitialized && _proxies.Count == Profile.RoleIds.Count);
     internal string Status => !CanExecute ? "Shuffle inactive: another game or an unbound scene transition owns execution."
@@ -91,6 +94,7 @@ internal sealed partial class AvatarRuntime
         if (!OwnsExecution) throw new InvalidOperationException("Suikoden I does not own execution.");
         _nativeUnboundLoadCompleted = false;
         RestoreCache();
+        ScreenPreviewDismissed = false;
         _admittedEpoch = ExecutionEpoch;
         _executionSuspended = false;
     }
@@ -134,12 +138,20 @@ internal sealed partial class AvatarRuntime
     partial void PrepareOpenWorldFighters(bool newGame, ref PrepareFighter? prepare);
     partial void SanitizeFreshOpenWorldInventory(GSD1.PLAYER_BASE target);
     partial void PrepareStoryRecruitRolls(ref Action<GSD1.PLAYER_DATA, GSD1.PLAYER_BASE>? initialize);
+    partial void PrepareStoryFounders(ref bool wait, ref Action<GSD1.PLAYER_DATA, GSD1.PLAYER_BASE>? initialize, ref Action? commit);
+    partial void MirrorStoryGrowth(GSD1.PLAYER_DATA proxy, GSD1.PLAYER_BASE fighter);
     partial void RollMatchedRecruitInventory(GSD1.PLAYER_DATA donor, GSD1.PLAYER_BASE target);
     partial void ConfigureStoryWeaponPolicy(ref JoiningWeaponPolicy policy);
+    partial void OpenRun(bool loading);
+    partial void IdentifyRun();
+    partial void CaptureRunSettings();
+    partial void EndRun();
+    partial void RecordRunFailure();
 
     internal void BeginNewGame()
     {
         if (!OwnsExecution) return;
+        OpenRun(loading: false);
         try
         {
             AcceptExecutionBoundary();
@@ -149,11 +161,19 @@ internal sealed partial class AvatarRuntime
             ResetJoiningWeapons();
             ResetJoiningEquipment();
             State = AvatarShuffleCampaignState.CreateUnbound();
-            if (TryBeginFixedRoster()) { BeginStoryRules(); BeginTreasureCampaign(); BeginJoiningWeapons(); BeginJoiningEquipment(); FaultReason = null; _wasTitle = true; _automaticCheckScheduled = false; ResetPerformanceCounters(); return; }
+            if (TryBeginFixedRoster())
+            {
+                IdentifyRun();
+                BeginStoryRules(); BeginTreasureCampaign(); BeginJoiningWeapons(); BeginJoiningEquipment();
+                FaultReason = null; _wasTitle = true; _automaticCheckScheduled = false; ResetPerformanceCounters();
+                CaptureRunSettings();
+                return;
+            }
             AvatarShuffleProfile? discoveryProfile = null;
             ConfigureDiscoveryShuffle(ref discoveryProfile);
             State = AvatarShuffleCampaignState.CreateNew(discoveryProfile ??
                 AvatarShuffleProfile.Create(AvatarPlugin.ConfiguredSeed, AvatarPlugin.ConfiguredIncludeTir));
+            IdentifyRun();
             BeginStoryRules();
             BeginTreasureCampaign();
             if (discoveryProfile?.IsOpenWorld == true)
@@ -175,6 +195,7 @@ internal sealed partial class AvatarRuntime
             _readinessDetail = _waiting;
             AvatarPresentation.Reset();
             ArmSurvey();
+            CaptureRunSettings();
             Trace("NEW GAME seed=" + Profile.Seed + "; mapping=" + Profile.Fingerprint
                 + "; roles=" + Profile.RoleIds.Count + "; Tir included=" + Profile.IncludesTir);
         }
@@ -184,6 +205,7 @@ internal sealed partial class AvatarRuntime
     internal void PrepareLoad(GSD1.SaveDataManager.SaveData save)
     {
         if (!OwnsExecution) return;
+        OpenRun(loading: true);
         try
         {
             AcceptExecutionBoundary(); ResetFixedRoster(); ResetSurvey(); FaultReason = null;
@@ -201,6 +223,7 @@ internal sealed partial class AvatarRuntime
             if (regular is not null)
             {
                 State = regular;
+                IdentifyRun();
                 RestoreSurvey(identity, save);
                 Trace("BOUND SHUFFLE RESTORED before native reconstruction; seed=" + Profile.Seed
                     + "; mapping=" + Profile.Fingerprint + "; configured seed ignored for this save.");
@@ -212,10 +235,12 @@ internal sealed partial class AvatarRuntime
                 Trace("Unbound save: no 0.8 shuffle mapping found. Native loading continues without randomizer conversion or binding.");
                 return;
             }
+            else IdentifyRun();
             RestoreStoryRules(identity);
             RestoreTreasureCampaign(identity);
             RestoreJoiningWeapons(save, identity);
             RestoreJoiningEquipment(save, identity);
+            CaptureRunSettings();
         }
         catch (Exception exception) { Fail("Shuffle save binding rejected: " + exception.Message); }
     }
@@ -398,6 +423,10 @@ internal sealed partial class AvatarRuntime
             PrepareOpenWorldFighters(initialize, ref prepareOpenWorldFighter);
             Action<GSD1.PLAYER_DATA, GSD1.PLAYER_BASE>? rollStoryFighter = null;
             if (initialize && !Profile.IsOpenWorld) PrepareStoryRecruitRolls(ref rollStoryFighter);
+            Action? commitFounders = null;
+            bool waitForCastle = false;
+            if (initialize && !Profile.IsOpenWorld) PrepareStoryFounders(ref waitForCastle, ref rollStoryFighter, ref commitFounders);
+            if (waitForCastle) return WaitFor("waiting for Toran Castle initialization", required);
             // Capture the fully initialized native New Game master bases before
             // the eager donor permutation overwrites their inventories. Raw
             // PLAYER_DATA assets contain zero-valued placeholders in this build.
@@ -406,6 +435,7 @@ internal sealed partial class AvatarRuntime
                 ? Profile.RoleIds.Where(id => !Profile.KeepsCanonicalLoadout(id)).ToDictionary(id => id, id => JoiningEquipmentNative.Capture(bases[id]))
                 : null;
             var weaponLogs = new List<string>();
+            var exchanged = new Dictionary<int, string>();
             bool Apply()
             {
                 var result = AvatarShuffleTransaction.Execute<GSD1.PLAYER_BASE>(Profile.RoleIds,
@@ -415,6 +445,14 @@ internal sealed partial class AvatarRuntime
                         int donor = Profile.GetDonor(id);
                         if (prepareOpenWorldFighter is not null)
                             prepareOpenWorldFighter(originals[donor], snapshots[donor], prepared[id]);
+                        else if (id != donor && Profile.KeepsCanonicalLoadout(id))
+                        {
+                            exchanged.Add(id, ApplyTirExchange(id, donor, snapshots[id], bases[id],
+                                originals[donor], prepared[id], initialize));
+                            weaponLogs.Add("TIR EXCHANGE S1 role=" + id + "; donor=" + donor
+                                + "; weapon=" + bases[id].buki_data.buki_id + "; level=" + bases[id].buki_data.level
+                                + "; fresh=" + initialize);
+                        }
                         else if (initialize && !Profile.KeepsCanonicalLoadout(id))
                         {
                             AvatarNativeData.CopyBase(snapshots[donor], bases[id]);
@@ -427,6 +465,8 @@ internal sealed partial class AvatarRuntime
                             if (Profile.IsOpenWorld) SanitizeFreshOpenWorldInventory(bases[id]);
                         }
                         prepared[id].player_base = bases[id];
+                        if (!Profile.IsOpenWorld && !Profile.KeepsCanonicalLoadout(id))
+                            MirrorStoryGrowth(prepared[id], bases[id]);
                         cache[id] = prepared[id];
                         foreach (var slot in publishSlots)
                             if (slot.Value == id) residents[slot.Key] = prepared[id];
@@ -439,7 +479,8 @@ internal sealed partial class AvatarRuntime
                             || originals[id].chara_id != id
                             || !cache.TryGetValue(id, out var actual) || actual?.Pointer != prepared[id].Pointer
                             || ((!initialize || Profile.KeepsCanonicalLoadout(id))
-                                && AvatarNativeData.Fingerprint(before) != AvatarNativeData.Fingerprint(after))) return false;
+                                && (exchanged.TryGetValue(id, out var expected) ? expected : AvatarNativeData.Fingerprint(before))
+                                    != AvatarNativeData.Fingerprint(after))) return false;
                         foreach (var slot in publishSlots)
                             if (slot.Value == id && residents[slot.Key]?.Pointer != prepared[id].Pointer) return false;
                         return true;
@@ -467,6 +508,7 @@ internal sealed partial class AvatarRuntime
             bool committed = initialize ? State.ApplyNewGame(Apply) : State.ReplayTemplates(Profile, Apply);
             if (!committed) throw new InvalidOperationException("Complete shuffle transaction did not commit.");
             if (canonicalJoiningInventories is not null) _canonicalJoiningInventories = canonicalJoiningInventories;
+            commitFounders?.Invoke();
             foreach (string weaponLog in weaponLogs) Trace(weaponLog);
             _originals = originals; _proxies = prepared; _manager = manager; _game = game.Pointer;
             AvatarPresentation.Reset();
@@ -485,6 +527,46 @@ internal sealed partial class AvatarRuntime
             if (!ReferenceEquals(_proxies, prepared)) foreach (var proxy in prepared.Values) _retired.Add(proxy);
             _preparing = false;
         }
+    }
+
+    // The hero's story state and the role dressed as Tir stay on their own
+    // persistent bases. Neither row is a pristine donor after a save or a
+    // cache rebuild. Take the weapon from the supported build's ID table,
+    // and growth from the original PLAYER_DATA, never the live donor base.
+    private static string ApplyTirExchange(int role, int donor, GSD1.PLAYER_BASE before,
+        GSD1.PLAYER_BASE live, GSD1.PLAYER_DATA originalDonor, GSD1.PLAYER_DATA proxy, bool initialize)
+    {
+        var expected = AvatarNativeData.CloneBase(before);
+        expected.buki_data.buki_id = S1CombatTemplates.WeaponId(donor);
+        expected.seicho_type = AvatarNativeData.CloneBytes(originalDonor.seicho_type);
+        if (initialize)
+        {
+            // The native role can already have levels (e.g. Viktor start).
+            // Replace only the starting contribution. Keep the level gains,
+            // missing HP, story rune, status, equipment and sharpening.
+            int damage = Math.Max(0, before.max_hp - before.hp);
+            expected.max_hp = (ushort)Math.Clamp(before.max_hp - S1CombatTemplates.MaximumHp(role)
+                + S1CombatTemplates.MaximumHp(donor), 1, ushort.MaxValue);
+            expected.hp = before.hp == 0 ? (ushort)0 : (ushort)Math.Max(1, expected.max_hp - damage);
+            for (int i = 0; i < 6; i++)
+                expected.noryoku[i] = (byte)Math.Clamp(before.noryoku[i] - S1CombatTemplates.Stat(role, i)
+                    + S1CombatTemplates.Stat(donor, i), 0, byte.MaxValue);
+            GSD1.G_monsyo_h.calc_magic_point(expected);
+        }
+        string signature = AvatarNativeData.Fingerprint(expected);
+        // Preserve all nested weapon, rune and inventory records. An old
+        // save may contain earned levels, stat boosts and spent magic.
+        live.buki_data.buki_id = expected.buki_data.buki_id;
+        live.seicho_type = expected.seicho_type;
+        proxy.seicho_type = AvatarNativeData.CloneBytes(originalDonor.seicho_type);
+        if (initialize)
+        {
+            live.max_hp = expected.max_hp;
+            live.hp = expected.hp;
+            live.noryoku = expected.noryoku;
+            live.magic_point = expected.magic_point;
+        }
+        return signature;
     }
 
     private Dictionary<int, GSD1.PLAYER_BASE> ReadyBaseIndex(IEnumerable<int> ids)
@@ -717,6 +799,7 @@ internal sealed partial class AvatarRuntime
             bool title = GSD1.ChapterManager.GR1Instance?.activeChapter?.TryCast<GSD1.TitleChapter>() is not null;
             if (title && (!_wasTitle || !CanExecute))
             {
+                EndRun();
                 AcceptExecutionBoundary(); ResetSurvey(); ResetFixedRoster(); State = AvatarShuffleCampaignState.CreateUnbound(); FaultReason = null;
                 AvatarPresentation.Reset();
             }
@@ -782,6 +865,7 @@ internal sealed partial class AvatarRuntime
 
     internal void Fail(string reason)
     {
+        RecordRunFailure();
         if (FaultReason is not null) return;
         FaultReason = reason; Trace("STOP â€” saving blocked: " + reason);
     }

@@ -23,14 +23,15 @@ public sealed class CampaignProfile
     public int Game { get; }
     public PlayMode Mode { get; }
     public string GameName => Game == 1 ? "Suikoden I" : "Suikoden II";
-    public string Id => (Game == 1 ? "s1" : "s2") + "/" + Mode;
+    public bool PermanentDeath { get; }
+    public string Id => (Game == 1 ? "s1" : "s2") + "/" + (PermanentDeath ? "PermanentDeath" : Mode.ToString());
     public string Root { get; }
     public string Loader => Path.Combine(Root, "BepInEx");
     public string Config => Path.Combine(Loader, "config");
     public string Saves => Path.Combine(Randomized ? Root : GameFolder, "Save");
     public bool Randomized => Mode is not (PlayMode.Vanilla or PlayMode.PluginsOnly);
     public OpenWorldProfile? World { get; }
-    public string Label => Title(Mode);
+    public string Label => PermanentDeath ? "Permanent Death" : Title(Mode);
     public static bool IsWorldMode(PlayMode mode) => mode is PlayMode.OpenWorld or PlayMode.Liberation;
     // Keep the old enum values and titles for identifying archived profiles during migration.
     public static bool Offered(int game, PlayMode mode) =>
@@ -46,13 +47,23 @@ public sealed class CampaignProfile
         _ => mode.ToString()
     };
 
+    // A separate loader also separates automatic saves, quicksaves, backups and
+    // all seed/party bindings. Never import a normal or legacy save into it.
+    public CampaignProfile PermanentDeathProfile() => Mode == PlayMode.Shuffle
+        ? new CampaignProfile(GameFolder, Game, Mode, null, true)
+        : throw new InvalidOperationException("Permanent Death requires Shuffle.");
+
     public CampaignProfile(string folder, int game, PlayMode mode, string? customWorld = null)
+        : this(folder, game, mode, customWorld, false) { }
+
+    private CampaignProfile(string folder, int game, PlayMode mode, string? customWorld, bool permanentDeath)
     {
         if (game is not (1 or 2) || !Enum.IsDefined(mode) || (IsWorldMode(mode) && game != 1))
             throw new ArgumentException("This game does not support that campaign.");
         GameFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         Game = game;
         Mode = mode;
+        PermanentDeath = permanentDeath;
         if (IsWorldMode(mode))
             World = new OpenWorldProfile(GameFolder, string.IsNullOrWhiteSpace(customWorld) ? null : customWorld, mode == PlayMode.Liberation);
         Root = World == null ? Path.Combine(GameFolder, "StarsOfDestiny", GameName, Label) : Path.GetDirectoryName(World.Root)!;
@@ -143,7 +154,7 @@ public sealed class CampaignProfile
                     CopyNew(file, Path.Combine(Config, name));
                 }
             }
-            if (Randomized && Mode != PlayMode.Liberation) LegacyCampaignImport.Import(this, ordinary);
+            if (Randomized && !PermanentDeath && Mode != PlayMode.Liberation) LegacyCampaignImport.Import(this, ordinary);
             OpenWorldProfile.WriteReceipt(stamp, Id);
         }
         finally { gate.ReleaseMutex(); }
@@ -160,10 +171,17 @@ public sealed class CampaignProfile
         string value = Mode == PlayMode.FixedRoster ? "FixedChosen" : Mode == PlayMode.RandomRoster ? "FixedRandom" : "Shuffle";
         if (doc.Get("Shuffle", "Mode", "Shuffle") != value) doc.Set("Shuffle", "Mode", value);
         string section = StoryRandomizerRules.Section;
-        const string key = StoryRandomizerRules.PermanentLossesKey;
-        if (Mode != PlayMode.Shuffle)
+        if (Mode == PlayMode.Shuffle && string.IsNullOrEmpty(doc.Get(section, "Difficulty")))
         {
-            string pinned = Mode == PlayMode.Nuzlocke ? "true" : "false";
+            // Preserve existing variation choices from before Shuffle profiles existed.
+            bool manual = new[] { "ShuffleEnemyStats", "ShuffleBossStats" }
+                .Any(k => bool.TryParse(doc.Get(section, k), out bool active) && active);
+            doc.Set(section, "Difficulty", manual ? "Custom" : "Original");
+        }
+        const string key = StoryRandomizerRules.PermanentLossesKey;
+        if (Mode != PlayMode.Shuffle || PermanentDeath)
+        {
+            string pinned = PermanentDeath || Mode == PlayMode.Nuzlocke ? "true" : "false";
             if (!doc.Get(section, key, "false").Equals(pinned, StringComparison.OrdinalIgnoreCase))
                 doc.Set(section, key, pinned);
         }
@@ -217,6 +235,17 @@ public sealed class CampaignProfile
         if (Mode == PlayMode.Vanilla) return;
         Initialize();
         if (plugins.Profile.Root != Root) throw new InvalidOperationException("Plugin choices belong to a different campaign.");
+        if (PermanentDeath)
+        {
+            string options = Path.Combine(Config, Game == 1 ? SettingsCatalog.S1File : SettingsCatalog.S2File);
+            string shared = Path.Combine(Config, SettingsCatalog.SharedFile);
+            Plain(options);
+            Plain(shared);
+            if (!File.Exists(options) || !bool.TryParse(IniDocument.Parse(File.ReadAllText(options))
+                    .Get(StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey), out bool losses) || !losses ||
+                File.Exists(shared) && !bool.Parse(IniDocument.Parse(File.ReadAllText(shared)).Get("General", "Enabled", "true")))
+                throw new InvalidOperationException("Enable Stars of Destiny and Permanent Death before launching this save profile.");
+        }
         plugins.Save();
         if (World != null) World.PrepareForLauncher(plugins);
         else plugins.PrepareStandalone();

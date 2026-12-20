@@ -58,6 +58,40 @@ public sealed class SettingsWorkspace
     }
 
     public CampaignProfile? Campaign { get; }
+    // One editable set of Shuffle options. Only the selected save profile is
+    // launched. Keep the selection available to the folder buttons and spoilers
+    // even before Apply, without creating a profile on a cancelled edit.
+    public CampaignProfile? PlayProfile => Campaign is { Mode: PlayMode.Shuffle, PermanentDeath: false } story &&
+        GetBoolean($"s{story.Game}.story.{StoryRandomizerRules.PermanentLossesKey}")
+        ? story.PermanentDeathProfile() : Campaign;
+
+    public ProfilePlugins SaveForPlay(ProfilePlugins plugins, Action? refreshExternalSettings = null)
+    {
+        if (Campaign is null || Campaign.Root != plugins.Profile.Root)
+            throw new InvalidOperationException("Select the plugins for this profile.");
+        SaveChanges(refreshExternalSettings);
+        plugins.Save();
+        var target = PlayProfile!;
+        if (target.Root == Campaign.Root) return plugins;
+        target.Initialize();
+        // Only project launch settings. No recursive copy: configuration
+        // subdirectories contain the actual per-save randomizer records.
+        foreach (string name in ManagedFiles)
+        {
+            if (name == (target.Game == 1 ? SettingsCatalog.S2File : SettingsCatalog.S1File)) continue;
+            string source = Path.Combine(ConfigDirectory, name);
+            string destination = Path.Combine(target.Config, name);
+            CampaignProfile.Plain(source);
+            CampaignProfile.Plain(destination);
+            RequireUnchanged(name);
+            if (File.Exists(source)) OpenWorldProfile.CopyIfChanged(source, destination, OpenWorldProfile.Hash(source));
+        }
+        var selection = new ProfilePlugins(target);
+        foreach (var choice in selection.Choices.Where(choice => choice.Installed))
+            selection.Set(choice.Key, plugins.Enabled(choice.Key));
+        selection.Save();
+        return selection;
+    }
     public static SettingsWorkspace LoadProfile(CampaignProfile profile, Func<bool>? running = null)
     {
         profile.Initialize();
@@ -131,6 +165,7 @@ public sealed class SettingsWorkspace
         string fallback = setting.Id == "world.ExperienceMultiplier" && OpenWorld is { IsLiberation: false }
             ? "1" : setting.DefaultValue;
         string raw = document.Get(setting.Section, setting.Key, fallback);
+        if (setting.Id == "world.AirshipMap") return SettingsCatalog.ResolveFlightMap(raw);
         if (setting.Id == WeaponSetting && OpenWorld is { IsLiberation: false })
         {
             if (ChallengeWeaponLock) return "false";
@@ -164,7 +199,8 @@ public sealed class SettingsWorkspace
                 CustomDifficulty ? SettingsCatalog.ReadDifficulty(true, Raw) : EncounterDifficulty.Bosses,
                 GetBoolean("world.ExpandedBossPool") ? EncounterVariety.ExpandedBosses : EncounterVariety.None,
                 sevenSealsV12: true, difficulty: Enum.Parse<SevenSealsDifficulty>(Value("world.Difficulty")),
-                graduatedExperience: GetBoolean("world.GraduatedExperience"), nearVanilla: CustomDifficulty && GetBoolean("world.NearVanilla"));
+                graduatedExperience: GetBoolean("world.GraduatedExperience"), nearVanilla: CustomDifficulty && GetBoolean("world.NearVanilla"),
+                extras: OpenWorldOptions.ReadExtras(key => key != nameof(CampaignExtras.MoreBosses) && GetBoolean("world." + key)));
         var profile = AvatarShuffleProfile.CreateOpenWorld(Value("s1.seed"), options.ShuffleRecruits);
         var treasure = GetBoolean("s1.chests") ? TreasureShuffleProfile.Create(profile.Seed) : null;
         if (OpenWorld.IsLiberation)
@@ -282,15 +318,9 @@ public sealed class SettingsWorkspace
                     throw new InvalidDataException($"Duplicate preset setting [{entry.Section}] {entry.Key}.");
                 target.Set(section, key, entry.Value);
             }
-            // Older exported ranges belong to Custom. A seed-only import keeps the selected profile.
-            if (OpenWorld is { IsLiberation: false } && file.Name.Equals(SettingsCatalog.S1File, StringComparison.OrdinalIgnoreCase) &&
-                keys.Any(k => k.Item1 == "OpenWorld" &&
-                    (k.Item2.StartsWith("Enemy", StringComparison.Ordinal) || k.Item2.StartsWith("Boss", StringComparison.Ordinal))))
-            {
-                if (!keys.Contains(("OpenWorld", "Difficulty")))
-                    target.Set("OpenWorld", "Difficulty", nameof(SevenSealsDifficulty.Custom));
-                if (!keys.Contains(("OpenWorld", "NearVanilla"))) target.Set("OpenWorld", "NearVanilla", "false");
-            }
+            bool first = file.Name.Equals(SettingsCatalog.S1File, StringComparison.OrdinalIgnoreCase);
+            if (!Liberation && (first || OpenWorld == null && file.Name.Equals(SettingsCatalog.S2File, StringComparison.OrdinalIgnoreCase)))
+                ImportEncounterSettings(target, keys, OpenWorld != null);
             merged[file.Name] = target;
         }
 
@@ -306,6 +336,38 @@ public sealed class SettingsWorkspace
             if (ChallengeWeaponLock) _documents[SettingsCatalog.S1File].Set("OpenWorld", WeaponKey, previousWeapon);
             else _inheritance.Remove("SevenSeals", WeaponKey);
         }
+    }
+
+    // Earlier full exports contain both complete sets of ranges and both stat switches.
+    // A partial import must not change unrelated settings just because e.g. EnemyVariants
+    // shares a prefix with EnemyLevelMin.
+    private static void ImportEncounterSettings(IniDocument target, HashSet<(string, string)> keys, bool world)
+    {
+        string section = world ? "OpenWorld" : StoryRandomizerRules.Section;
+        bool Imported(string key) => keys.Contains((section, key));
+        string[] switches = ["ShuffleEnemyStats", "ShuffleBossStats"];
+        var controls = new[] { false, true }.SelectMany(boss => EncounterDifficulty.Settings(boss)
+            .Select(field => field.Key).Append(EncounterDifficulty.AdaptiveKey(boss))).ToArray();
+        bool complete = controls.All(Imported) && switches.All(Imported) &&
+            Imported("ExperienceMultiplier") && Imported("PotchMultiplier") &&
+            StoryRandomizerRules.FeatureKeys.All(option => Imported(option.Key));
+        if (complete)
+        {
+            // Importing a v1.0.4 preset on top of a newer one must not opt it into new rolls.
+            foreach (var key in Enum.GetNames<CampaignExtras>().Skip(1))
+                if (!Imported(key) && (!world || key != nameof(CampaignExtras.MoreBosses)))
+                    target.Set(section, key, "false");
+            if (!world && !Imported("EndgameBossScaling")) target.Set(section, "EndgameBossScaling", "false");
+            if (!world && !Imported("GraduatedExperience")) target.Set(section, "GraduatedExperience", "false");
+        }
+        if (!controls.Any(Imported) && (world || !switches.Any(Imported))) return;
+        if (!Imported("Difficulty"))
+        {
+            bool original = !world && complete && switches.All(key =>
+                bool.TryParse(target.Get(section, key), out bool enabled) && !enabled);
+            target.Set(section, "Difficulty", original ? nameof(SevenSealsDifficulty.Original) : nameof(SevenSealsDifficulty.Custom));
+        }
+        if (world && !Imported("NearVanilla")) target.Set(section, "NearVanilla", "false");
     }
 
     public SettingsSaveResult Save() => SaveChanges();

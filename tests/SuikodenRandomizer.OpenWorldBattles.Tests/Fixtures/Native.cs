@@ -112,15 +112,26 @@ public class GAME_WORK
 {
     public Il2CppReferenceArray<PLAYER_BASE> player_base = new(new PLAYER_BASE[] { new() { chara_no = 5 }, new() { chara_no = 8 } });
 }
+public sealed class PLAYER_ITEM { public ushort item_id; public byte soubi; }
+public sealed class PLAYER_BUKI
+{
+    public byte buki_id, level;
+    public Il2CppStructArray<byte> monsyo = new(6);
+}
 public sealed class PLAYER_BASE
 {
+    public ushort exp;
+    public Il2CppStructArray<byte> noryoku = new(6);
+    public byte item_kazu;
+    public Il2CppReferenceArray<PLAYER_ITEM> item = new(0);
+    public PLAYER_BUKI buki_data = new();
     public int chara_no;
     public int level, hp;
     public PLAYER_MONSYO monsyo_data = new();
     public Il2CppStructArray<byte> magic_point = new(5);
 }
-public sealed class PLAYER_MONSYO { public byte monsyo_id = 1; }
-public sealed class PLAYER_DATA { public PLAYER_BASE player_base = new(); }
+public sealed class PLAYER_MONSYO { public byte monsyo_id = 1, monsyo_level; }
+public sealed class PLAYER_DATA { public byte chara_id; public PLAYER_BASE player_base = new(); }
 public sealed class P_BATTLE_DATA { public PLAYER_DATA player_data = new(); }
 public sealed class MONSYO_DATA : UnityEngine.Object
 {
@@ -157,19 +168,47 @@ public static class OldSrcBase
     public static int Rolls, NextRow;
     public static int get_rand_maxlimit(int limit) { Rolls++; return Math.Clamp(NextRow, 0, limit); }
 }
+public static class mf_dog_c
+{
+    // The front-row branch of the native controller retries when no
+    // eligible player remains. Do not simulate a successful attack.
+    public static int dog_attack_sub(BATTLE_WORK work)
+    {
+        for (int i = 1; i <= work.player_kazu; i++)
+            if (work.pm_data[i].dead_flg == 0) return -1;
+        return 0;
+    }
+}
 public sealed class BattleBase
 {
+    public sealed class WINDOW_WORK
+    {
+        public Il2CppStructArray<int> monster_window_data = new(6);
+        public Il2CppStructArray<byte> monster_position_data = new(6);
+    }
+    public static WINDOW_WORK? window_work;
+    public static Il2CppStructArray<int>? g1_exp_table;
     public static Il2CppStructArray<bool>? monster_yattuke_flg;
     public static BattleWork? battle_work;
     public static ExitWork? exit_work;
     public static int battle(int step) => -1;
+    public static int battle_turn02(int step)
+    {
+        var work = battle_work!;
+        if (mf_dog_c.dog_attack_sub(work) == 0 && work.pm_data[work.battle_chara_no].finished_flg == 1)
+            work.flg_table![0] = true;
+        return -1;
+    }
+    public static int battle_main_initialize(int step) => -1;
+    public static int battle_main(int step) => -1;
+    public static int damage_disp(int target, int damage, bool flag) => 0;
     public static void calc_exp() { }
     public static void battle_draw() { }
     public static void battle_end_free() { }
     public static int get_monster_okane() => -1;
 }
 public sealed class BattleWork : BATTLE_WORK { }
-public sealed class ExitWork { public Il2CppReferenceArray<int>? exp; public int monster_okane; }
+public sealed class ExitWork { public Il2CppReferenceArray<int>? exp; public int monster_okane, nokori_player_kazu; }
 public sealed class BattleChapter : UnityEngine.Object
 {
     public void OnDestroy() { }
@@ -204,13 +243,16 @@ public sealed class SYS_WORK : UnityEngine.Object
 }
 public sealed class MONSTER_PARTY_DATA : UnityEngine.Object
 {
+    public string id = "";
     public int monster_kazu, item_no;
     public uint party_flg;
     public Il2CppStructArray<sbyte> monster_code = new(6);
+    public Il2CppStructArray<sbyte> monster_id = new(6);
     public MONSTER_PARTY_SUB_DATA data = new();
 }
 public sealed class MONSTER_PARTY_SUB_DATA
 {
+    public Il2CppStructArray<short> monster_position = new(18);
     public int battle_start_func_index, phase_start_func_index, phase_end_func_index, battle_end_func_index, command_func_index, battle_main_func_index;
     public EndData be_data = new();
 }
@@ -246,12 +288,26 @@ public sealed class PartyData { public Il2CppReferenceArray<short> function_inde
 
 public sealed class BattleManager
 {
+    public static BattleManager? Instance;
+    public BATTLE_WORK? battle_work;
+    public int BattleMakeInitialize() => -1;
+    public Il2CppStructArray<int>? exp_table;
+    public void BattleDraw() { }
     public void BattleDataSetup() { }
     public void calc_exp(BATTLE_WORK battle) { }
     public int get_monster_okane(BATTLE_WORK battle) => -1;
 }
 public class BATTLE_WORK : UnityEngine.Object
 {
+    public int battle_phase_no, monster_party_index;
+    public int battle_kaisuu, next_chara_no, nokori_monster, phase_func_flg, chara_timer;
+    public object? monster_func;
+    public MONSTER_PARTY_DATA? monster_party_data;
+    public object? action_top, action_sp;
+    public byte dead_monster;
+    public Il2CppReferenceArray<MONSTER_DEAD_DATA>? dead_monster_data;
+    public Il2CppReferenceArray<C_VARIA_DAT>? c_varia_dat;
+    public int pm_kazu;
     public int monster_kazu;
     public Il2CppStructArray<bool>? flg_table;
     public Il2CppReferenceArray<MONSTER_DATA>? monster_data_table;
@@ -262,10 +318,36 @@ public class BATTLE_WORK : UnityEngine.Object
     public ExitWork? exit_work;
     public Il2CppReferenceArray<MONSTER_DATA>? monster_data;
 }
+public sealed class MONSTER_DEAD_DATA { public byte chara_id; }
+public sealed class OPD_RES2 : UnityEngine.Object
+{
+    public Il2CppSystem.Collections.Generic.List<OPD_DATA> opd_tbl = new();
+}
+public sealed class OPD_DATA : UnityEngine.Object { }
+public static class OverlayFunctionBase
+{
+    public static OPD_DATA GetBossOPD(int slot) => new() { name = "native-" + slot };
+}
+public sealed class ACTION_TABLE_DATA
+{
+    public Il2CppStructArray<short> action = new(0);
+    public int action_num, overlay_func_index;
+}
+public sealed class MONSTER_ATTACK_DATA
+{
+    public byte attack_prob, attack_type, kaisu, status_prob, status;
+    public ushort attack, tech, attack_zokusei, attack_seishitsu;
+    public int attack_func_index, attack_disp_func_index;
+}
 public sealed class MONSTER_DATA : UnityEngine.Object
 {
+    public UnityEngine.Object opd_data = new();
     public string id = "";
     public byte level;
+    public byte tokitama_data, tokitama_prob;
+    public int action_table_kazu;
+    public Il2CppSystem.Collections.Generic.List<ACTION_TABLE_DATA> action_table = new();
+    public Il2CppReferenceArray<MONSTER_ATTACK_DATA> attack_data = new(4);
     public ushort hp, mochi_kin;
     public Il2CppStructArray<ushort> para = new(7);
     public Il2CppReferenceArray<PARTY_ITEM> item_data = new(3);
@@ -337,12 +419,31 @@ public sealed class Village { public MAP mapVillage = new(); }
 public sealed class MAP { public Il2CppReferenceArray<VIL_BATTLE_SO>? opd_ext_patch = new(0); }
 public sealed class ActorView
 {
+    public ActorView? anime_xyz;
+    public byte action_ukeire_flg;
+    public object? action_func;
     public byte chara_id;
     public Anime anime_sp = new();
     public ACTION_WORK action_work = new();
 }
 public sealed class ACTION_WORK { public ushort step; }
-public sealed class PM_DATA { public ushort hp; public byte dead_flg; public sbyte c_mokuhyo; }
+public sealed class PM_DATA : UnityEngine.Object
+{
+    public Il2CppStructArray<ushort> noryoku = new(8);
+    public byte position;
+    public bool DeadCheck() => dead_flg != 0;
+    public int GetPosition(bool column) => column ? (position - 1) % 3 + 1 : (position - 1) / 3 + 1;
+    public bool CheckRowFormation(int row) => row == 2 && position > 3;
+    // This fixture assembly serves both aliases. S1 HP is ushort, S2 HP is short.
+    public int hp;
+    public ushort max_hp;
+    public byte chara_id, dead_flg, finished_flg, disp_dead_flg, kougeki_position;
+    public object? func;
+    public bool turn_end_dead_flg;
+    public uint status, disp_status;
+    public short damage, disp_hp;
+    public sbyte c_mokuhyo, c_koudou, c_item;
+}
 public static class NativeAttackFixture
 {
     public static string? Called;
@@ -365,6 +466,8 @@ public static class mf_coc_c { public static int coc_func(BATTLE_WORK w, int n) 
 public static class mf_sos_c { public static int sos_func(BATTLE_WORK w, int n) => NativeAttackFixture.Invoke("MagusDark", w, n); }
 public sealed class Anime
 {
+    public UnityEngine.Object data => opd_data;
+    public SpriteView opdSprite => opd_sprite;
     public UnityEngine.Object opd_data = new();
     public UnityEngine.Color color = new(1, 1, 1, 0.75f);
     public SpriteView opd_sprite = new();

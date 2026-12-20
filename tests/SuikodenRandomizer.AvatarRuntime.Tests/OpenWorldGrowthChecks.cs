@@ -91,6 +91,7 @@ internal static partial class Program
 
     private static void RunOpenWorldGrowthChecks()
     {
+        RunRecruitVariationChecks();
         foreach (string mode in new[] { "Shuffle", "FixedChosen", "FixedRandom" })
         {
             Case("Story recruits retain their level, rolls and earned inventory in " + mode, () =>

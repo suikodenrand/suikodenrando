@@ -128,6 +128,31 @@ foreach (int fighter in CombatCatalog.NormalCombatIds)
 Check(armor.SetEquals(new ushort[] { 9, 10 }) && supply.SetEquals(charges.Keys) &&
     weapons.SetEquals(Enumerable.Range(1, 16).Select(i => (byte)i)) &&
     runes.SetEquals(Enumerable.Range(2, 30).Where(i => i is < 8 or > 13).Select(i => (byte)i)), "Incomplete or illegal roll pool.");
+var expandedItems = new OpenWorldOptions(OpenWorldFeatures.RecruitItems, OpenWorldRecruitmentMode.Roster, 1, 1, true,
+    EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, EncounterVariety.None,
+    sevenSealsV12: true, extras: CampaignExtras.ExpandedRecruitItems);
+var expandedIds = new HashSet<ushort>();
+foreach (int i in Enumerable.Range(0, 512))
+{
+    string seed = "loose-piece-" + i;
+    var bag = Fresh((9, 0x82, 0), (25, 0, 6), (155, 0, 7));
+    var preview = JoiningEquipmentNative.Capture(bag);
+    ToranRecruitRolls.Supplies(seed, 14, preview, id => charges.GetValueOrDefault(id), expanded: true);
+    ToranRecruitLoadout.ApplyInventory(expandedItems, seed, 14, storyDonor, bag);
+    ushort id = bag.item[1].item_id;
+    expandedIds.Add(id);
+    Check(preview.Same(JoiningEquipmentNative.Capture(bag)) && bag.item_kazu == 3 && bag.item[0].soubi == 0x82 &&
+        bag.item[1].data == charges.GetValueOrDefault(id) && bag.item[2].item_id == 155 && bag.item[2].data == 7,
+        "Expanded supplies changed protected goods, count or charges, or disagreed with preview.");
+    var empty = Fresh((9, 2, 0));
+    ToranRecruitLoadout.ApplyInventory(expandedItems, seed, 14, storyDonor, empty, reusableTalisman: true);
+    Check(empty.item_kazu == 2 && empty.item[1].item_id == (id == 73 ? 72 : id), "Added an invalid or retired supply.");
+    var packed = Fresh(Enumerable.Repeat(((ushort)155, (byte)0, (byte)7), 9).ToArray());
+    string unchanged = Pockets(packed);
+    ToranRecruitLoadout.ApplyInventory(expandedItems, seed, 14, storyDonor, packed);
+    Check(unchanged == Pockets(packed), "A full bag lost an item.");
+}
+Check(expandedIds.SetEquals(charges.Keys.Concat(new ushort[] { 57, 58, 59, 60, 61 })), "Expanded S1 supply pool is incomplete.");
 var allowedDonor = new PLAYER_DATA { monsyu_type = new byte[] { 13, 0, 0, 0, 0, 0, 0, 0 } };
 bool sawCompatibleRune = false;
 for (int i = 0; i < 256 && !sawCompatibleRune; i++)

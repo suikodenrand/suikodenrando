@@ -25,7 +25,7 @@ internal sealed partial class MainForm
     private readonly Panel _header = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly ComboBox _theme = new AppComboBox { Width = 137, AccessibleName = "Launcher theme" };
     private ProfilePlugins? _plugins;
-    private CampaignProfile? Profile => _workspace?.Campaign;
+    private CampaignProfile? Profile => _workspace?.PlayProfile;
     private int GameNumber => _game.SelectedIndex == 1 ? 2 : 1;
     private bool _legacyNuzlocke;
     private PlayMode Mode => _legacyNuzlocke ? PlayMode.Nuzlocke :
@@ -128,6 +128,8 @@ internal sealed partial class MainForm
         play.Controls.Add(fields);
         top.Controls.Add(play, 0, 0);
         var seed = Group("Seed");
+        // Leave space for the full second row, including the button borders.
+        play.Padding = seed.Padding = new Padding(12, 10, 12, 6);
         var seedRows = Grid(1, 2);
         seedRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
         _seed.AccessibleName = "Campaign seed";
@@ -136,7 +138,11 @@ internal sealed partial class MainForm
         var presets = new ContextMenuStrip();
         presets.Items.Add("Load settings…", null, (_, _) => ImportPreset());
         presets.Items.Add("Save settings…", null, (_, _) => ExportPreset());
-        _presets.Click += (_, _) => presets.Show(_presets, 0, _presets.Height);
+        _presets.Click += (_, _) =>
+        {
+            if (Mode == PlayMode.Shuffle) ShowShufflePresets();
+            else presets.Show(_presets, 0, _presets.Height);
+        };
         _presets.Disposed += (_, _) => presets.Dispose();
         seedRows.Controls.Add(Buttons(
             Tip(_newSeed, "Generate a different seed for the next new campaign."),
@@ -191,7 +197,7 @@ internal sealed partial class MainForm
         _installation.AutoEllipsis = _status.AutoEllipsis = true;
         _installation.TextAlign = ContentAlignment.MiddleLeft;
         footer.Controls.Add(_running, 0, 0);
-        footer.Controls.Add(Buttons(_profileButton, _legacySaves, _profileFolder, _saves, _config, _log, reload,
+        footer.Controls.Add(Buttons(_profileButton, _legacySaves, _profileFolder, _saves, _config, _log, ReportButton(), FeatureRequestsButton(), reload,
             Tip(browse, "Choose a different Suikoden I & II HD Remaster installation.")), 1, 0);
         footer.Controls.Add(_installation, 0, 1);
         footer.SetColumnSpan(_installation, 2);

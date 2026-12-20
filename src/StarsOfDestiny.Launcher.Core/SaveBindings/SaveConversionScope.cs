@@ -11,6 +11,7 @@ namespace SaveBindingEditor.Core;
 public static class SaveConversionScope
 {
     private const string Unsupported = "Rebuilding requires standard Shuffle. Other modes need extra campaign data. You can still inspect bindings and restore backups.";
+    internal const string EquippedRuneWarning = "Remove the extra rune at a Rune Master and save again before rebuilding or changing the protagonist. The story rune stays equipped.";
 
     public static void CheckFolder(string folder) => RequireProfile(VanillaBindingPlan.ResolveConfigRoot(folder), null);
 
@@ -44,22 +45,51 @@ public static class SaveConversionScope
             throw new InvalidDataException("Choose the Shuffle profile for the same game as the source save.");
     }
 
-    internal static void RequireSnapshot(string configRoot, BindingGame game, string identity, string? fixedIdentity = null)
+    internal static void RequireSnapshot(string configRoot, BindingGame game, string identity, string? fixedIdentity = null,
+        bool sameSnapshotEdit = false)
     {
         RequireProfile(configRoot, game);
         string folder = Path.Combine(configRoot, game == BindingGame.SuikodenI ? "avatar-shuffle" : "gsd2-campaigns");
-        if (File.Exists(StoryRandomizerRules.BindingPath(folder, identity)) ||
-            File.Exists(Path.Combine(folder, "story-rosters", identity + ".roster")) ||
-            File.Exists(Path.Combine(folder, "toran-discovery-v2", identity + ".txt")) ||
-            File.Exists(Path.Combine(folder, "fixed-roster-save-bindings", identity + ".json")) ||
-            (fixedIdentity != null && File.Exists(Path.Combine(folder, "fixed-roster-save-bindings", fixedIdentity + ".json"))))
-            throw new InvalidDataException("This save has additional campaign rules or progress that cannot be transferred to a new seed.");
-        string binding = Path.Combine(folder, identity + ".json");
-        if (game == BindingGame.SuikodenII && File.Exists(binding))
+        RequireNoCampaignRecords(folder, identity, fixedIdentity);
+        // Native checkpoint rebuilds create a new binding from native save bytes.
+        // Only edits of the original binding can carry its extra equipment across.
+        string binding = Path.Combine(game == BindingGame.SuikodenI ? Path.Combine(folder, "save-bindings") : folder, identity + ".json");
+        BindingJson.PlainPath(binding, false);
+        if (Directory.Exists(binding)) throw new IOException("A campaign binding path is occupied by a directory.");
+        if (File.Exists(binding))
         {
             var record = BindingJson.Parse(BindingJson.Read(binding, 4 * 1024 * 1024), 4 * 1024 * 1024);
-            if (BindingJson.Text(record, "Mode") != "Shuffle") throw new InvalidDataException(Unsupported);
+            if (game == BindingGame.SuikodenII && BindingJson.Text(record, "Mode") != "Shuffle") throw new InvalidDataException(Unsupported);
+            if (!sameSnapshotEdit && BindingJson.EquippedRune(record, game) != 0)
+                throw new InvalidDataException(EquippedRuneWarning);
         }
+    }
+
+    internal static void RequireNoCampaignRecords(string folder, string identity, string? fixedIdentity = null)
+    {
+        // A new save identity would lose the old rules and recruitment history.
+        // Even an Original Shuffle profile can have a bound rules record.
+        if (Occupied(StoryRandomizerRules.BindingPath(folder, identity)))
+            throw new InvalidDataException("This save has campaign rules that rebuilding cannot preserve, even on Original difficulty. You can preview the cast or use a found seed for a new game.");
+        if (Occupied(Path.Combine(folder, "story-rosters", identity + ".roster")) ||
+            Occupied(Path.Combine(folder, "toran-discovery-v2", identity + ".txt")) ||
+            Occupied(Path.Combine(folder, "fixed-roster-save-bindings", identity + ".json")) ||
+            (fixedIdentity != null && Occupied(Path.Combine(folder, "fixed-roster-save-bindings", fixedIdentity + ".json"))))
+            throw new InvalidDataException("This save has roster or campaign progress that cannot be transferred to a new seed.");
+
+        static bool Occupied(string path)
+        {
+            BindingJson.PlainPath(path, false);
+            return File.Exists(path) || Directory.Exists(path);
+        }
+    }
+
+    // A copied Data file or decoded export can sit outside the original Save
+    // folder. Check its exact identity in the selected profile as well.
+    public static string? CheckSource(NativeSaveDocument source, string destinationConfigRoot)
+    {
+        RequireSnapshot(destinationConfigRoot, source.Game, source.SaveIdentity, source.FixedRosterIdentity);
+        return CheckSource(source);
     }
 
     // External JSON exports may have no Steam account associated with them.

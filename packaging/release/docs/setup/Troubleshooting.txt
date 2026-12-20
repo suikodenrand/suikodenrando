@@ -1,8 +1,8 @@
-STARS OF DESTINY 1.0.4 - TROUBLESHOOTING
+STARS OF DESTINY 1.1.0 - TROUBLESHOOTING
 
 COPY ERROR UNDER SRR-BACKUPS IN SETUP 1.0.2
 If the old installer stopped on a long path under Licenses, close the game,
-launcher and editors. Run Setup 1.0.4 in the same game folder. Choose
+launcher and editors. Run Setup 1.1.0 in the same game folder. Choose
 Repair if offered. Keep your backups and existing campaign profiles.
 
 SETUP CANNOT FIND THE GAME
@@ -54,7 +54,7 @@ This is the fresh default. Focus the game and press F6 to display
 the text panel. Further presses cycle Full, Compact and Hidden. Visible text
 has no black background. F6 changes are for this session. To choose a startup
 view, change Interface/ViewMode in the launcher with the game closed.
-If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 1.0.4
+If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 1.1.0
 and errors. Verify winhttp.dll, doorstop_config.ini and BepInEx are beside
 the game executable and that the randomizer is enabled in the launcher.
 
@@ -87,7 +87,7 @@ Saved campaigns keep their policy, acquired items and first-join history.
 Campaigns predating this feature keep Donor; they are not retrofitted. Do not
 delete sidecars to force a new policy, or repeatedly recruit to reset items.
 Report unexpected gear with game, seed/mode, original role, replacement and
-log lines. This feature requires the combined 1.0.4 plugin. Launcher 1.0.4
+log lines. This feature requires the combined 1.1.0 plugin. Launcher 1.1.0
 manages the option; manual CFG editing also works.
 
 SHUFFLED UNITES ARE MISSING

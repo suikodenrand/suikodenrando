@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Fixtures/**/*.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/BattleEnemyDisplay.cs" />
     <ProjectReference Include="Fixtures/BattleFixtures.csproj" Aliases="global,GSD1,GSD2" />
     <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/OpenWorldOptions.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/StoryRandomizerRules.cs" />
@@ -26,7 +27,10 @@
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2CampaignBattleRewards.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2Encounter*.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryEncounters.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryEncounters.Bosses.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryRecovery.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryBattles*.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/Spoilers/SpoilerCatalog.Data.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryExperience.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryPotch.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranEncounter*.cs" />

@@ -12,6 +12,9 @@ public sealed class AvatarShuffleCampaignState
     { Profile = profile; Origin = origin; _phase = phase; }
 
     public AvatarShuffleProfile? Profile { get; }
+    // The ordinary rune on the story role. Soul Eater and its unlocks remain native.
+    public byte EquippedRune { get; set; }
+    public static bool SupportsRune(int id) => id is >= 2 and <= 31;
     public RoleAvatarCampaignOrigin Origin { get; }
     public bool IsInitialized => _phase == Phase.Initialized;
     public bool IsApplying => _phase == Phase.Applying;
@@ -75,6 +78,7 @@ public sealed class AvatarShuffleCampaignState
             SaveIdentity = saveIdentitySha256,
             GameBuildSha256 = gameBuildSha256,
             TemplateInitializationCompleted = true,
+            EquippedRune = EquippedRune,
             Assignments = Profile.RoleIds.Select(id => new AvatarShuffleAssignment { RoleId = id, DonorId = Profile.GetDonor(id) }).ToArray()
         };
     }
@@ -93,6 +97,8 @@ public sealed class AvatarShuffleCampaignState
             _ => AvatarShuffleProfile.Create(snapshot.Seed, includeTir: snapshot.ProfileId == AvatarShuffleProfile.IncludeTirProfileId)
         };
         if (snapshot.AvatarShuffleVersion != AvatarShuffleSnapshot.CurrentAvatarShuffleVersion
+            || (snapshot.EquippedRune != 0 && (!SupportsRune(snapshot.EquippedRune)
+                || snapshot.ProfileId == AvatarShuffleProfile.ToranDiscoveryProfileId))
             || !snapshot.TemplateInitializationCompleted || snapshot.ProfileId != profile.ProfileId
             || snapshot.ProfileFingerprint != profile.Fingerprint || snapshot.Seed != profile.Seed
             || snapshot.ShuffleAlgorithm != profile.ShuffleAlgorithm || snapshot.StartPolicy != profile.StartPolicy
@@ -107,7 +113,8 @@ public sealed class AvatarShuffleCampaignState
             if (pair is null || pair.RoleId != role || pair.DonorId != profile.GetDonor(role))
                 throw new ArgumentException("Avatar shuffle binding has a missing, reordered, duplicate, protected or changed assignment.", nameof(snapshot));
         }
-        return new AvatarShuffleCampaignState(profile, RoleAvatarCampaignOrigin.BoundSave, Phase.Initialized);
+        return new AvatarShuffleCampaignState(profile, RoleAvatarCampaignOrigin.BoundSave, Phase.Initialized)
+        { EquippedRune = snapshot.EquippedRune };
     }
 
     private static void RequireDigest(string digest, string name)
@@ -117,7 +124,7 @@ public sealed class AvatarShuffleCampaignState
     }
 }
 
-/// <summary>Metadata only; persistent stats, items, equipment and runes remain in native save records.</summary>
+/// <summary>Campaign metadata and the additional Rune Master slot absent from the native save schema.</summary>
 public sealed class AvatarShuffleSnapshot
 {
     public const int CurrentAvatarShuffleVersion = 1;
@@ -131,6 +138,7 @@ public sealed class AvatarShuffleSnapshot
     public string SaveIdentity { get; set; } = string.Empty;
     public string GameBuildSha256 { get; set; } = string.Empty;
     public bool TemplateInitializationCompleted { get; set; }
+    public byte EquippedRune { get; set; }
     public AvatarShuffleAssignment[] Assignments { get; set; } = Array.Empty<AvatarShuffleAssignment>();
 }
 

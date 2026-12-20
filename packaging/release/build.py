@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable 1.0.4 release assembler. It never installs into a game folder."""
+"""Portable 1.1.0 release assembler. It never installs into a game folder."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-VERSION = '1.0.4'
+VERSION = '1.1.0'
 PACKAGE_REVISION = None
 SETUP_REVISION = None
 LAUNCHER_VERSION = VERSION
@@ -266,11 +266,27 @@ def source_licenses(args):
     return notices
 
 
+def local_animations(args):
+    if not getattr(args, 'local_shuffle_animations', False):
+        return None
+    if getattr(args, 'update_receipts', False):
+        raise ValueError('Local artwork cannot be included in update-enabled packages')
+    data = (args.runtime_dir / 'ShuffleAnimations.dll').read_bytes()
+    if pe_file_version(data) != '0.4.2.0':
+        raise ValueError('Expected Shuffle Animations 0.4.2')
+    return data
+
+
 def common(stage, args, *, setup):
     from package_launcher import installed_publish
     prefix = 'Game Files/' if setup else ''
     for name in RUNTIME_NAMES:
         stage.copy(prefix + 'BepInEx/plugins/SuikodenRandomizer/' + name, args.runtime_dir / name)
+    animation = local_animations(args)
+    if animation is not None:
+        stage.add(prefix + 'BepInEx/plugins/ShuffleAnimations.dll', animation)
+        stage.add(prefix + 'StarsOfDestiny-LOCAL-RC.txt',
+                  b'Local release candidate with Shuffle Animations 0.4.2. Keep the embedded artwork local. Do not redistribute.\r\n')
     with ZipFile(args.dependencies / FIX) as z:
         data = z.read('Suikoden_Fix.dll')
         if digest(data) != FIX_DLL_HASH:
@@ -427,6 +443,8 @@ def main():
     parser.add_argument('--reviewed-atb-sha256', help='Same reviewed hash passed as ReviewedAtbSha256 when publishing a custom launcher')
     parser.add_argument('--dotnet', default='dotnet', help='Path to the .NET 10 SDK host for metadata verification')
     parser.add_argument('--download-dependencies', action='store_true')
+    parser.add_argument('--local-shuffle-animations', action='store_true',
+                        help='Include the local Shuffle Animations 0.4.2 atlas in an unsigned test package')
     parser.add_argument('--stage-only', action='store_true', help='Qualify the setup stage without invoking NSIS')
     parser.add_argument('--update-receipts', action='store_true', help='Record installed files for update-enabled launchers')
     args = parser.parse_args()
@@ -465,6 +483,8 @@ def main():
     result = dict(packageVersion=VERSION, builtUtc=datetime.now(timezone.utc).isoformat(),
                   launcherVersion=LAUNCHER_VERSION, **distribution_metadata(args),
                   claim='Packaging checks only; no game launch, native gameplay, install or platform approval is claimed.')
+    if args.local_shuffle_animations:
+        result['localShuffleAnimations'] = '0.4.2'
     if args.mode in ('manual', 'all'):
         result['manual'] = manual(args)
     if args.mode in ('setup', 'all'):

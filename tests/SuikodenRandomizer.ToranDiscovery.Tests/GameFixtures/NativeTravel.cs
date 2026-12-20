@@ -85,7 +85,7 @@ public sealed class PARTY_DATA
 }
 public sealed class SaveDataManager { public sealed class SaveData { public PARTY_DATA? party_data; } }
 public sealed class GAME_WORK { public PARTY_DATA party_data = new(); public int nextgame_step_no; public Il2CppStructArray<byte> member_flag = new(new byte[110]); public List<byte> tmpEventFlagS = new(new byte[240]); public BATTLE_DATA? battle_data; }
-public sealed class BATTLE_DATA { public BATTLE_FIELD? ground; }
+public sealed class BATTLE_DATA : NativeObject { public BATTLE_FIELD? ground, battle_ground; }
 public sealed class BATTLE_FIELD { public string id = ""; public List<MONSTER_DATA> monster_data = new(); }
 public sealed class MONSTER_DATA { public string id = ""; }
 public sealed class BATTLE_WORK
@@ -93,11 +93,14 @@ public sealed class BATTLE_WORK
     public int player_kazu, monster_kazu, pm_kazu;
     public List<PM_DATA> pm_data = new();
     public List<bool> flg_table = new();
+    public List<BattleActor> b_chara = new();
 }
+public sealed class BattleActor { public byte chara_id; }
 public sealed class PM_DATA { public int hp, dead_flg; }
 public static class BattleBase
 {
     public static BATTLE_WORK? battle_work;
+    public static List<bool>? monster_yattuke_flg;
     public static void calc_exp() { }
     public static void battle_end_free() { }
 }

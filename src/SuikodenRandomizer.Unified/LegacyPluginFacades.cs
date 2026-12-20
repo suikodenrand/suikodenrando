@@ -64,8 +64,8 @@ namespace SuikodenRandomizer.AvatarPlugin
                 ConfiguredIncludeTir = StoryRules.IncludeHeroInNewShuffle(ConfiguredIncludeTir);
             }
             StartToranSurvey = string.Equals(start, "ToranSurvey", StringComparison.OrdinalIgnoreCase);
-            SkipToViktor = string.Equals(start, "BeforeViktor", StringComparison.OrdinalIgnoreCase);
-            if (!StartToranDiscovery && !StartToranSurvey && !SkipToViktor && !string.Equals(start, "Opening", StringComparison.OrdinalIgnoreCase))
+            SkipToViktor = !ProfileSaveDirectory.ToranStart && string.Equals(start, "BeforeViktor", StringComparison.OrdinalIgnoreCase);
+            if (!ProfileSaveDirectory.ToranStart && !StartToranDiscovery && !StartToranSurvey && !SkipToViktor && !string.Equals(start, "Opening", StringComparison.OrdinalIgnoreCase))
                 log.LogWarning("Unknown S1 start point; using Opening.");
         }
     }

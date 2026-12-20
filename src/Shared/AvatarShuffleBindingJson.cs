@@ -36,6 +36,7 @@ public static class AvatarShuffleBindingJson
             writer.WriteString("saveIdentity", snapshot.SaveIdentity);
             writer.WriteString("gameBuildSha256", snapshot.GameBuildSha256);
             writer.WriteBoolean("templateInitializationCompleted", snapshot.TemplateInitializationCompleted);
+            if (snapshot.EquippedRune != 0) writer.WriteNumber("equippedRune", snapshot.EquippedRune);
             writer.WriteStartArray("assignments");
             foreach (AvatarShuffleAssignment assignment in snapshot.Assignments)
             {
@@ -55,7 +56,10 @@ public static class AvatarShuffleBindingJson
         using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions
         { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = MaximumDepth });
         JsonElement root = document.RootElement;
-        ExactFields(root, RootFields);
+        ExactFields(root, RootFields, "equippedRune");
+        int equipped = root.TryGetProperty("equippedRune", out var rune) ? Integer(rune, "equippedRune") : 0;
+        if (equipped != 0 && !AvatarShuffleCampaignState.SupportsRune(equipped))
+            throw new InvalidDataException("Invalid ordinary rune on the Suikoden I protagonist.");
         string profileId = String(root.GetProperty("profileId"), "profileId");
         int roleCount = profileId switch
         {
@@ -87,6 +91,7 @@ public static class AvatarShuffleBindingJson
             SaveIdentity = Digest(root.GetProperty("saveIdentity"), "saveIdentity"),
             GameBuildSha256 = Digest(root.GetProperty("gameBuildSha256"), "gameBuildSha256"),
             TemplateInitializationCompleted = Boolean(root.GetProperty("templateInitializationCompleted"), "templateInitializationCompleted"),
+            EquippedRune = (byte)equipped,
             Assignments = assignments
         };
         return Validate(snapshot, saveId, build);
@@ -105,10 +110,11 @@ public static class AvatarShuffleBindingJson
             throw new JsonException("Avatar shuffle binding exceeds its 64 KiB payload bound.");
     }
 
-    private static void ExactFields(JsonElement item, IEnumerable<string> fields)
+    private static void ExactFields(JsonElement item, IEnumerable<string> fields, string? optional = null)
     {
         if (item.ValueKind != JsonValueKind.Object) throw new JsonException("Avatar shuffle metadata must be an object.");
         var remaining = new HashSet<string>(fields, StringComparer.Ordinal);
+        if (optional != null && item.TryGetProperty(optional, out _)) remaining.Add(optional);
         foreach (JsonProperty property in item.EnumerateObject())
             if (!remaining.Remove(property.Name)) throw new JsonException("Unknown, duplicate or aliased avatar shuffle property: " + property.Name);
         if (remaining.Count != 0) throw new JsonException("Missing avatar shuffle properties: " + string.Join(", ", remaining));

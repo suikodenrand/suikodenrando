@@ -41,7 +41,7 @@ public sealed class StatRebuildPreview
                 : "Weapon identity and S/M/L reach follow the replacement. Valid sharpening levels and weapon rune attachments are retained; S2 natural weapons use level 0 and armed weapons at least level 1.",
             "Story progress, party roles, inventory, armor and attached runes are retained. Donor rebuilding does not rebalance saved armor.",
             "Writes the reviewed destination slot and its matching seed binding. Occupied destinations require explicit replacement and receive exact backups. The source snapshot and its binding are kept.",
-            source.Game == BindingGame.SuikodenI ? "Chest shuffle stays disabled for this imported test campaign." : "No quick-start or relocation is applied.",
+            source.Game == BindingGame.SuikodenI ? "Chest shuffle stays disabled for this imported campaign." : "No quick-start or relocation is applied.",
             "Load the newly exported save, not the original checkpoint. Save to a new slot in-game to continue the converted campaign."
         };
     }

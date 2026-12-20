@@ -107,7 +107,7 @@ public static class GameInstallation
     {
         if (!string.Equals(policy, "RiouVariance", StringComparison.OrdinalIgnoreCase)) return;
         if (!Version.TryParse(Inspect(gameFolder).HostVersion, out var version) || version < RiouJoiningWeaponMinimumVersion)
-            throw new InvalidOperationException("Riou Â±3 joining weapon levels require Stars of Destiny plug-in "
+            throw new InvalidOperationException("Riou ±3 joining weapon levels require Stars of Destiny plug-in "
                 + RiouJoiningWeaponMinimumVersion + " or later. Install the updated mod, or choose Match original character or Level 1.");
     }
 

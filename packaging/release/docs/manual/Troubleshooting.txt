@@ -1,4 +1,4 @@
-STARS OF DESTINY 1.0.4 - MOD-ONLY PACKAGE TROUBLESHOOTING
+STARS OF DESTINY 1.1.0 - MOD-ONLY PACKAGE TROUBLESHOOTING
 
 WHERE DO THE FILES GO?
 In Steam, right-click the game > Manage > Browse local files. Extract into
@@ -57,7 +57,7 @@ NO F6 PANEL
 Hidden is the fresh default. Focus the game and press F6 to cycle
 Full, Compact and Hidden. Visible modes use text without a black box. A
 startup view can be chosen in the launcher with the game closed.
-If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 1.0.4
+If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 1.1.0
 and errors. Verify the loader and plugins are in the correct game folder
 and the randomizer is enabled in the launcher. Missing BepInEx/core or
 winhttp.dll means the external prerequisite has not been fully installed;
@@ -82,7 +82,7 @@ Saved campaigns keep their policy, acquired items and first-join history.
 Campaigns predating this feature keep Donor; they are not retrofitted. Do not
 delete sidecars to force a new policy, or repeatedly recruit to reset items.
 Report unexpected gear with game, seed/mode, original role, replacement and
-log lines. This feature requires the combined 1.0.4 plugin. Launcher 1.0.4
+log lines. This feature requires the combined 1.1.0 plugin. Launcher 1.1.0
 manages the option; manual CFG editing also works.
 
 SHUFFLED UNITES ARE MISSING

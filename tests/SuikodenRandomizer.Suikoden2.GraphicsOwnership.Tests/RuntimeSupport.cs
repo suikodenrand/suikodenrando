@@ -6,6 +6,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin;
 internal sealed class Gsd2Runtime
 {
     internal static Gsd2Runtime? Current;
+    internal (string Mode, bool IncludesProtagonist) Profile = ("Shuffle", false);
     internal static long OwnerEpoch;
     internal bool Allowed = true, Bound = true, HasTables = true;
     internal long ExecutionEpoch { get; set; } = OwnerEpoch;
@@ -28,6 +29,9 @@ internal sealed class Gsd2Runtime
 // implementation has a separate17-case suite; this suite links Graphics itself.
 internal static class Gsd2NpcDirectionAdapters
 {
+    internal static OPD_DATA? PlayerView;
+    internal static OPD_DATA? PlayerWalk(OPD_DATA source) => PlayerView;
+    internal static bool IsPlayerResource(IntPtr pointer) => PlayerView?.Pointer == pointer;
     internal sealed class RetryGate
     {
         internal bool Begin(int donor, IntPtr source, float now) => true;

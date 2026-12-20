@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <AssemblyName>SuikodenRandomizer</AssemblyName>
-    <Version>1.0.4</Version>
+    <Version>1.1.0</Version>
     <RootNamespace>SuikodenRandomizer.Unified</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -24,6 +24,8 @@
     <ProjectReference Include="../SuikodenRandomizer.Shared/SuikodenRandomizer.Shared.csproj" />
     <!-- The standalone bootstraps/UI are deliberately excluded: exactly one host patches and drives both engines. -->
     <Compile Include="../Shared/RejectedSaveMirrorGuard.cs" Link="Integration/RejectedSaveMirrorGuard.cs" />
+    <Compile Include="../Shared/RunEvidence.cs" Link="Integration/RunEvidence.cs" />
+    <Compile Include="../Shared/RunSnapshot.cs" Link="Integration/RunSnapshot.cs" />
     <Compile Include="../SuikodenRandomizer.AvatarPlugin/*.cs" Exclude="../SuikodenRandomizer.AvatarPlugin/AvatarPlugin.cs;../SuikodenRandomizer.AvatarPlugin/AvatarOverlay.cs" Link="Engines/Gsd1/%(Filename)%(Extension)" />
     <Compile Include="../SuikodenRandomizer.Suikoden2Plugin/*.cs" Exclude="../SuikodenRandomizer.Suikoden2Plugin/Gsd2Plugin.cs" Link="Engines/Gsd2/%(Filename)%(Extension)" />
     <Compile Include="../SuikodenRandomizer.Plugin/Runtime/BuildCompatibility.cs" Link="BuildCompatibility.cs" />

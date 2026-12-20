@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>FlikRunPreview</AssemblyName>
+    <Version>0.4.0</Version>
+    <BepInExPath Condition="'$(BepInExPath)' == '' and '$(GamePath)' != ''">$(GamePath)/BepInEx</BepInExPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(BepInExPath)/core/0Harmony.dll;$(BepInExPath)/core/BepInEx.Core.dll;$(BepInExPath)/core/BepInEx.Unity.IL2CPP.dll;$(BepInExPath)/core/Il2CppInterop.Runtime.dll"><Private>false</Private></Reference>
+    <Reference Include="$(BepInExPath)/interop/*.dll" Exclude="$(BepInExPath)/interop/GSD1.dll;$(BepInExPath)/interop/GSD2.dll"><Private>false</Private></Reference>
+    <Reference Include="GSD2"><HintPath>$(BepInExPath)/interop/GSD2.dll</HintPath><Private>false</Private><Aliases>GSD2</Aliases></Reference>
+    <Compile Include="../../src/SuikodenRandomizer.Plugin/Runtime/BuildCompatibility.cs" Link="BuildCompatibility.cs" />
+    <Compile Remove="Checks/**/*.cs" />
+    <EmbeddedResource Include="$(FlikFrames)" LogicalName="Flik.frames" Condition="'$(FlikFrames)' != ''" />
+    <EmbeddedResource Include="$(FlikFrames).csv" LogicalName="Flik.map" Condition="'$(FlikFrames)' != ''" />
+    <EmbeddedResource Include="$(FlikScenes)" LogicalName="Flik.scenes" Condition="'$(FlikScenes)' != ''" />
+  </ItemGroup>
+  <Target Name="PrivateInputs" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(FlikScenes)') or !Exists('$(FlikFrames)') or !Exists('$(BepInExPath)/interop/GSDShare.dll')" Text="This private preview requires the prepared artwork and local BepInEx references." />
+  </Target>
+</Project>

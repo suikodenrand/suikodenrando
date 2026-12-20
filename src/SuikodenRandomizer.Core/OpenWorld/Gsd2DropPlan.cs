@@ -54,10 +54,19 @@ public sealed class Gsd2DropPlan
         }
     }
 
+    public static IEnumerable<(byte Item, byte Usage)> EligibleDrops()
+    {
+        foreach (var (usage, items) in Pool)
+            foreach (byte item in items) yield return (item, usage);
+    }
+
+    public (byte Item, byte Usage) Replacement(byte item, byte usage) =>
+        _replacement.TryGetValue(item | usage << 8, out var donor) ? donor : (item, usage);
+
     public (byte Item, byte Usage, byte Rate) Roll(string monster, int slot, byte item, byte usage, byte rate, bool shuffleItems, bool shuffleRarity)
     {
         if (item == 0 || rate is 0 or 255) return (item, usage, rate);
-        if (shuffleItems && _replacement.TryGetValue(item | usage << 8, out var donor)) (item, usage) = donor;
+        if (shuffleItems) (item, usage) = Replacement(item, usage);
         if (shuffleRarity)
         {
             var rng = new SeededShuffle("s2.story.enemy-rarity.v1." + monster, _seed);

@@ -34,6 +34,8 @@ internal static class AvatarBindingStore
         {
             if (existing.Profile?.Fingerprint != profile.Fingerprint)
                 throw new InvalidDataException("Native snapshot already belongs to a different shuffle mapping.");
+            if (existing.EquippedRune != state.EquippedRune)
+                throw new InvalidDataException("Snapshot already has different Rune Master equipment. Wait a moment and save again.");
             return;
         }
         string json = AvatarShuffleBindingJson.Serialize(profile, state, identity, Build);

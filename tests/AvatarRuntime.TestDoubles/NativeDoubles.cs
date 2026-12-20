@@ -32,45 +32,47 @@ public sealed class PLAYER_BUKI : NativeObject
 }
 namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 {
- public sealed class Il2CppReferenceArray<T> : List<T>
- {
-  public Il2CppReferenceArray(int length) { for (int index = 0; index < length; index++) Add(default!); }
- }
+    public sealed class Il2CppReferenceArray<T> : List<T>
+    {
+        public Il2CppReferenceArray(int length) { for (int index = 0; index < length; index++) Add(default!); }
+    }
 }
 public sealed class PLAYER_ITEM
 {
- public ushort item_id { get; set; }
- public byte soubi { get; set; }
- public byte data { get; set; }
+    public ushort item_id { get; set; }
+    public byte soubi { get; set; }
+    public byte data { get; set; }
 }
 public class ITEM_DATA
 {
- public int nedan { get; set; }
- public ushort type { get; set; }
- public T? TryCast<T>() where T : class => this as T;
+    public int nedan { get; set; }
+    public ushort type { get; set; }
+    public T? TryCast<T>() where T : class => this as T;
 }
 public sealed class BOUGU_DATA : ITEM_DATA
 {
- public byte soubi_type { get; set; }
- public byte func_no { get; set; }
- public List<byte> equip_data { get; set; } = new(new byte[8]);
+    public byte soubi_type { get; set; }
+    public byte func_no { get; set; }
+    public List<byte> equip_data { get; set; } = new(new byte[8]);
 }
 public static class G_item_c_data { public static List<ITEM_DATA?>? item_data_table { get; set; } }
+public sealed class MONSYO_DATA { public ushort mahou_kazu; }
+public static class G_monsyo_c_data { public static MONSYO_DATA[] monsyo_data_table = [new(), new()]; }
 public sealed class PLAYER_BASE : NativeObject
 {
     private Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<PLAYER_ITEM> _item = EmptyInventory();
     public bool FailInventoryWriteOnce { get; set; }
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<PLAYER_ITEM> item
     {
-     get => _item;
-     set { if (FailInventoryWriteOnce) { FailInventoryWriteOnce = false; throw new InvalidOperationException("Injected inventory setter failure."); } _item = value; }
+        get => _item;
+        set { if (FailInventoryWriteOnce) { FailInventoryWriteOnce = false; throw new InvalidOperationException("Injected inventory setter failure."); } _item = value; }
     }
     public byte item_kazu { get; set; }
     private static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<PLAYER_ITEM> EmptyInventory()
     {
-     var items = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<PLAYER_ITEM>(9);
-     for (int index = 0; index < items.Count; index++) items[index] = new PLAYER_ITEM();
-     return items;
+        var items = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<PLAYER_ITEM>(9);
+        for (int index = 0; index < items.Count; index++) items[index] = new PLAYER_ITEM();
+        return items;
     }
     public int chara_no { get; set; }
     public byte level { get; set; } = 1;
@@ -101,19 +103,19 @@ public sealed class CountingBaseRecords : IList<PLAYER_BASE?>
     public void Add(PLAYER_BASE? item) => _items.Add(item);
     public void Clear() => _items.Clear();
     public bool Contains(PLAYER_BASE? item) => _items.Contains(item);
-    public void CopyTo(PLAYER_BASE?[] array, int index) => _items.CopyTo(array,index);
+    public void CopyTo(PLAYER_BASE?[] array, int index) => _items.CopyTo(array, index);
     public int IndexOf(PLAYER_BASE? item) => _items.IndexOf(item);
-    public void Insert(int index, PLAYER_BASE? item) => _items.Insert(index,item);
+    public void Insert(int index, PLAYER_BASE? item) => _items.Insert(index, item);
     public bool Remove(PLAYER_BASE? item) => _items.Remove(item);
     public void RemoveAt(int index) => _items.RemoveAt(index);
-    public IEnumerator<PLAYER_BASE?> GetEnumerator() { for (int n=0;n<_items.Count;n++) yield return this[n]; }
+    public IEnumerator<PLAYER_BASE?> GetEnumerator() { for (int n = 0; n < _items.Count; n++) yield return this[n]; }
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 public sealed class CountingPlayerCache : Dictionary<int, PLAYER_DATA?>
 {
     public long Lookups { get; private set; }
     public void ResetLookups() => Lookups = 0;
-    public new bool TryGetValue(int id, out PLAYER_DATA? value) { Lookups++; return base.TryGetValue(id,out value); }
+    public new bool TryGetValue(int id, out PLAYER_DATA? value) { Lookups++; return base.TryGetValue(id, out value); }
 }
 public sealed class PLAYER_DATA : NativeObject
 {
@@ -129,8 +131,8 @@ public sealed class PLAYER_DATA : NativeObject
 public sealed class PARTY_DATA
 {
     private int _x;
-    public List<short> chara_code { get; set; } = new List<short> { 1,2,6,8,108,-1 };
-    public List<sbyte> narabi { get; set; } = new List<sbyte> { 0,1,2,3,4,-1 };
+    public List<short> chara_code { get; set; } = new List<short> { 1, 2, 6, 8, 108, -1 };
+    public List<sbyte> narabi { get; set; } = new List<sbyte> { 0, 1, 2, 3, 4, -1 };
     public byte player_kazu { get; set; } = 5;
     public byte vil_no { get; set; }
     public byte map_no { get; set; }
@@ -150,10 +152,14 @@ public sealed class PARTY_DATA
     }
     public int y { get; set; }
     public int mochi_kin { get; set; }
+    public byte field_village_flag, party_ido_syudan;
     public bool FailXSetterOnce { get; set; }
 }
+public sealed class SHIRO_DATA { public byte level; }
 public sealed class GAME_WORK : NativeObject
 {
+    public SHIRO_DATA shiro_data = new();
+    public string playerCName = "";
     public PARTY_DATA party_data { get; set; } = new PARTY_DATA();
     public CountingBaseRecords player_base { get; set; } = new CountingBaseRecords();
     public List<PLAYER_DATA?> player_data { get; set; } = new List<PLAYER_DATA?>();
@@ -194,7 +200,7 @@ public sealed class ChapterManager
 }
 public sealed class SaveDataManager
 {
-    public sealed class SaveData { public string Identity { get; set; } = new string('a',64); public PARTY_DATA? party_data { get; set; } = new PARTY_DATA(); }
+    public sealed class SaveData { public string Identity { get; set; } = new string('a', 64); public PARTY_DATA? party_data { get; set; } = new PARTY_DATA(); }
 }
 public sealed class P_BATTLE_DATA { public PLAYER_DATA? player_data { get; set; } }
 public sealed class BATTLE_WORK { public List<P_BATTLE_DATA?>? p_battle_data { get; set; } }

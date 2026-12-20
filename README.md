@@ -3,7 +3,7 @@ Disclaimer: to those that it matters. This was vibecoded by me with AI. I came u
 
 Stars of Destiny randomizes the Windows Steam edition of **Suikoden I & II HD Remaster**. Shuffle character roles in either game, build a fixed roster or explore Suikoden I in **Seven Seals**. Each campaign keeps its seed, settings and save bindings.
 
-[Windows downloads](https://github.com/suikodenrand/suikodenrando/releases/latest) · [1.0.4 changes and known issues](docs/release-1.0.4.md) · [Player wiki](https://suikodenrand.github.io/wiki/wiki-home.html) · [Changelog](CHANGELOG.md)
+[Windows downloads](https://github.com/suikodenrand/suikodenrando/releases/latest) · [1.1.0 changes and known issues](docs/release-1.1.0.md) · [Player wiki](https://suikodenrand.github.io/wiki/wiki-home.html) · [Changelog](CHANGELOG.md)
 
 ## Choose one installation path
 
@@ -17,10 +17,12 @@ Back up your saves and campaign profiles together. Close the game and launcher b
 
 ## Play
 
+Explore [campaign variety, Shuffle difficulty and spoiler reports](docs/campaign-variety.md).
+
 Open **StarsOfDestiny.Launcher.exe** next to the game executable. Choose a game, campaign and seed. Steam is the default. **Launch EXE…** lets you select the supported game executable directly.
 
 - **Shuffle** keeps the story roles while changing who fills them. Adjust companions, recruitment, equipment and optional quality-of-life settings separately in each game.
-- **Seven Seals** starts in Gregminster and lets you explore in your own order. [Read the campaign guide](docs/toran-discovery.md) for travel, progression, difficulty, XP and save behavior. If you fly to Magician’s Island, leave by the south exit and fly back yourself. Taking Futch can strand your airship.
+- **Seven Seals** starts in Gregminster and lets you explore in your own order. [Read the campaign guide](docs/toran-discovery.md) for travel, progression, difficulty, XP and save behavior. The airship remains accessible after the return with Futch.
 - **PopTracker** is optional. See [tracker setup](docs/poptracker.md) for supported layouts and privacy options.
 
 ## Source and support

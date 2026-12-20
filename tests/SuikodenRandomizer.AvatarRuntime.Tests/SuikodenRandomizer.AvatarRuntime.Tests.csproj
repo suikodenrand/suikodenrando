@@ -5,6 +5,8 @@
   <ProjectReference Include="../AvatarRuntime.TestDoubles/AvatarRuntime.TestDoubles.csproj" Aliases="GSD1,global" />
   <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/AvatarRuntime.cs" Link="Production/AvatarRuntime.cs" />
   <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranRecruitInitialization.cs" Link="Production/ToranRecruitInitialization.cs" />
+  <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranFounding.cs" Link="Production/ToranFounding.cs" />
+  <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranStoryStart.cs" Link="Production/ToranStoryStart.cs" />
   <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/AvatarRuntime.FixedRoster.cs" Link="Production/AvatarRuntime.FixedRoster.cs" />
   <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/AvatarRuntime.Treasure.cs" Link="Production/AvatarRuntime.Treasure.cs" />
   <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/AvatarRuntime.JoiningWeapons.cs" Link="Production/AvatarRuntime.JoiningWeapons.cs" />

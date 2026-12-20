@@ -51,8 +51,7 @@ public sealed class ConvertedSavePlan
         ArgumentNullException.ThrowIfNull(preview);
         preview.Source.EnsureUnchanged();
         string configRoot = VanillaBindingPlan.ResolveConfigRoot(gameOrConfigFolder);
-        SaveConversionScope.RequireProfile(configRoot, preview.Source.Game);
-        RequireGameSaveDestination(configRoot, outputNativePath, preview.Source.Game, SaveConversionScope.CheckSource(preview.Source));
+        RequireGameSaveDestination(configRoot, outputNativePath, preview.Source.Game, SaveConversionScope.CheckSource(preview.Source, configRoot));
         NativeSaveSlots.ValidateOutput(outputNativePath, NativeSaveSlots.Read(gameOrConfigFolder));
         // A binding identifies contents, not slot numbers. Give each export a
         // distinct checkpoint identity, including repeat exports of one seed.
@@ -70,7 +69,7 @@ public sealed class ConvertedSavePlan
             plan = null;
         }
         if (plan is null) throw new IOException("No unused checkpoint binding identity is available for this export.");
-        if (!Directory.Exists(Path.GetDirectoryName(plan.OutputPath))) throw new DirectoryNotFoundException("Choose an existing native save folder for the converted test slot.");
+        if (!Directory.Exists(Path.GetDirectoryName(plan.OutputPath))) throw new DirectoryNotFoundException("Choose an existing game save folder for the converted save.");
         plan.CaptureDestination(replaceExistingDestination);
         plan.EnsureAvailable(); return plan;
     }
@@ -100,8 +99,9 @@ public sealed class ConvertedSavePlan
     internal void EnsureConfiguredDestination()
     {
         var source = Preview.Source;
-        SaveConversionScope.RequireProfile(ConfigRoot, source.Game);
-        RequireGameSaveDestination(ConfigRoot, OutputPath, source.Game, SaveConversionScope.CheckSource(source));
+        RequireGameSaveDestination(ConfigRoot, OutputPath, source.Game, SaveConversionScope.CheckSource(source, ConfigRoot));
+        // Never attach a freshly generated identity to an orphaned policy.
+        SaveConversionScope.RequireSnapshot(ConfigRoot, source.Game, Binding.Save.SaveIdentity, Binding.Save.FixedRosterIdentity);
         NativeSaveSlots.ValidateOutput(OutputPath, NativeSaveSlots.Read(ConfigRoot));
     }
 

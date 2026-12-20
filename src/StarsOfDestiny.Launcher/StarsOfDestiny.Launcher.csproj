@@ -4,7 +4,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>StarsOfDestiny.Launcher</AssemblyName>
-    <Version>1.0.4</Version>
+    <Version>1.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>stars-emblem.ico</ApplicationIcon>
   </PropertyGroup>
@@ -15,6 +15,9 @@
   <ItemGroup>
     <AssemblyMetadata Include="StarsOfDestiny.UpdatePublicKey" Value="$(UpdatePublicKey)" Condition="'$(UpdatePublicKey)' != ''" />
     <EmbeddedResource Include="stars-emblem.ico" LogicalName="StarsOfDestiny.Emblem.ico" />
+    <Compile Include="../Shared/RunEvidence.cs" Link="Reporting/RunEvidence.cs" />
+    <Compile Include="../Shared/RunSnapshot.cs" Link="Reporting/RunSnapshot.cs" />
+    <InternalsVisibleTo Include="StarsOfDestiny.Launcher.Ui.Tests" />
     <EmbeddedResource Include="$(PopTrackerPackPath)" LogicalName="StarsOfDestiny-PopTracker.zip" Condition="'$(PopTrackerPackPath)' != ''" />
     <EmbeddedResource Include="Tools/Music/Core/Data/MusicCatalog.json" LogicalName="StarsOfDestiny.Music.Catalog.json" />
     <EmbeddedResource Include="Tools/Music/Manager/Data/MusicSoundtrack.json" LogicalName="StarsOfDestiny.Music.Soundtrack.json" />

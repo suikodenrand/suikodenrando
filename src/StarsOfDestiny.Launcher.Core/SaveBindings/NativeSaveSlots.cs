@@ -28,9 +28,11 @@ public static class NativeSaveSlots
         {
             var game = install.Parent?.Parent?.Parent;
             if (game == null) return false;
-            int id = File.ReadAllText(marker).Trim() switch { "s1/Shuffle" => 1, "s2/Shuffle" => 2, _ => 0 };
+            string mode = File.ReadAllText(marker).Trim();
+            int id = mode switch { "s1/Shuffle" or "s1/PermanentDeath" => 1, "s2/Shuffle" or "s2/PermanentDeath" => 2, _ => 0 };
             if (id == 0) return false;
             var profile = new CampaignProfile(game.FullName, id, PlayMode.Shuffle);
+            if (mode.EndsWith("/PermanentDeath", StringComparison.Ordinal)) profile = profile.PermanentDeathProfile();
             if (!profile.Root.Equals(install.FullName, StringComparison.OrdinalIgnoreCase)) return false;
             try { return new ProfilePlugins(profile).UseFix; }
             catch (System.Text.Json.JsonException error) { throw new InvalidDataException("Invalid plugin preferences for this profile.", error); }

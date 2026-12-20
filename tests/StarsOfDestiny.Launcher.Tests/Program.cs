@@ -64,6 +64,179 @@ static string SavedReport(SettingsWorkspace world, string seed, int version,
 try
 {
     Case("Save conversions respect mode, profile, Steam account and effective Fix slots", () => SaveConversionChecks.Run(NewGame()));
+    Case("Shuffle cast previews protect saved rules and keep legacy rebuilds reversible", () => BindingSafetyChecks.Run(NewGame()));
+    Case("Shuffle reports use the saved campaign and leave files untouched", ShuffleSourceChecks.Run);
+    ShuffleNativeChecks.Run();
+    Case("New campaign previews show only active variety rules and preserve previous reports", () =>
+    {
+        var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
+        world.Set("s1.seed", "matched-416");
+        world.Set("world.Difficulty", "Expert");
+        world.SetBoolean("world.ShuffleEnemies", true);
+        world.SetBoolean("world.ShuffleBosses", true);
+        string oldPath = world.GenerateOpenWorldSpoiler();
+        string old = File.ReadAllText(oldPath);
+        foreach (string key in new[] { "MixedFormations", "WiderStats", "EnemyVariants", "BossVariants", "ShuffleRecruitGrowth" })
+            world.SetBoolean("world." + key, true);
+        string path = world.GenerateOpenWorldSpoiler();
+        string updated = File.ReadAllText(path);
+        Check(oldPath != path && old == File.ReadAllText(oldPath) && !old.Contains("Elite (violet)") &&
+            updated.Contains("Elite (violet)") && updated.Contains("Veteran (amber)") && updated.Contains("100–140%") &&
+            updated.Contains("105–145%") && updated.Contains("Possible opponents") &&
+            updated.Contains("Mix formation types") && updated.Contains("Shuffle growth rates") &&
+            path == world.GenerateOpenWorldSpoiler() && updated == File.ReadAllText(path), "Open World reused a legacy report or hid variant settings.");
+        foreach (int game in new[] { 1, 2 })
+        {
+            var profile = new CampaignProfile(NewGame(), game, PlayMode.Shuffle);
+            var workspace = SettingsWorkspace.LoadProfile(profile, () => false);
+            string id = game == 1 ? "s1." : "s2.";
+            string prefix = id + "story.";
+            Check(!ShuffleSpoilerSource.Read(workspace).Rules.Options.ScalesEndgameBosses, "Shuffle should start without scaling.");
+            var presets = new ShufflePresets(workspace);
+            Check(presets.Entries.Count == 5 && presets.Entries.All(e => e.BuiltIn), "Missing built-in Shuffle presets.");
+            foreach (var preset in presets.Entries) presets.Stage(preset);
+            Check(ShuffleSpoilerSource.Read(workspace).Rules.Options.ScalesEndgameBosses, "Expert challenge did not request scaling.");
+            workspace.Set("fix.MonsterHealthMultiplier", "2");
+            workspace.Set("fix.MonsterDamageMultiplier", "3");
+            workspace.Set(prefix + "ExperienceMultiplier", "4");
+            var mine = presets.Save("My party");
+            try { presets.Save("my PARTY"); throw new Exception("Duplicate names accepted."); }
+            catch (InvalidDataException) { }
+            try { presets.Delete(presets.Entries.First()); throw new Exception("Built-in removed."); }
+            catch (InvalidOperationException) { }
+            workspace.Set(id + "seed", "matched-416");
+            workspace.Set("fix.SaveSlots", "40");
+            File.WriteAllText(Path.Combine(profile.Root, "Presets", Guid.NewGuid().ToString("N") + ".json"), "{");
+            presets = new ShufflePresets(workspace);
+            Check(presets.Skipped == 1 && presets.Entries.Last().Name == mine.Name, "Personal preset did not survive reopening.");
+            presets.Stage(presets.Entries.First());
+            var vanilla = ShuffleSpoilerSource.Read(workspace).Rules.Options;
+            Check(!vanilla.ScalesEndgameBosses && vanilla.Features == OpenWorldFeatures.None && vanilla.Extras == CampaignExtras.None &&
+                vanilla.ExperienceMultiplier == 1 && vanilla.PotchMultiplier == 1 && !vanilla.GraduatedExperience &&
+                workspace.Get("fix.MonsterHealthMultiplier") == "1" && workspace.Get("fix.MonsterDamageMultiplier") == "1" &&
+                workspace.Get(id + "seed") == "matched-416", "Characters only leaked combat changes or changed the seed.");
+            presets.Stage(presets.Entries.Last());
+            Check(workspace.Get("fix.MonsterHealthMultiplier") == "2" && workspace.Get("fix.SaveSlots") == "40" &&
+                workspace.Get(id + "seed") == "matched-416" && workspace.GetBoolean(prefix + "EndgameBossScaling"),
+                "Using a personal preset lost the scaling switch or overwrote unrelated settings.");
+            presets.Stage(presets.Entries.First());
+            mine = presets.Save(mine.Name, presets.Entries.Last());
+            Check(!presets.Changes(mine).Any(), "Updated personal preset still contains changed settings.");
+            presets.Delete(mine);
+            Check(new ShufflePresets(workspace).Entries.Count == 5, "Deleted preset returned.");
+            workspace.SetBoolean(prefix + "EndgameBossScaling", true);
+            workspace.Set(prefix + "Difficulty", "Hard");
+            foreach (string key in new[] { "ShuffleEnemies", "ShuffleBosses", "MixedFormations", "WiderStats", "EnemyVariants", "MoreBosses",
+                "BossVariants", "ShuffleRecruitGrowth", "GraduatedExperience", "ShuffleEnemyDrops", "ShuffleDropRarity" })
+                workspace.SetBoolean(prefix + key, true);
+            var input = ShuffleSpoilerSource.Read(workspace);
+            string folder = Environment.GetEnvironmentVariable("SOD_GAME_DIR") ?? profile.GameFolder;
+            string html = ShuffleSpoiler.Render(input, folder);
+            Check(input.Rules.Options is { StoryProfiles: true, UsesProfileStats: true, MoreBosses: true, GraduatedExperience: true } &&
+                !html.Contains("Seven Seals") && html.Contains("90–130%") && html.Contains("93–133%") &&
+                html.Contains("Enemy variants") && html.Contains("Boss variants") && html.Contains("Graduated XP ceiling"),
+                "Shuffle report disagrees with the active profile.");
+            if (game == 1 || Environment.GetEnvironmentVariable("SOD_S2_BATTLE_RECORDS") is { Length: > 0 })
+                Check(html.Contains("Elite (violet)") && html.Contains("Veteran (amber)") && html.Contains("id=\"foes\"") &&
+                    (game != 2 || html.Contains("Golden Wolf") && html.Contains("va11_00[9]") && html.Contains("Native") &&
+                        html.Contains("boss_gwo1[0]") && html.Contains("Double Head")), "Matched Shuffle report omitted supported actors.");
+            else Check(html.Contains("Unverified local battle data"), "Missing native assets were treated as verified.");
+            if (game == 1)
+            {
+                string[] actors = html.Split("id=\"foes\"")[1].Split("</section>")[0].Split("</tr>");
+                Check(actors.Count(s => s.Contains("vzv_map_00_battle_00_monster_data_") && s.Contains("75 → 75–99")) == 3 &&
+                    actors.Count(s => s.Contains("vf2_map_09_battle_01_monster_data_") && s.Contains("60 → 60–99")) == 2 &&
+                    actors.Count(s => s.Contains("ve3_map_20_battle_01_monster_data_") && s.Contains("55 → 55–99")) == 1,
+                    "Scripted form stats were missing from the Shuffle preview.");
+            }
+            Check(html == ShuffleSpoiler.Render(input, folder), "Rendering the same preview rerolled it.");
+            string exported = workspace.ExportPreset();
+            workspace.Set(prefix + "Difficulty", "Custom");
+            Check(!ShuffleSpoilerSource.Read(workspace).Rules.Options.UsesProfileStats, "Custom mode inherited the preset.");
+            workspace.StagePreset(exported);
+            Check(workspace.ExportPreset() == exported && ShuffleSpoilerSource.Read(workspace).Rules.Options.WiderStats,
+                "An exported profile lost its extras.");
+        }
+    });
+    Case("Partial variety presets leave difficulty alone and full v1.0.4 presets clear new opt-ins", () =>
+    {
+        foreach (int number in new[] { 1, 2, 0 })
+        {
+            bool world = number == 0;
+            var workspace = world ? SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false) :
+                SettingsWorkspace.LoadProfile(new CampaignProfile(NewGame(), number, PlayMode.Shuffle), () => false);
+            string file = number == 2 ? SettingsCatalog.S2File : SettingsCatalog.S1File;
+            string section = world ? "OpenWorld" : StoryRandomizerRules.Section;
+            string prefix = world ? "world." : $"s{number}.story.";
+            string Preset(string config) => System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schema = workspace.PresetSchema,
+                configFiles = new Dictionary<string, string> { [file] = config }
+            });
+            var extras = Enum.GetNames<CampaignExtras>().Skip(1).Where(key => !world || key != "MoreBosses").ToArray();
+            using var exported = System.Text.Json.JsonDocument.Parse(workspace.ExportPreset());
+            var raw = IniDocument.Parse(exported.RootElement.GetProperty("configFiles").GetProperty(file).GetString()!);
+            var old = IniDocument.Parse("");
+            foreach (var entry in raw.Entries())
+                if (entry.Section == section && !extras.Contains(entry.Key) && (world || entry.Key is not ("GraduatedExperience" or "Difficulty")))
+                    old.Set(section, entry.Key, entry.Value);
+            foreach (string key in extras) workspace.SetBoolean(prefix + key, true);
+            workspace.Set(prefix + "Difficulty", "Expert");
+            workspace.SetBoolean(prefix + "GraduatedExperience", !world);
+            if (world) workspace.SetBoolean("world.NearVanilla", true);
+            workspace.StagePreset(Preset($"[{section}]\nenemyvariants=false"));
+            Check(workspace.Get(prefix + "Difficulty") == "Expert" && (!world || workspace.GetBoolean("world.NearVanilla")) &&
+                !workspace.GetBoolean(prefix + "EnemyVariants") && workspace.GetBoolean(prefix + "BossVariants") &&
+                workspace.GetBoolean(prefix + "GraduatedExperience") == !world, "Variant import edited difficulty or unrelated fields.");
+            workspace.StagePreset(Preset($"[{section}]\nBossAdaptive=true"));
+            Check(workspace.Get(prefix + "Difficulty") == "Custom" && (!world || !workspace.GetBoolean("world.NearVanilla")) &&
+                workspace.GetBoolean(prefix + "BossVariants"), "Partial legacy ranges did not keep other settings.");
+            workspace.StagePreset(Preset(old.Render()));
+            Check(workspace.Get(prefix + "Difficulty") == "Original" && extras.All(key => !workspace.GetBoolean(prefix + key)) &&
+                workspace.GetBoolean(prefix + "GraduatedExperience") == world, prefix + "retained unrelated options from a newer profile.");
+            if (!world)
+            {
+                old.Set(section, "ShuffleEnemyStats", "true");
+                workspace.StagePreset(Preset(old.Render()));
+                Check(workspace.Get(prefix + "Difficulty") == "Custom" && workspace.GetBoolean(prefix + "ShuffleEnemyStats"),
+                    "Legacy manual Shuffle rules were lost on import.");
+            }
+        }
+    });
+    Case("Shuffle previews and saved exports share the Open World navigation without modifying bindings", () =>
+    {
+        foreach (int game in new[] { 1, 2 })
+        {
+            var profile = new CampaignProfile(NewGame(), game, PlayMode.Shuffle);
+            var workspace = SettingsWorkspace.LoadProfile(profile, () => false);
+            string prefix = game == 1 ? "s1." : "s2.";
+            workspace.Set(prefix + "seed", "pending seed");
+            workspace.SetBoolean(prefix + "chests", false);
+            var path = ShuffleBindingFixture.WriteBinding(profile, new string('f', 64), true);
+            var files = Directory.GetFiles(profile.Loader, "*", SearchOption.AllDirectories).ToDictionary(f => f, File.ReadAllBytes);
+            string preview = ShuffleSpoiler.Write(workspace);
+            string saved = ShuffleSpoiler.Write(workspace, path);
+            string html = File.ReadAllText(saved);
+            Check(saved != preview && File.ReadAllText(preview).Contains("pending seed") && !html.Contains("pending seed") &&
+                html.Contains("f9f93352a2") && html.Contains("Saved campaign") && html.Contains("4× Potch") && html.Contains("Changes only") &&
+                !html.Contains("Seven Seals") && html.Contains("id=\"recruits\"") && html.Contains("id=\"shops\"") &&
+                html.Contains("id=\"bosses\"") && html.Contains("id=\"drops\"") && html.Contains("id=\"treasure\"") &&
+                html.Contains("id=\"kits\"") && html.Contains("id=\"rules\""), "Missing or incorrect saved report section.");
+            Check(ShuffleSpoiler.Write(workspace, path) == saved && workspace.IsDirty &&
+                files.All(f => File.ReadAllBytes(f.Key).SequenceEqual(f.Value)), "Export mutated a campaign or rerolled the report.");
+            if (game == 2)
+            {
+                Check(html.Contains("Unverified"), "Absent retail inputs must be reported.");
+                if (Environment.GetEnvironmentVariable("SOD_GAME_DIR") is { Length: > 0 } localGame)
+                {
+                    var input = ShuffleSpoilerSource.Read(workspace, path);
+                    var matched = ShuffleSpoiler.Render(input, localGame);
+                    Check(matched.Contains("Healing pond") && matched.Contains("Fire Wall [0/8]</td><td>Double-Edged Orb [32/82]") &&
+                        matched.Contains("Silver Hat [16/8]") && matched.Contains("ViktorCamp"), "SOD-027 spoiler diverged from the verified donor.");
+                }
+            }
+        }
+    });
     Case("The three current randomized campaigns isolate saves, settings and mode selection", () =>
     {
         string game = NewGame();
@@ -100,6 +273,57 @@ try
         }
         Check(campaigns.Where(c => c.World == null).All(c => File.ReadAllText(Path.Combine(c.Saves, "Data1")) == c.Id), "A campaign overwrote another save.");
         Check(File.ReadAllText(Config(game, SettingsCatalog.S1File)) == "[Shuffle]\nMode = FixedRandom\n", "Changed legacy settings.");
+    });
+    Case("Permanent Death isolates manual and automatic slots, launch paths and campaign records in both games", () =>
+    {
+        string game = NewGame();
+        string exe = Path.Combine(game, GameInstallation.GameExeName);
+        File.WriteAllText(exe, "Fixture");
+        foreach (int number in new[] { 1, 2 })
+        {
+            var ordinary = new CampaignProfile(game, number, PlayMode.Shuffle);
+            var legacy = new CampaignProfile(game, number, PlayMode.Nuzlocke);
+            var workspace = SettingsWorkspace.LoadProfile(ordinary, () => false);
+            var plugins = new ProfilePlugins(ordinary);
+            string key = $"s{number}.story.PermanentRosterLosses";
+            string seed = $"s{number}.seed";
+            string[] Slots(CampaignProfile profile) =>
+            [
+                Path.Combine(profile.Saves, "1234", $"gsd{number}", "Data1"),
+                Path.Combine(profile.Saves, "1234", $"gsd{number}", "AutoSave"),
+                Path.Combine(profile.Config, "SuikodenRandomizer", number == 1 ? "avatar-shuffle" : "gsd2-campaigns", "same-id.json")
+            ];
+            void Fill(CampaignProfile profile)
+            {
+                foreach (string path in Slots(profile))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path, profile.Id);
+                }
+            }
+            Fill(ordinary);
+            Fill(legacy);
+            workspace.SetBoolean(key, true);
+            workspace.Set(seed, "Castle1");
+            var preview = workspace.PlayProfile!;
+            Check(!Directory.Exists(preview.Root), "A checkbox edit started a campaign.");
+            var selected = workspace.SaveForPlay(plugins);
+            var dedicated = selected.Profile;
+            Check(dedicated.Root == preview.Root && dedicated.PermanentDeath && Slots(dedicated).All(path => !File.Exists(path)) &&
+                dedicated.Root == Path.Combine(game, "StarsOfDestiny", ordinary.GameName, "Permanent Death") &&
+                dedicated.DirectLaunchInfo(exe).ArgumentList.Last() == dedicated.LaunchInfo("steam.exe").ArgumentList.Last() &&
+                dedicated.LaunchInfo("steam.exe").ArgumentList.Last() == Path.Combine(dedicated.Loader, "core", "BepInEx.Unity.IL2CPP.dll"),
+                "Launch selected another profile or imported another campaign.");
+            Fill(dedicated);
+            workspace.SetBoolean(key, false);
+            Check(workspace.SaveForPlay(plugins).Profile.Root == ordinary.Root, "Turning the mode off lost normal Shuffle.");
+            workspace.SetBoolean(key, true);
+            workspace.Set(seed, "Castle2");
+            workspace.SaveForPlay(plugins);
+            Check(SettingsWorkspace.LoadProfile(dedicated, () => false).Get(seed) == "Castle2", "Stale seed copied into Permanent Death.");
+            foreach (var profile in new[] { dedicated, ordinary, legacy })
+                Check(Slots(profile).All(path => File.ReadAllText(path) == profile.Id), "A saved run was moved or overwritten.");
+        }
     });
     Case("Legacy Nuzlocke imports copy native saves with their bindings and sidecars in both games", () => SaveConversionChecks.CheckLegacyNuzlockeImport(NewGame()));
     Case("Seven Seals maps old recruitment preferences for new games and preserves Liberation", () =>
@@ -390,7 +614,8 @@ try
         void ToggleAll(bool enabled)
         {
             foreach (var setting in SettingsCatalog.All.Where(s => s.Section == "OpenWorld" && s.Kind == SettingKind.Boolean &&
-                SettingsCatalog.IsOpenWorldSetting(s.FileName, s.Section, s.Key) && s.Key is not ("EnemyAdaptive" or "BossAdaptive")))
+                SettingsCatalog.IsOpenWorldSetting(s.FileName, s.Section, s.Key) && s.Key is not ("EnemyAdaptive" or "BossAdaptive") &&
+                !Enum.TryParse<CampaignExtras>(s.Key, out _))) // Retain the original v12 comparison. Extras have their own test.
                 world.SetBoolean(setting.Id, enabled);
             world.SetBoolean("s1.chests", enabled);
         }
@@ -444,7 +669,7 @@ try
             "The HD catalog preview omitted a chest, shop, formation or loot slot.");
         Check(world.GenerateOpenWorldSpoiler() == path && File.ReadAllText(path) == page, "Repeated previews should agree.");
         Check(page.Contains("Training formation") && !Section(page, "foes").Contains(" (adaptive)"), "Static preview missed the training exception or assumed a party.");
-        world.Set("world.AirshipMap", "Continuous");
+        world.Set("world.AirshipMap", "Original");
         Check(world.GenerateOpenWorldSpoiler() == path && File.ReadAllText(path) == page, "A flight view changed the seed or spoiler.");
         world.SetBoolean("world.MatchRecruitLevelsToTir", false);
         string challenge = world.GenerateOpenWorldSpoiler();
@@ -800,6 +1025,18 @@ try
             !oldExchange.Contains("field invitation after seven seals") && Recruit(oldExchange, 71).Contains("Seek Valley"),
             "Saved Roster or Field Exchange recruitment guidance changed modes.");
         world.SetBoolean("world.ProgressiveTravel", false);
+        world.Set("s1.seed", "200794a39a");
+        report = Report();
+        string maas = Recruit(report, 71);
+        Check(maas.Contains("70/Maas") && maas.Contains("Only after all seven seals · Garan · vb4 · map 0 (4, 36), facing down") &&
+            Recruit(report, 69).Contains("Only after all seven seals") && Recruit(report, 72).Contains("Only after all seven seals"),
+            "A blocked smith quest looks like an immediate field meeting.");
+        world.Set("s1.seed", "644804");
+        report = Report();
+        string meese = Recruit(report, 16);
+        Check(meese.Contains("69/Meese") && meese.Contains("<td>Warriors' Village · ve1 · map 4 (33, 11), facing left</td>") &&
+            meese.Contains(">Field invitation<") && Recruit(report, 72).Contains("39/Juppo"),
+            "The early smithy invitation or the local smith replacement changed.");
         world.Set("s1.seed", "66");
         world.Set("world.RecruitmentMode", "Nuzlocke");
         report = Report();
@@ -874,6 +1111,47 @@ try
             && File.ReadAllText(Config(game, SettingsCatalog.S1File)).Contains("Seed=story", StringComparison.Ordinal), "An Open World edit changed the ordinary game.");
     });
 
+    Case("Airship maps use one sharp Continuous default and preserve explicit regional maps and old presets", () =>
+    {
+        Check(OpenWorldOptions.DefaultFlightMap == AirshipMap.Continuous &&
+            SettingsCatalog.All.All(setting => setting.Key != "SharpContinuousMap"), "The old detail choice is still active.");
+        foreach (var (oldValue, expected) in new (string?, string)[]
+        {
+            (null, "Continuous"), ("", "Continuous"), ("AirshipMap =   ", "Continuous"),
+            ("AirshipMap = Original", "Original"), ("AirshipMap = Continuous", "Continuous"),
+            ("AirshipMap = original", "Original"), ("AirshipMap = 0", "Original"), ("AirshipMap = 1", "Continuous")
+        })
+        {
+            foreach (string detail in new[] { "", "SharpContinuousMap = false", "SharpContinuousMap = true" })
+            {
+                var profile = new OpenWorldProfile(NewGame());
+                Directory.CreateDirectory(profile.ConfigDirectory);
+                string config = Path.Combine(profile.ConfigDirectory, SettingsCatalog.S1File);
+                string input = $"[OpenWorld]\n{oldValue}\n{detail}\n";
+                if (oldValue != null) File.WriteAllText(config, input);
+                var settings = SettingsWorkspace.LoadOpenWorld(profile, () => false);
+                Check(settings.Get("world.AirshipMap") == expected && settings.Validate().Count == 0 &&
+                    (oldValue == null ? !File.Exists(config) : File.ReadAllText(config) == input),
+                    "Loading changed an old airship choice or wrote the profile prematurely.");
+                settings.Save();
+                settings.Reload();
+                Check(settings.Get("world.AirshipMap") == expected &&
+                    !settings.ExportPreset().Contains("SharpContinuousMap", StringComparison.OrdinalIgnoreCase),
+                    "Save or export changed a map or included the retired switch.");
+                settings.Set("world.AirshipMap", expected == "Continuous" ? "Original" : "Continuous");
+                string presetInput = string.IsNullOrEmpty(oldValue) ? $"[OpenWorld]\nAirshipMap = {expected}\n{detail}\n" : input;
+                string preset = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    schema = settings.PresetSchema,
+                    configFiles = new Dictionary<string, string> { [SettingsCatalog.S1File] = presetInput }
+                });
+                settings.StagePreset(preset);
+                Check(settings.Get("world.AirshipMap") == expected && settings.Validate().Count == 0,
+                    "Import lost the selected map or rejected an old detail switch.");
+            }
+        }
+    });
+
     Case("Open World saves and shares independent shop, recruitment, battle, treasure, reward and Kaku settings", () =>
     {
         string game = NewGame();
@@ -888,8 +1166,10 @@ try
         Check(world.GetBoolean("world.MatchRecruitLevelsToTir"), "Existing launcher configs must default to matching Tir.");
         Check(world.GetBoolean("world.ExpandedBossPool") && !SettingsCatalog.All.Any(s => s.Id == "world.VaryEnemyAttacks"), "New Seven Seals variety defaults are not enabled.");
         world.SetBoolean("world.ExpandedBossPool", false);
-        Check(world.Get("world.AirshipMap") == "Original", "Existing profiles must default to the original regional maps.");
+        Check(world.Get("world.AirshipMap") == "Continuous", "An unset profile must use the same map as a new one.");
         Reject(() => world.Set("world.AirshipMap", "Unknown"));
+        Reject(() => world.Set("world.AirshipMap", "2"));
+        Reject(() => world.Set("world.AirshipMap", "Original, Continuous"));
         world.Set("world.AirshipMap", "continuous");
         world.SetBoolean("world.MatchRecruitLevelsToTir", false);
         Check(world.GetBoolean("world.ShuffleBosses") && world.GetBoolean("world.ShuffleBossStats") &&

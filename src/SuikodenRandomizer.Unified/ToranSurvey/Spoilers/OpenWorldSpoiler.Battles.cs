@@ -4,6 +4,7 @@ using System.Linq;
 using SuikodenRandomizer.Core.Discovery;
 using SuikodenRandomizer.Core.OpenWorld;
 using static SuikodenRandomizer.AvatarPlugin.SpoilerCatalog;
+using Tier = SuikodenRandomizer.AvatarPlugin.ToranEncounterPlan.Tier;
 
 namespace SuikodenRandomizer.AvatarPlugin;
 
@@ -65,12 +66,12 @@ internal sealed partial class OpenWorldSpoiler
     {
         // Multiple maps can refer to the same native monster definition. A scripted
         // appearance can also retain native stats while ordinary battles vary them.
-        var uses = new Dictionary<(int Monster, bool Vary, bool Training, bool Boss, int AttackSource), SortedSet<string>>();
-        void Track(int index, bool vary, bool training, bool boss, string appearance, int? incoming = null)
+        var uses = new Dictionary<(int Monster, bool Vary, bool Training, bool Boss, int AttackSource, Tier Tier), SortedSet<string>>();
+        void Track(int index, bool vary, bool training, bool boss, string appearance, int? incoming = null, Tier tier = Tier.Ordinary)
         {
             // A single local slot can have several distinct shuffled attackers.
             int attackSource = _seals.Guarded && _rules.SevenSealsV9 ? incoming ?? index : index;
-            var key = (index, vary, training, boss, attackSource);
+            var key = (index, vary, training, boss, attackSource, tier);
             if (!uses.TryGetValue(key, out var names))
                 uses.Add(key, names = new(StringComparer.Ordinal));
             names.Add(appearance);
@@ -95,7 +96,7 @@ internal sealed partial class OpenWorldSpoiler
                         ToranEncounterPlan.IsTraining(bank.Id, row);
                     var choice = group.Regular
                         ? _rules.ShuffleEnemies && group.Ordinary && !training
-                            ? ToranEncounterPlan.Regular(Seed, bank.Id, bank.Actor(0).Id, group.Id, original.Shape) : null
+                            ? ToranEncounterPlan.Regular(Seed, bank.Id, bank.Actor(0).Id, group.Id, original.Shape, _rules.MixedFormations) : null
                         : ToranEncounterPlan.SelectBoss(_rules, Seed, bank.Id, _seals.Guarded);
                     var target = choice.HasValue ? BattleBanks[choice.Value.Bank] : bank;
                     int selected = choice?.Row ?? row;
@@ -104,27 +105,51 @@ internal sealed partial class OpenWorldSpoiler
                     bool palace = revised && row == 0 && ToranEncounterPlan.PalaceGuardBank(bank.Id);
                     bool checkpoint = palace && _rules.ShuffleEnemies;
                     bool vary = ToranEncounterPlan.VaryStats(_rules, group.Regular || palace, bank.Id);
-                    var before = new List<string>();
+                    var before = original.Members.Select(code => MonsterKey(bank.Actors[code - 1]) + " · " + bank.Actor(code - 1).Name +
+                        " ×" + Number(group.Codes.Count(c => c == code)));
                     var after = new List<string>();
+                    bool variant = false;
+                    if (checkpoint && _rules.Variants(false))
+                    {
+                        // The patrol stream uses event flags. Show every reachable
+                        // actor/slot combination and leave the live checkpoint open.
+                        var combinations = new SortedSet<(int Slot, int Incoming)>();
+                        for (int flags = 0; flags < 4096; flags++)
+                        {
+                            var patrol = ToranEncounterPlan.Layout(ToranEncounterPlan.PalacePatrol(Seed, bank.Id, flags));
+                            foreach (byte code in patrol.Members)
+                                combinations.Add((ToranEncounterPlan.SourceSlot(original, patrol, code - 1), code - 1));
+                        }
+                        foreach (var (slot, index) in combinations)
+                        {
+                            var form = FirstTier(_rules, Seed, bank, row, bank.Actor(index).Id, true);
+                            string name = TierName(bank.Actor(index).Name, form);
+                            Track(bank.Actors[slot], vary, false, false, name + " (checkpoint)", bank.Actors[index], form);
+                            after.Add(name + " · " + MonsterKey(bank.Actors[slot]));
+                        }
+                    }
                     foreach (byte member in donor.Members)
                     {
+                        if (checkpoint && _rules.Variants(false)) break;
                         int index = member - 1;
                         int slot = ToranEncounterPlan.SourceSlot(original, donor, index);
                         int basis = bank.Actors[slot];
-                        string incoming = target.Actor(index).Name;
+                        var tier = FirstTier(_rules, Seed, bank, row, target.Actor(index).Id, palace);
+                        variant |= tier != Tier.Ordinary;
+                        string incoming = TierName(target.Actor(index).Name, tier);
                         Track(basis, vary, training, _rules.BossDifficulty is not null && !group.Regular && !palace,
                             checkpoint ? "Palace guards by checkpoint" : incoming,
-                            target.Actors[index]);
+                            target.Actors[index], tier);
                         string count = " ×" + Number(lineup.Codes.Count(code => code == member));
-                        before.Add(MonsterKey(basis) + " · " + Monsters[basis].Name + count);
-                        after.Add(incoming + count);
+                        after.Add(incoming + count + (original.Shape != donor.Shape ? " · " + MonsterKey(basis) : ""));
                     }
                     string status = checkpoint ? "Seeded by checkpoint" : training ? "Training formation" : choice != null ? "Shuffled"
                         : group.Regular && group.Ordinary ? (_rules.ShuffleEnemies ? "No compatible group" : "Off")
                         : ToranEncounterPlan.IsCompatibleBoss(bank.Id, _seals.Guarded && _rules.ExpandedBossPool) ? "Off" : "Scripted";
                     if (vary) status += bosses && _rules.ScalesEndgameBosses ? " · scales above party level 60" : " · varied stats";
-                    Row(choice != null || vary || checkpoint, BattleArea(bank.Id), string.Join("\n", before),
-                        checkpoint ? "Palace formation · " + Number(lineup.Codes.Count(code => code != 0)) + " fighters" : string.Join("\n", after),
+                    Row(choice != null || vary || checkpoint || variant, BattleArea(bank.Id), string.Join("\n", before),
+                        checkpoint ? "Palace formation · " + Number(lineup.Codes.Count(code => code != 0)) + " fighters" +
+                            (_rules.Variants(false) ? "\nPossible opponents\n" + string.Join("\n", after) : "") : string.Join("\n", after),
                         status, Change($"{bank.Id}[{row}]", $"{target.Id}[{selected}]"));
                 }
             }
@@ -156,7 +181,7 @@ internal sealed partial class OpenWorldSpoiler
             "Each M number identifies one native slot. Adaptive rows show the possible outcomes as the median living active party level moves from 1 to 99. The battle uses the party's level at entry.";
         Start("foes", "Enemy stats", intro + stats,
             "Slot and original", "Appears as", "Level", _seals.Guarded ? "Base HP" : "HP", "STR", "DEX", "PROT", "SPD", "MAG", "LCK", "Native ID");
-        foreach (var ((index, vary, training, boss, attackSource), names) in uses.OrderBy(pair => pair.Key.Monster).ThenBy(pair => pair.Key.Vary))
+        foreach (var ((index, vary, training, boss, attackSource, tier), names) in uses.OrderBy(pair => pair.Key.Monster).ThenBy(pair => pair.Key.Vary))
         {
             var actor = Monsters[index];
             var statsForSlot = actor.Stats;
@@ -176,6 +201,8 @@ internal sealed partial class OpenWorldSpoiler
                 var rolls = ToranEncounterPlan.StatRoll(Seed, actor.Id);
                 low = high = new(low.Level, actor.Stats.Select((value, i) => ToranEncounterPlan.Stat(value, rolls[i])).ToArray());
             }
+            low = TierStrength(_rules, low, tier, boss, false);
+            high = TierStrength(_rules, high, tier, boss, true);
             string preview = training ? " (training)" : vary && _seals.Guarded && !_rules.UsesProfileStats && difficulty?.Adaptive == true ? " (adaptive)" : "";
 
             Row(low.Level != actor.Level || high.Level != actor.Level || !low.Stats.SequenceEqual(actor.Stats) || !high.Stats.SequenceEqual(actor.Stats),
@@ -185,21 +212,29 @@ internal sealed partial class OpenWorldSpoiler
         }
         End();
 
-        Start("drops", "Drops", "Each populated drop slot has its own item and chance. The listed percentage is the game's stored rate for that slot.",
+        Start("drops", "Drops", "The game picks one of three slots, then checks its rate. The listed percentage applies when that slot is picked. " +
+            (_rules.Variants(false) || _rules.Variants(true) ? "Veterans and elites improve slots rated 1–5% after any rarity shuffle." : ""),
             "Slot and original", "Appears as", "Drop slot", "Original item", "Seed item", "Chance", "Native ID");
         var drops = new OpenWorldDropPlan(Seed, _seals.ReusableTalisman);
         for (int index = 0; index < Monsters.Length; index++)
         {
             var actor = Monsters[index];
-            var pairs = (byte[])actor.Drops.Clone();
-            drops.Apply(actor.Id, pairs, _rules.ShuffleEnemyDrops, _rules.ShuffleDropRarity);
-            var names = uses.Where(pair => pair.Key.Monster == index).SelectMany(pair => pair.Value).Distinct(StringComparer.Ordinal);
-            for (int i = 0; i < pairs.Length; i += 2)
+            var rolled = (byte[])actor.Drops.Clone();
+            drops.Apply(actor.Id, rolled, _rules.ShuffleEnemyDrops, _rules.ShuffleDropRarity);
+            var appearances = uses.Where(pair => pair.Key.Monster == index).ToLookup(pair => pair.Key.Tier);
+            foreach (var tier in appearances.Select(x => x.Key).DefaultIfEmpty(Tier.Ordinary))
             {
-                if (actor.Drops[i] == 0) continue;
-                Row(pairs[i] != actor.Drops[i] || pairs[i + 1] != actor.Drops[i + 1],
-                    MonsterKey(index) + " · " + actor.Name, string.Join(", ", names), Number(1 + i / 2),
-                    Item(actor.Drops[i]), Item(pairs[i]), Change(actor.Drops[i + 1] + "%", pairs[i + 1] + "%"), actor.Id);
+                var names = appearances[tier].SelectMany(pair => pair.Value).Distinct(StringComparer.Ordinal);
+                var pairs = (byte[])rolled.Clone();
+                ToranEncounterPlan.FirstVariantDrops(Seed, actor.Id, pairs, tier, true);
+                for (int i = 0; i < pairs.Length; i += 2)
+                {
+                    if (pairs[i] == 0) continue;
+                    byte rate = pairs[i + 1];
+                    Row(pairs[i] != actor.Drops[i] || rate != actor.Drops[i + 1],
+                        MonsterKey(index) + " · " + actor.Name, string.Join(", ", names), Number(1 + i / 2),
+                        actor.Drops[i] == 0 ? "Empty" : Item(actor.Drops[i]), Item(pairs[i]), Change(actor.Drops[i + 1] + "%", rate + "%"), actor.Id);
+                }
             }
         }
         End();

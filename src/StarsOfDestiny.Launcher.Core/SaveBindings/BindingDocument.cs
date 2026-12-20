@@ -26,6 +26,7 @@ public sealed class BindingDocument
     private readonly Dictionary<string, JsonObject> _objects = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _missing = [];
     private readonly JsonObject _root;
+    private byte EquippedRune => BindingJson.EquippedRune(_root, Game);
     public string Path { get; }
     public BindingGame Game { get; }
     public string SaveIdentity { get; }
@@ -33,6 +34,10 @@ public sealed class BindingDocument
     public ShuffleProfile OriginalProfile { get; }
     public IReadOnlyList<AssignmentConstraint> RequiredLocks => ShuffleProfiles.RequiredLocks(OriginalProfile);
     internal IReadOnlyList<string> MissingPaths => _missing;
+
+    // Report readers need the exact validated fields without reopening a potentially changed file.
+    internal JsonObject? Snapshot(string path) =>
+        _objects.TryGetValue(path, out var value) ? value.DeepClone().AsObject() : null;
 
     private BindingDocument(string path, byte[] bytes)
     {
@@ -133,6 +138,9 @@ public sealed class BindingDocument
         foreach (int role in OriginalProfile.RoleIds)
             if (KeepsCanonical(OriginalProfile, role) != KeepsCanonical(verified, role))
                 throw new InvalidDataException("This seed moves a protected protagonist loadout. Keep the required protagonist assignment locked.");
+        int hero = Game == BindingGame.SuikodenI ? CombatCatalog.TirId : Gsd2CharacterCatalog.ProtagonistId;
+        if (EquippedRune != 0 && verified.IncludesProtagonist && OriginalProfile.Assignments[hero] != verified.Assignments[hero])
+            throw new InvalidDataException(SaveConversionScope.EquippedRuneWarning);
         int changes = OriginalProfile.RoleIds.Count(role => OriginalProfile.Assignments[role] != verified.Assignments[role]);
         if (verified.Fingerprint == OriginalProfile.Fingerprint)
             return new EditPlan(this, verified, [], ["This seed already matches the selected binding."], 0);
@@ -146,6 +154,7 @@ public sealed class BindingDocument
         {
             var native = (AvatarShuffleProfile)verified.NativeProfile;
             var state = AvatarShuffleCampaignState.CreateNew(native); state.ApplyNewGame(() => true);
+            state.EquippedRune = EquippedRune;
             byte[] main = Encoding.UTF8.GetBytes(AvatarShuffleBindingJson.Serialize(native, state, SaveIdentity, SupportedBuild));
             _ = AvatarShuffleBindingJson.Deserialize(Encoding.UTF8.GetString(main), SaveIdentity, SupportedBuild);
             edits.Add(new FileEdit(Path, (byte[])_originals[Path].Clone(), main));
@@ -191,11 +200,20 @@ public sealed class BindingDocument
         return new EditPlan(this, verified, edits.AsReadOnly(), notes.AsReadOnly(), changes);
     }
 
+    // Search can preview a cast without issuing an editable plan. Callers
+    // must still revalidate the native checkpoint separately before export.
+    public string? RebuildRestriction()
+    {
+        try { EnsureUnchanged(); }
+        catch (InvalidDataException error) { return error.Message; }
+        if (EquippedRune != 0) return SaveConversionScope.EquippedRuneWarning;
+        return OriginalProfile.IncludesProtagonist
+            ? "Rebuilding requires the standard character pool without protagonist shuffle."
+            : null;
+    }
+
     internal void EnsureUnchanged()
     {
-        var parent = new FileInfo(Path).Directory!.Parent;
-        var config = Game == BindingGame.SuikodenI ? parent?.Parent : parent;
-        if (config != null) SaveConversionScope.RequireSnapshot(config.FullName, Game, SaveIdentity);
         foreach (var pair in _originals)
         {
             BindingJson.PlainPath(pair.Key, true);
@@ -206,6 +224,12 @@ public sealed class BindingDocument
             BindingJson.PlainPath(path, false);
             if (File.Exists(path) || Directory.Exists(path)) throw new IOException("A previously missing sidecar path was created. Reload the binding before applying.");
         }
+        var directory = new FileInfo(Path).Directory!;
+        var campaign = Game == BindingGame.SuikodenI ? directory.Parent! : directory;
+        if (campaign.Parent is { } config) SaveConversionScope.RequireSnapshot(config.FullName, Game, SaveIdentity, sameSnapshotEdit: true);
+        // A standalone copy can name its parent differently from the installed layout.
+        if (campaign.Parent is null || Game == BindingGame.SuikodenI && campaign.Name != "avatar-shuffle")
+            SaveConversionScope.RequireNoCampaignRecords(campaign.FullName, SaveIdentity);
     }
 
     internal static bool KeepsCanonical(ShuffleProfile profile, int role) => profile.Game == BindingGame.SuikodenI
@@ -341,6 +365,7 @@ public sealed class BindingDocument
 
     private static void ValidateS2(JsonObject root, string identity, ShuffleProfile profile)
     {
+        _ = BindingJson.EquippedRune(root, BindingGame.SuikodenII);
         if (BindingJson.Integer(root, "Schema") != 1 || BindingJson.Text(root, "Game") != "GSD2" || !BindingJson.Boolean(root, "Initialized")
             || BindingJson.Text(root, "SaveIdentity") != identity || BindingJson.Text(root, "Build") != SupportedBuild
             || BindingJson.Text(root, "Mode") != "Shuffle" || BindingJson.Text(root, "Seed") != profile.Seed
@@ -422,6 +447,20 @@ internal static class BindingJson
     }
     internal static string Text(JsonObject root, string name) => root[name]?.GetValue<string>() ?? throw new InvalidDataException("Missing string: " + name);
     internal static int Integer(JsonObject root, string name) => root[name]?.GetValue<int>() ?? throw new InvalidDataException("Missing integer: " + name);
+    internal static byte EquippedRune(JsonObject root, BindingGame game)
+    {
+        string field = game == BindingGame.SuikodenI ? "equippedRune" : "EquippedRune";
+        if (!root.TryGetPropertyValue(field, out var node))
+        {
+            if (root.Any(pair => pair.Key.Equals(field, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Unexpected rune slot field name.");
+            return 0;
+        }
+        if (node is not JsonValue value || !value.TryGetValue<int>(out int rune) ||
+            rune != 0 && !(game == BindingGame.SuikodenI ? AvatarShuffleCampaignState.SupportsRune(rune) : Gsd2CharacterCatalog.SupportsRune(rune)))
+            throw new InvalidDataException("Invalid equipped rune in the campaign binding.");
+        return (byte)rune;
+    }
     internal static bool Boolean(JsonObject root, string name, bool? fallback = null) => root.ContainsKey(name)
         ? root[name]?.GetValue<bool>() ?? throw new InvalidDataException("Missing Boolean: " + name)
         : fallback ?? throw new InvalidDataException("Missing Boolean: " + name);

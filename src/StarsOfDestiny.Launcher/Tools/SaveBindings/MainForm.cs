@@ -50,7 +50,7 @@ internal sealed class MainForm : Form
         BorderStyle = BorderStyle.FixedSingle
     };
     private readonly TextBox _notes = new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White };
-    private readonly Label _status = Note("Local testing tool. Uses your existing randomizer; no plug-in or network connection is required.");
+    private readonly Label _status = Note("Edit your save bindings offline. No additional plug-in is required.");
     private readonly Button _search = Button("Search next batch");
     private readonly Button _cancel = Button("Cancel search");
     private readonly Button _apply = Button("Rebuild save with found seed…");
@@ -70,10 +70,11 @@ internal sealed class MainForm : Form
     private string? _lastBackup;
     private bool _loading, _closing;
     private string? _conversionWarning;
+    private string? _previewWarning;
 
     internal MainForm(string? gameFolder)
     {
-        Text = "Save Binding Seed Editor 0.3.3 — local testing";
+        Text = "Save Binding Seed Editor 0.3.3";
         Font = new Font("Segoe UI", 9F);
         ClientSize = new Size(1200, 900);
         MinimumSize = new Size(1040, 882);
@@ -88,7 +89,7 @@ internal sealed class MainForm : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 49));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
-        shell.Controls.Add(Note("Find a real seed matching your requested character pairs. Other assignments can change. Preview the complete cast before applying."), 0, 0);
+        shell.Controls.Add(Note("Find a seed matching your character pairs and preview the cast. Saves with campaign rules are preview only."), 0, 0);
         shell.Controls.Add(BuildFolder(), 0, 1);
         shell.Controls.Add(BuildBindings(), 0, 2);
         shell.Controls.Add(_selected, 0, 3);
@@ -285,7 +286,7 @@ internal sealed class MainForm : Form
             if (row.Tag is BindingSummary summary && summary.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
             { row.Selected = true; row.EnsureVisible(); break; }
         LoadBinding(path);
-        _status.Text = $"Wrote the rebuilt destination save. Load {dialog.CreatedNativePath} to test. Backup: {result.BackupManifestPath}";
+        _status.Text = $"Load {dialog.CreatedNativePath} to check your rebuilt save. Your backup is at {result.BackupManifestPath}";
         RefreshState();
     }
 
@@ -294,12 +295,13 @@ internal sealed class MainForm : Form
         if (_folder.Text.Length == 0) { BrowseFolder(); return; }
         _document = null;
         _plan = null;
+        _previewWarning = null;
         _pairs.Items.Clear();
         _map.Rows.Clear();
         _foundSeed.Clear();
         _role.DataSource = null;
         _donor.DataSource = null;
-        _selected.Text = "Select the binding snapshot belonging to your test save. Binding identities are not slot numbers.";
+        _selected.Text = "Select the snapshot that matches your save. The binding ID differs from the slot number.";
         _notes.Clear();
         _locks.Text = "";
         try
@@ -321,7 +323,7 @@ internal sealed class MainForm : Form
                 _bindings.Items.Add(row);
             }
             _status.Text = summaries.Count == 0 ? "No supported binding snapshots found. You can open a binding JSON directly."
-                : $"Found {summaries.Count} binding snapshots. Choose the one belonging to your test save.";
+                : $"Found {summaries.Count} binding snapshots. Choose the one that matches your save.";
         }
         catch (Exception error) { ShowError(error); }
         finally { _bindings.EndUpdate(); _loading = false; RefreshState(); }
@@ -334,6 +336,7 @@ internal sealed class MainForm : Form
             var oldGame = _document?.Game;
             var previous = Constraints();
             _document = BindingDocument.Load(path);
+            _previewWarning = _document.RebuildRestriction();
             _plan = null;
             _foundSeed.Clear();
             _pairs.Items.Clear();
@@ -348,13 +351,13 @@ internal sealed class MainForm : Form
             _selected.Text = $"{GameName(_document.Game)} · Current seed: {_document.Seed}{Environment.NewLine}Save identity: {_document.SaveIdentity}";
             _selected.AccessibleDescription = _document.Path;
             _progress.Text = "Add the character pairs you want, then search. More pairs can take much longer to find.";
-            _notes.Text = "Bindings identify save contents, not slot numbers. Identical copied saves share a binding. Existing saved stats, gear, runes and progress are retained.";
+            _notes.Text = _previewWarning ?? "Bindings identify save contents, not slot numbers. Identical copied saves share a binding. Existing saved stats, gear, runes and progress are retained.";
             PopulateMap(null);
             _status.Text = "Loaded " + _document.Path;
         }
         catch (Exception error)
         {
-            _document = null; _plan = null; _pairs.Items.Clear(); _map.Rows.Clear();
+            _document = null; _plan = null; _previewWarning = null; _pairs.Items.Clear(); _map.Rows.Clear();
             _role.DataSource = null; _donor.DataSource = null; _foundSeed.Clear();
             _selected.Text = path; _locks.Text = ""; _notes.Text = "";
             ShowError(error);
@@ -432,12 +435,21 @@ internal sealed class MainForm : Form
                 _status.Text = "No files changed. A larger search may find a match; the batch limit is not proof that the pairs are impossible.";
                 return;
             }
-            _plan = document.Plan(result.Profile);
+            // Cast search is read-only. Never issue an editable plan for a
+            // campaign whose rules cannot follow a rebuilt checkpoint.
+            _previewWarning = document.RebuildRestriction();
+            _plan = _previewWarning == null ? document.Plan(result.Profile) : null;
             _foundSeed.Text = result.Profile.Seed;
             PopulateMap(result.Profile);
+            _progress.Text = $"Match found after {result.Attempts:N0} attempts. Green rows change.";
+            if (_plan == null)
+            {
+                _notes.Text = _previewWarning;
+                _status.Text = "Preview only. Copy the found seed to start a new Shuffle campaign with the same character pool.";
+                return;
+            }
             _notes.Text = $"{_plan.ChangedAssignments} assignment(s) change. Rebuild the matching native checkpoint to give replacements their own stats at the saved role levels."
                 + Environment.NewLine + "Choose a destination slot in the rebuild window. Review its stats and any backed-up replacement before writing files.";
-            _progress.Text = $"Match found after {result.Attempts:N0} attempts. Green rows change.";
             _status.Text = "Review the cast, then rebuild a native checkpoint with the found seed. The original snapshot and binding are kept.";
         }
         catch (OperationCanceledException) { if (!_closing) _progress.Text = "Search canceled. No files changed."; }
@@ -465,7 +477,7 @@ internal sealed class MainForm : Form
     private void ClearCandidate()
     {
         _plan = null; _foundSeed.Clear(); PopulateMap(null);
-        _notes.Text = _document is null ? "" : "Search for a matching seed to preview changes. Existing saved progress is retained; other shuffle assignments may change.";
+        _notes.Text = _previewWarning ?? (_document is null ? "" : "Search for a matching seed to preview changes. Existing saved progress is retained; other shuffle assignments may change.");
     }
 
     private void ApplyCandidate()
@@ -473,8 +485,13 @@ internal sealed class MainForm : Form
         if (_plan is null || _document is null) return;
         try
         {
-            if (_document.OriginalProfile.IncludesProtagonist)
-                throw new NotSupportedException("Donor-stat rebuilding currently uses the standard pool without protagonist shuffle. This binding is read-only in this workflow.");
+            _previewWarning = _document.RebuildRestriction();
+            if (_previewWarning != null)
+            {
+                _plan = null;
+                _notes.Text = _previewWarning;
+                throw new NotSupportedException(_previewWarning);
+            }
             using var dialog = new ConvertedSaveForm(_folder.Text, _backupRoot, null, _plan.Profile.Seed);
             dialog.RequireSourceIdentity(_document.SaveIdentity);
             dialog.SetSourceHint("Select the native checkpoint matching this binding: " + _document.SaveIdentity);
@@ -531,13 +548,14 @@ internal sealed class MainForm : Form
         _prefix.Enabled = _start.Enabled = _attempts.Enabled = loaded && !searching;
         _search.Enabled = loaded && !searching && _pairs.Items.Count > 0 && _conversionWarning == null;
         _cancel.Enabled = searching && _cancellation?.IsCancellationRequested != true;
-        _apply.Enabled = _plan is not null && !running && !searching && _conversionWarning == null;
+        _apply.Enabled = _plan is not null && !running && !searching && _conversionWarning == null && _previewWarning == null;
         _restore.Enabled = !running && !searching;
         _openBackup.Enabled = !searching;
         _gameState.Text = running ? "Game is running or its state cannot be checked. Close it before creating a rebuilt save or restoring a backup."
             : "Game is closed. Review the destination and backup plan before writing a rebuilt save.";
+        if (_previewWarning != null) _gameState.Text = "Preview only for this save. Search for a seed to use in a new game. Your current campaign will stay unchanged.";
         if (_conversionWarning != null) _gameState.Text = _conversionWarning;
-        _gameState.ForeColor = running || _conversionWarning != null ? Color.DarkGoldenrod : Color.DarkGreen;
+        _gameState.ForeColor = running || _conversionWarning != null || _previewWarning != null ? Color.DarkGoldenrod : Color.DarkGreen;
     }
 
     private void ShowError(Exception error)

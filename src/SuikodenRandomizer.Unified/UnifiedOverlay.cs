@@ -1,5 +1,6 @@
 using System;
 using Il2CppInterop.Runtime.Attributes;
+using SuikodenRandomizer.Shared;
 using SuikodenRandomizer.Suikoden2Plugin;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -11,6 +12,9 @@ public sealed class UnifiedOverlay : MonoBehaviour
 {
     private GUIStyle? _style;
     private bool _inputFailed, _drawFailed;
+    private int _fallenPage, _fallenCount;
+    private long _rosterGeneration = -1, _refreshRoster;
+    private string _fallen = "";
     public UnifiedOverlay(IntPtr pointer) : base(pointer) { }
     public void Start()
     {
@@ -19,6 +23,7 @@ public sealed class UnifiedOverlay : MonoBehaviour
     }
     public void OnDestroy()
     {
+        BattleEnemyDisplay.Clear();
         SuikodenRandomizer.AvatarPlugin.ToranPannu.Close(false);
         SuikodenRandomizer.AvatarPlugin.SealGuardians.Close();
         SuikodenRandomizer.AvatarPlugin.ToranTracker.Stop();
@@ -26,7 +31,9 @@ public sealed class UnifiedOverlay : MonoBehaviour
     public void Update()
     {
         UnifiedPlugin.Observe();
+        BattleEnemyDisplay.Refresh();
         UnifiedPlugin.Ui.Tick();
+        RunRecorder.Tick();
         SuikodenRandomizer.AvatarPlugin.ToranTracker.Tick();
         if (SuikodenRandomizer.AvatarPlugin.ToranPannu.Update())
         {
@@ -51,6 +58,7 @@ public sealed class UnifiedOverlay : MonoBehaviour
             SuikodenRandomizer.AvatarPlugin.ToranAirshipInput.Clear();
             SuikodenRandomizer.AvatarPlugin.ToranCampaign.Current?.Runtime.Fail("Airship controls failed: " + e.Message);
         }
+        StoryRuneSlots.Update();
         if (_inputFailed || !Application.isFocused) return;
         if (SuikodenRandomizer.AvatarPlugin.ToranCampaign.Current is { } discovery)
         {
@@ -62,6 +70,12 @@ public sealed class UnifiedOverlay : MonoBehaviour
         try
         {
             var keyboard = Keyboard.current;
+            if (keyboard != null && Application.isFocused && UnifiedPlugin.ViewMode == PanelView.Full &&
+                _fallenCount > FallenRoster.PageSize && _rosterGeneration == UnifiedPlugin.Router.Generation)
+            {
+                int turn = keyboard.pageDownKey.wasPressedThisFrame ? 1 : keyboard.pageUpKey.wasPressedThisFrame ? -1 : 0;
+                if (turn != 0) { _fallenPage += turn; _refreshRoster = 0; }
+            }
             if (UnifiedPlugin.Ui.DispatchF6(Time.frameCount, Application.isFocused,
                 keyboard is not null && keyboard.f6Key.wasPressedThisFrame))
                 UnifiedPlugin.ViewMode = UnifiedPlugin.ViewMode switch
@@ -106,6 +120,9 @@ public sealed class UnifiedOverlay : MonoBehaviour
         _style.padding.left = _style.padding.right = _style.padding.top = _style.padding.bottom = 0;
         string hint = state.Faulted ? "Attention required" : mode == PanelView.Full ? "F6: Compact" : "F6: Hide";
         string heading = "Stars of Destiny " + UnifiedPlugin.Version + " | " + state.DisplayName + " | " + hint;
+#if SOD_PLAYTEST
+        heading += " | Private playtest P1";
+#endif
         string body = state.Status;
         if (mode == PanelView.Compact)
         {
@@ -119,6 +136,30 @@ public sealed class UnifiedOverlay : MonoBehaviour
         float width = Math.Min(850, Screen.width - 2 * margin);
         float textWidth = width - 2 * padding;
         float headingHeight = _style.CalcHeight(GUIContent.Temp(heading), textWidth);
+        if (!state.Faulted && mode == PanelView.Full)
+        {
+            long generation = UnifiedPlugin.Router.Generation;
+            if (generation != _rosterGeneration || Environment.TickCount64 >= _refreshRoster)
+            {
+                if (generation != _rosterGeneration) _fallenPage = 0;
+                string[] names = state.Game switch
+                {
+                    ActiveGame.Gsd1 => SuikodenRandomizer.AvatarPlugin.ToranOpenParty.FallenNames(),
+                    ActiveGame.Gsd2 => Gsd2StoryParty.FallenNames(),
+                    _ => Array.Empty<string>()
+                };
+                _fallenCount = names.Length;
+                _fallen = FallenRoster.Format(names, ref _fallenPage);
+                _rosterGeneration = generation;
+                _refreshRoster = Environment.TickCount64 + 500;
+            }
+            if (_fallen.Length != 0)
+            {
+                string combined = body + "\n" + _fallen;
+                float available = Screen.height - 2 * (margin + padding) - gap - headingHeight;
+                body = _style.CalcHeight(GUIContent.Temp(combined), textWidth) <= available ? combined : _fallen + "\n" + body;
+            }
+        }
         float bodyHeight = _style.CalcHeight(GUIContent.Temp(body), textWidth);
         var color = GUI.color; var content = GUI.contentColor; var matrix = GUI.matrix;
         try

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AssemblyName>StoryRuneFakeBattle</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SuikodenRandomizer.Suikoden2.Runtime.Tests/FakeGsd2/*.cs" />
+  </ItemGroup>
+</Project>

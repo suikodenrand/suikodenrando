@@ -101,6 +101,31 @@ internal static partial class ToranDiscoveryPassages
                     events[i].eventCom = new(new byte[] { 253 });
                 }
                 break;
+            // Moose's two interactions share one actor. Native placement 17 hides
+            // it if either low membership bit is set on role 72, even when that
+            // role has a different identity. Only the verified recruitment script
+            // has already had its minimum opened by OpenCastleRequirements.
+            case ("ve1", 4, 4) when campaign.Liberation is null && campaign.Seals.Guarded &&
+                GSD1.OldSrcBase.game_work?.member_flag is { Count: > 72 } flags && (flags[72] & 3) != 0 &&
+                events[0] is
+                {
+                    flag1: 3, image: 72, x: 13, y: 24, eventForm.Count: 15, eventForm: [20, 255, 0, ..], eventCom.Count: 89,
+                    eventPut: [17, 72, 6, 250, 0, 6, 6, 6, 6], eventCom: [.., 67, 3, 3, 251, 253, 253, 253, 253, 253]
+                } &&
+                events[1] is
+                {
+                    flag1: 1, image: 72, eventCom.Count: 52, eventForm: [5, 6, 6, 6, 6, 6],
+                    eventCom: [.., 67, 3, 3, 251, 253, 253, 253, 253, 253]
+                } &&
+                events[2] is
+                {
+                    flag1: 7, image: 125, x: 30, y: 28, eventPut: [6, 250, 0, 6, 6, 6, 6],
+                    eventForm: [5, 6, 6, 6, 6, 6], eventCom: [11, 1, 4, 0, 4, 2, 12, 253, 253, 253, 253, 253]
+                } resident:
+                // Close the resident's original dialogue, then open the same
+                // local blacksmith. Retain native prices, sharpening cap and exit.
+                resident.eventCom = new(new byte[] { 11, 1, 4, 0, 4, 2, 12, 67, 3, 3, 253, 253 });
+                break;
             case ("vf1", 2, 4): RequireInteraction(1, 24, 26); break;
             case ("vf1", 3, 3): RequireInteraction(0, 10, 34); break;
             case ("vh1", 6, 8) when campaign.Liberation is null:

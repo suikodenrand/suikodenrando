@@ -5,6 +5,12 @@ using System;
 
 namespace SuikodenRandomizer.AvatarPlugin;
 
+internal sealed partial class ToranCampaign
+{
+    // A transfer in progress belongs to this visit only. Never serialize it.
+    internal ToranAirshipBerth? PendingIslandBerth { get; set; }
+}
+
 // These edits are made on the map's working copy. Use the native choice window
 // and cross-village transfers, with no prologue party setup or dragon cutscene.
 internal static class ToranIslandPassage
@@ -109,16 +115,46 @@ internal static class ToranIslandPassage
 
     internal static void RecordFieldArrival(ToranCampaign run, GSD1.PARTY_DATA party)
     {
+        run.PendingIslandBerth = null;
         if (run.Liberation is null && ToranOpenParty.Enabled(run))
             run.IslandFieldEntry = party.area_no == 0 && party.vil_no == 3 && party.map_no == 0;
     }
 
     internal static void RecordShuttle(ToranCampaign run, GSD1.Event_c driver)
     {
+        run.PendingIslandBerth = null;
+        if (run.Liberation is not null || !ToranOpenParty.Enabled(run)) return;
         // SetEventMap is called only when the accepted choice executes VILLAGEOUT.
-        if (run.Liberation is null && ToranOpenParty.Enabled(run) &&
-            driver.eventComTMPindex == Outbound.Length - 9 && IsGuide(driver))
+        if (driver.eventComTMPindex == Outbound.Length - 9 && IsGuide(driver))
             run.IslandFieldEntry = false;
+        // Do not require IslandFieldEntry here. Older stranded players can
+        // visit via Black and take the return flight to recover their airship.
+        if (driver.eventComTMPindex == Inbound.Length - 9 && driver.eventNo == 2 &&
+            driver.eventWK is { flag1: 3, image: 19, x: 25, y: 14 } actor &&
+            GSD1.OldSrcBase.game_work?.party_data is { field_village_flag: 0, area_no: 0, vil_no: 3, map_no: 0 } &&
+            GSD1.OldSrcBase.global_work?.village_c?.vil?.name == "va4" &&
+            ToranDiscoveryChest.BytesMatch(actor.eventCom, Inbound) &&
+            ToranDiscoveryChest.BytesMatch(driver.eventComTMP, Inbound) &&
+            run.ParkedAirship is { } berth && ToranIslandMoorings.OnMagiciansIsland(berth))
+            run.PendingIslandBerth = berth;
+    }
+
+    internal static void Arrived(ToranCampaign run, int x, int y)
+    {
+        if (run.PendingIslandBerth is not { } berth) return;
+        run.PendingIslandBerth = null;
+        if ((x, y) != (CourtyardX, CourtyardY) || run.Liberation is not null ||
+            !run.Runtime.IsActive || !ToranOpenParty.Enabled(run) || run.ParkedAirship != berth ||
+            GSD1.OldSrcBase.game_work?.party_data is not { field_village_flag: 0, area_no: 0, vil_no: 9, map_no: 0 } ||
+            GSD1.OldSrcBase.global_work?.village_c?.vil?.name != "vaa") return;
+        run.IslandFieldEntry = false;
+        run.ParkAirship(ToranAirshipBerths.Gregminster);
+        // Some cross-village transfers retain the previous field offset.
+        // Keep an already valid Gregminster return on a shuttle round trip.
+        if (GSD1.OldSrcBase.global_work?.fmain_c is { field_apx: 0 } field &&
+            ToranIslandMoorings.IslandFieldOffset(field.map_offsetX, field.map_offsetY))
+            ToranDiscoveryWorld.SetFieldReturn();
+        run.Notify("Your airship is waiting just outside Gregminster's south gate.");
     }
 
     internal static bool IsGuide(GSD1.Event_c driver) =>

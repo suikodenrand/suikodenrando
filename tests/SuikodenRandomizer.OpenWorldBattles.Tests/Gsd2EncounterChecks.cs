@@ -93,33 +93,57 @@ internal static class Gsd2EncounterChecks
             actor.hp == ToranEncounterPlan.Stat(a.hp, Gsd2EncounterPlan.Stats(seed, a.id)[0]) && actor.para[0] == 0 &&
             a.hp == 300 && b.hp == 90 && incoming.item_no == 9, "S2 donor changed source assets, lineup, rewards or balance.");
         Require(Gsd2StoryEncounters.SupplyRow() == sys && sys.yobi[0] == 2, "Native random row lost its one-based index.");
+        Require(Gsd2StoryEncounters.RewardKey(2, actor) == b.id, "Legacy rarity roll changed on a saved seed.");
         sys.yobi[0] = 0;
         Gsd2StoryEncounters.Release(new BattleChapter());
         Require(!handle.Released && !actor.Destroyed, "An unrelated chapter tore down the encounter.");
         Gsd2StoryEncounters.Release(chapter);
         Require(sys.battle_data == bank && actor.Destroyed && handle.Released, "S2 scene left an encounter override alive.");
 
+        run.CampaignRules = new StoryRandomizerRules(OpenWorldFeatures.Enemies | OpenWorldFeatures.DropRarity, false, 1, 1, false,
+            EncounterDifficulty.StoryEnemies, EncounterDifficulty.StoryBosses, SevenSealsDifficulty.Original).Options;
+        sys.yobi[0] = 2;
+        Require(!Gsd2StoryEncounters.Ready(chapter), "New campaign skipped a regular donor.");
+        handle = (AsyncOperationHandle<BATTLE_DATA>)Addressables.LastHandle!;
+        handle.IsDone = true;
+        handle.Result = loaded;
+        handle.Status = AsyncOperationStatus.Succeeded;
+        Require(Gsd2StoryEncounters.Ready(chapter), "New campaign did not finish preparing a regular donor.");
+        var replacement = sys.battle_data!.monster_data[2];
+        Require(replacement.id == b.id && Gsd2StoryEncounters.RewardKey(2, replacement) == a.id &&
+            Gsd2StoryEncounters.RewardKey(1, replacement) == b.id &&
+            Gsd2StoryEncounters.RewardKey(2, new() { id = "unrelated" }) == "unrelated",
+            "New campaign rarity should stay with the original reward slot.");
+        Gsd2StoryEncounters.Release(chapter);
+        Require(Gsd2StoryEncounters.RewardKey(2, b) == b.id && sys.battle_data == bank, "Local reward key survived battle exit.");
+
         run.CampaignRules = new(OpenWorldFeatures.Bosses);
-        bank.id = "boss_rat";
-        row = Formation(1, 1, 0x10000000);
-        bank.monster_party = new[] { row };
+        bank = sys.battle_data = Program.BossFixture("boss_rat");
+        a = bank.monster_data[1];
         sys.yobi[0] = 1;
         rolls = OldSrcBase.Rolls;
         Require(!Gsd2StoryEncounters.Ready(chapter), "Boss address was skipped.");
-        var bossHandle = (AsyncOperationHandle<BATTLE_DATA>)Addressables.LastHandle!;
-        loaded.id = Gsd2EncounterPlan.Boss(seed, bank.id).Bank;
-        loaded.monster_party = new[] { Formation(2, 1, 0x10000000) };
+        loaded = Program.BossFixture(Gsd2EncounterPlan.Boss(seed, bank.id).Bank);
+        var bossHandle = (AsyncOperationHandle<BATTLE_DATA>)Addressables.Handles["gsd2-classic-battle-battle-" + loaded.id];
+        var resource = Program.BossResource(loaded.id);
+        var art = (AsyncOperationHandle<OPD_RES2>)Addressables.Handles["gsd2-classic-boss_res-" + resource];
+        art.Result = new() { name = resource };
+        foreach (string slot in Program.BossSlots(loaded.id)) art.Result.opd_tbl.Add(new() { name = slot });
+        art.IsDone = true;
+        art.Status = AsyncOperationStatus.Succeeded;
+        Require(!Gsd2StoryEncounters.Ready(chapter), "S2 started before its boss definition arrived.");
         bossHandle.Result = loaded;
         bossHandle.IsDone = true;
         bossHandle.Status = AsyncOperationStatus.Succeeded;
         Require(Gsd2StoryEncounters.Ready(chapter) && Gsd2StoryEncounters.SupplyRow() is null &&
             OldSrcBase.Rolls == rolls && sys.yobi[0] == 1 && sys.battle_data!.battle_field_data == loaded.battle_field_data &&
-            sys.battle_data.monster_data[2].hp == a.hp, "Boss lost its field, source difficulty or explicit story row.");
+            sys.battle_data.monster_data[1].hp == a.hp, "Boss lost its field, source difficulty or explicit story row.");
         Gsd2StoryEncounters.Release(chapter);
+        Require(art.Released && bossHandle.Released, "S2 released only one of its boss assets.");
 
         run.CampaignRules = new(OpenWorldFeatures.Bosses | OpenWorldFeatures.BossStats);
         Require(!Gsd2StoryEncounters.Ready(chapter), "Unavailable boss did not start a load.");
-        var timed = (AsyncOperationHandle<BATTLE_DATA>)Addressables.LastHandle!;
+        var timed = (AsyncOperationHandle<BATTLE_DATA>)Addressables.Handles["gsd2-classic-battle-battle-" + loaded.id];
         UnityEngine.Time.realtimeSinceStartupAsDouble += 11;
         Require(Gsd2StoryEncounters.Ready(chapter) && sys.battle_data!.id == bank.id &&
             sys.battle_data.monster_data[1].hp == ToranEncounterPlan.Stat(a.hp, Gsd2EncounterPlan.Stats(seed, a.id)[0]),

@@ -39,6 +39,13 @@ public sealed class Gsd2ShopPlan
 
     public byte Merchandise(byte type, byte item) => _stock.TryGetValue((type, item), out var donor) ? donor : item;
 
+    // Enumerate the planner's eligible keys without exposing writable copies of the groups.
+    public static IEnumerable<(byte Type, byte Item)> EligibleGoods()
+    {
+        foreach (var (type, items) in Groups)
+            foreach (int item in items) yield return ((byte)type, (byte)item);
+    }
+
     public uint Price(int store, int type, int item, uint original)
     {
         if (original == 0 || !_stock.ContainsKey((type, item))) return original;

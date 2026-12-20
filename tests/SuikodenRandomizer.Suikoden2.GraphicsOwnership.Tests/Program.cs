@@ -11,6 +11,7 @@ internal static class Program
     {
         var cases = new (string, Action)[] {
             ("owned loader creates a canonical graph with donor field data", FreshReady),
+            ("player movement view stays separate from NPC, battle and fixed graphics", PlayerGraphics),
             ("steady frames reuse the roster snapshot and changed assignments invalidate readiness immediately", StableRoster),
             ("replacing either native source refreshes the projected and resident graphs", SourceReplacement),
             ("reloading identical native sources reuses the proxy and its leases", RepeatLoads),
@@ -47,8 +48,12 @@ internal static class Program
         var actions = new Il2CppReferenceArray<ACTION_TABLE_DATA>(1);
         actions[0] = new ACTION_TABLE_DATA { action_num = 1, overlay_func_index = 2, action = new Il2CppStructArray<short>(1) };
         actions[0].action[0] = 7;
-        return new P_GRAPH_DATA { chara_id = id, battle_data = new PLAYER_BATTLE { opd_data = new(), action_table = actions },
-            field_data = new PLAYER_FIELD { otyp = 1, opd_data = new() } };
+        return new P_GRAPH_DATA
+        {
+            chara_id = id,
+            battle_data = new PLAYER_BATTLE { opd_data = new(), action_table = actions },
+            field_data = new PLAYER_FIELD { otyp = 1, opd_data = new() }
+        };
     }
     private static (Gsd2Runtime Runtime, UnityEngine.MonoBehaviour Host, PARTY_DATA Party, P_GRAPH_DATA Canonical, P_GRAPH_DATA Donor) Setup(bool auto = true)
     {
@@ -71,8 +76,31 @@ internal static class Program
     {
         var x = Setup(); var proxy = Ready(); True(proxy.Pointer != x.Canonical.Pointer); Eq(28, proxy.chara_id);
         Eq(x.Donor.field_data.opd_data.Pointer, proxy.field_data.opd_data.Pointer);
+        Eq(proxy.Pointer, Gsd2Graphics.SceneGraph(28)!.Pointer);
+        Eq(x.Donor.Pointer, Gsd2Graphics.SceneGraph(22)!.Pointer);
+        True(Gsd2Graphics.SceneGraph(19) == null);
         True(proxy.field_data.Pointer != x.Donor.field_data.Pointer); True(proxy.battle_data.Pointer != x.Donor.battle_data.Pointer);
         Eq(2, Count("Originals")); Eq(1, Count("Proxies")); Eq(0, Count("Loading")); Eq(0, x.Runtime.Failures.Count);
+    }
+    private static void PlayerGraphics()
+    {
+        var x = Setup();
+        x.Runtime.Map.Clear();
+        x.Runtime.Map[1] = 22;
+        x.Runtime.Profile = ("Shuffle", true);
+        var hero = PlayerDataLoader.Assets[1] = Graph(1);
+        x.Party._cha_gra_adrs_graphdata[0] = hero;
+        var view = Gsd2NpcDirectionAdapters.PlayerView = new OPD_DATA();
+        var first = Ready();
+        Eq(view.Pointer, first.field_data.opd_data.Pointer);
+        Eq(x.Donor.field_data.opd_data.Pointer, Gsd2Graphics.NpcFieldOpd(1)!.Pointer);
+        Eq(x.Donor.battle_data.opd_data.Pointer, first.battle_data.opd_data.Pointer);
+        x.Runtime.Profile = ("Fixed", true);
+        x.Runtime.Map = new() { [1] = 22 };
+        var next = Ready();
+        Eq(x.Donor.field_data.opd_data.Pointer, next.field_data.opd_data.Pointer);
+        True(first.Pointer != next.Pointer);
+        Gsd2NpcDirectionAdapters.PlayerView = null;
     }
     private static void StableRoster()
     {

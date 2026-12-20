@@ -99,12 +99,27 @@ public sealed class PARTY_DATA : NativeObject
     public byte field_village_flag = 1, map_no, area_no, vil_no, party_ido_syudan, player_kazu = 1;
     public int x, y;
     public List<byte> member = [255, 255, 255, 255, 255, 255];
+    public List<sbyte> b_chara = [-1, -1, -1, -1, -1, -1];
+    public List<sbyte> narabi_log = [-1, -1, -1, -1, -1, -1];
     public List<short> chara_code = [8, -1, -1, -1, -1, -1];
     public List<sbyte> narabi = [0, -1, -1, -1, -1, -1];
+}
+public sealed record OPD_DATA(int Donor);
+public sealed class PLAYER_FIELD { public OPD_DATA? opd_data; }
+public sealed class AnimeSPRITE(OPD_DATA model, int direction) : NativeObject
+{
+    public readonly OPD_DATA opd_data = model;
+    public readonly int anime_no = direction;
+}
+public static class AnimeSpriteManager
+{
+    public static AnimeSPRITE Create2DAnime(OPD_DATA model, int direction, object? parent, bool first, bool second) =>
+        parent == null && !first && !second ? new(model, direction) : throw new InvalidOperationException("Unexpected event sprite arguments.");
 }
 public sealed class PLAYER_DATA : NativeObject
 {
     public int chara_id;
+    public PLAYER_FIELD? field_data;
     private PLAYER_BASE? _base;
     public PLAYER_BASE player_base
     {
@@ -131,8 +146,11 @@ public sealed class PlayerManager
         return fighter;
     }
 }
+public sealed class SHIRO_DATA { public byte level; }
 public sealed class GAME_WORK : NativeObject
 {
+    public SHIRO_DATA shiro_data = new();
+    public string playerCName = "";
     public int prevgame_step_no, nextgame_step_no;
     public PARTY_DATA party_data = new();
     public BATTLE_DATA battle_data = new();
@@ -151,11 +169,13 @@ public static class OldSrcBase
 public sealed class Pad { public uint PadTrig, PadRTrig; }
 public sealed class Global
 {
+    public Eventdat_c eventdat_c = new();
     public Field fmain_c = new();
     public Village_c village_c = new();
     public PlayerManager player_manager = new();
     public Teventf4_c? teventf4_c = new();
 }
+public sealed class Eventdat_c { public byte eventDoingF; }
 public sealed class Field { public ushort map_offsetX, map_offsetY; public byte field_apx; }
 public sealed class ChapterManager
 {
@@ -167,19 +187,28 @@ public sealed class Village_c
 {
     public VillageWork v_work = new();
     public VillageAsset vil = new();
-    public PARTY_DATA fm_party_data => OldSrcBase.game_work.party_data;
+    public VillageMap mapVillage = new();
+    private PARTY_DATA? _scene;
+    public PARTY_DATA fm_party_data { get => _scene ?? OldSrcBase.game_work.party_data; set => _scene = value; }
     public Human? player;
     public void InitPlayer() { }
 }
 public sealed class Human { public int map_x, map_y; }
 public sealed class Fmain_c { public void fieldInit(int step) { } }
 public static class UIManager { public static bool IsFadeInEnd = true; }
-public sealed class VillageWork { public List<byte> party_chara = new(new byte[6]); }
+public sealed class VillageMap { public List<int> party_member_id = new(); }
+public sealed class VillageWork { public List<short> party_chara = [-1, -1, -1, -1, -1, -1]; }
+public sealed class G1_i_main_c
+{
+    public int g_ikki_no;
+    public List<int> player_id = [0, 6, 8, 8];
+    public void player_initialize() { }
+}
 public sealed class VillageAsset { public string name = ""; public List<EVENT_VL> eventData = new(); }
 public sealed class EVENT_VL : NativeObject { public int mapEventMax; public List<EVENT_WK> eventDat = new(); public void CopyFrom(EVENT_VL source) { } }
 public sealed class BATTLE_DATA : NativeObject { }
 public sealed class EVENT_WK : NativeObject { public byte flag1; public List<byte> eventCom = new(), eventForm = new(), eventPut = new(); }
-public enum EVENT_COMMAND { EVENTFSET = 9, STORYFSET = 22, EVENTFRSET = 41, EVENTBATTLE = 71 }
+public enum EVENT_COMMAND { EVENTFSET = 9, STORYFSET = 22, PADD = 31, EVENTFRSET = 41, JUNBAN = 59, EVENTBATTLE = 71 }
 public sealed class Event_c : NativeObject
 {
     public int eventNo, eventComTMPindex;
@@ -187,6 +216,35 @@ public sealed class Event_c : NativeObject
     public EVENT_WK eventWK = new();
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> eventComTMP = new([]);
     public void GoEventCommand() { }
+    public int BaseLevelChecks;
+    public void base_level_chk() => BaseLevelChecks++;
+    public void AddPartyMember() { }
+    // The original event factory resolves only active residents. A role
+    // missing from the formation cannot supply a field sprite.
+    public AnimeSPRITE? h2DACreateEvent(int role)
+    {
+        var party = OldSrcBase.global_work.village_c.fm_party_data;
+        for (int i = 0; i < party.player_kazu; i++)
+        {
+            var actor = OldSrcBase.game_work.player_data[party.narabi[i]]!;
+            if (actor.chara_id == role && actor.field_data?.opd_data is { } model)
+                return AnimeSpriteManager.Create2DAnime(model, 1, null, false, false);
+        }
+        return null;
+    }
+    public void seiretuPartyMember()
+    {
+        var village = OldSrcBase.global_work.village_c;
+        int count = eventComTMP[eventComTMPindex++];
+        for (int i = 0; i < 6; i++)
+            village.v_work.party_chara[i] = i < count && i < village.fm_party_data.player_kazu
+                ? eventComTMP[eventComTMPindex++] : (short)-1;
+    }
+    public short[] SetPartyHuman()
+    {
+        var village = OldSrcBase.global_work.village_c;
+        return village.v_work.party_chara.Skip(1).Take(village.fm_party_data.player_kazu - 1).ToArray();
+    }
     public void eventItem() { }
     public void set_party_money() { }
     public void eventCommandFunction(EVENT_COMMAND command) { }
@@ -261,6 +319,7 @@ public static class BattleBase
     public static void battle_game_over() { }
     public static void dead_chara(int index) { }
     public static void dead_player(int index) { }
+    public static void SingleRevive_IrekaeFunc(int index) { }
 }
 public sealed class BattleWork : NativeObject
 {
@@ -270,6 +329,7 @@ public sealed class BattleWork : NativeObject
     public List<Battler> p_battle_data = new();
 }
 public sealed class Battler { public PLAYER_DATA? player_data; }
-public sealed class BattlerState { public int dead_flg, hp = 31; }
+public sealed class BattlerState { public int dead_flg, finished_flg, hp = 31; }
+public sealed class BattleChapter { public int Update() => 0; }
 public sealed class FieldChapter { public void Update() { } }
 public sealed class MapChapter { public void Update() { } }

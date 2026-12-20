@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../StarsOfDestiny.Launcher.Tests/ShuffleBindingFixture.cs" Link="ShuffleBindingFixture.cs" />
     <ProjectReference Include="../../src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj" />
   </ItemGroup>
 </Project>

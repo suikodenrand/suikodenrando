@@ -13,7 +13,7 @@ internal sealed partial class MainForm
 
     private Control BuildEncounterDifficulty(string prefix = "world.")
     {
-        if (prefix != "world.") return BuildDifficultyRanges(prefix);
+        bool story = prefix != "world.";
         var page = Grid(1, 2);
         page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -23,20 +23,36 @@ internal sealed partial class MainForm
         {
             var button = Button(profile == SevenSealsDifficulty.Original ? "Original (Default)" : profile.ToString());
             button.AccessibleName = "Select " + profile + " difficulty";
+            if (profile.ToString().Equals(Get(prefix + "Difficulty"), StringComparison.OrdinalIgnoreCase))
+            {
+                button.Tag = "selected-difficulty";
+                button.AccessibleDescription = "Selected for new games";
+            }
             button.Click += (_, _) =>
             {
-                Set("world.Difficulty", profile.ToString());
+                Set(prefix + "Difficulty", profile.ToString());
                 RebuildPages();
             };
             actions.Controls.Add(Tip(button, profile == SevenSealsDifficulty.Custom
-                ? "Use your saved variation switches, regional presets and sliders."
-                : $"Guardians scale with the party. Bosses scale up above party level {OpenWorldOptions.EndgameLevel}. Shuffles and XP options stay unchanged."));
+                ? "Use your saved variation switches, preset ranges and sliders."
+                : story ? "Set the base difficulty. Endgame scaling, shuffles and XP are separate options."
+                : $"Supported bosses scale up above party level {OpenWorldOptions.EndgameLevel}. Shuffles and XP options stay unchanged."));
         }
-        actions.Controls.Add(Check("world.GraduatedExperience", "Graduated XP ceiling"));
-        _difficultyXp = new Label { AutoSize = true, Margin = new Padding(12, 6, 0, 0), Text = ExperienceSummary() };
+        actions.Controls.Add(Check(prefix + "GraduatedExperience", "Graduated XP ceiling"));
+        _difficultyXp = new Label { AutoSize = true, Margin = new Padding(12, 6, 0, 0), Text = ExperienceSummary(prefix) };
         actions.Controls.Add(Tip(_difficultyXp, "Change your XP multiplier under Randomization."));
-        page.Controls.Add(actions, 0, 0);
-        if (_workspace!.CustomDifficulty)
+        bool custom = Get(prefix + "Difficulty").Equals("Custom", StringComparison.OrdinalIgnoreCase);
+        if (story && !custom)
+        {
+            var toggles = SettingsGrid(1, 2);
+            var scaling = CompactCheck(prefix + "EndgameBossScaling", "Endgame boss scaling above party level 60");
+            scaling.Name = "EndgameBossScaling";
+            toggles.Controls.Add(actions, 0, 0);
+            toggles.Controls.Add(scaling, 0, 1);
+            page.Controls.Add(toggles, 0, 0);
+        }
+        else page.Controls.Add(actions, 0, 0);
+        if (custom)
         {
             page.Controls.Add(BuildDifficultyRanges(prefix), 0, 1);
             return page;
@@ -47,19 +63,23 @@ internal sealed partial class MainForm
         summary.Name = "DifficultySummary";
         overview.Controls.Add(summary, 0, 0);
         overview.SetColumnSpan(summary, 2);
-        if (!Enum.TryParse<SevenSealsDifficulty>(Get("world.Difficulty"), true, out var current) ||
+        if (!Enum.TryParse<SevenSealsDifficulty>(Get(prefix + "Difficulty"), true, out var current) ||
             current is not (SevenSealsDifficulty.Original or SevenSealsDifficulty.Hard or SevenSealsDifficulty.Expert))
             summary.Text = "Choose a difficulty for your next campaign.";
         else
         {
             summary.Text = (current == SevenSealsDifficulty.Original ? "Original (Default)" : current.ToString()) +
-                " · New campaigns only. Existing saves keep their rules. Set enemy and boss shuffling under Randomization.";
+                " · New games only. Existing saves keep their rules. HD difficulty is separate. Set shuffling under Randomization.";
             overview.Controls.Add(Description(false), 0, 1);
             overview.Controls.Add(Description(true), 1, 1);
-            ExplainRule(2, $"Above party level {OpenWorldOptions.EndgameLevel}",
-                $"Party level is the median of your living active fighters. Supported bosses gain one level for each party level above {OpenWorldOptions.EndgameLevel}. " +
-                $"They start from {OpenWorldOptions.EndgameLevel} or their original level, whichever is higher. At a median of 61, Hydra rises from 75 to 76. " +
-                "Guardians fight at the median or up to 4 levels higher. Both cap at level 99. HP, DEX, PROT, SPD and LCK grow with level. STR and MAG stay unchanged.");
+            ExplainRule(2, story ? "Optional endgame boss scaling" : $"Above party level {OpenWorldOptions.EndgameLevel}",
+                (story ? "When enabled, supported bosses gain one level per level above a living party median of 60. " :
+                    $"Party level is the median of your living active fighters. Supported bosses gain one level for each party level above {OpenWorldOptions.EndgameLevel}. ") +
+                $"They start from {OpenWorldOptions.EndgameLevel} or their original level, whichever is higher. " +
+                (story ? "At a median of 61, a level 75 boss rises to 76. Scripted exceptions keep their native rules. " :
+                "At a median of 61, Hydra rises from 75 to 76. Guardians fight at the median or up to 4 levels higher. ") +
+                (story ? "Foes cap at level 99. Physical and magical attack stay unchanged." :
+                    "Both cap at level 99. HP, DEX, PROT, SPD and LCK grow with level. STR and MAG stay unchanged."));
         }
         ExplainRule(3, "How the graduated XP ceiling works",
             "Against higher-level enemies, each fighter can earn up to 1,250–2,000 base XP per battle through party level 20. " +
@@ -79,21 +99,27 @@ internal sealed partial class MainForm
 
         Control Description(bool boss)
         {
-            var range = EncounterDifficulty.ProfilePercent(current, boss);
+            var range = EncounterDifficulty.ProfilePercent(current, boss, _workspace!.GetBoolean(prefix + "WiderStats"));
             string percent = range.Minimum == range.Maximum ? $"{range.Minimum}%" : $"{range.Minimum}–{range.Maximum}%";
-            var group = SettingsGroup(boss ? "Bosses and guardians" : "Ordinary enemies and palace guards");
+            var group = SettingsGroup(story ? boss ? "Supported bosses" : "Ordinary enemies" :
+                boss ? "Bosses and guardians" : "Ordinary enemies and palace guards");
             var info = SettingsGrid(1, boss ? 3 : 2);
             info.Controls.Add(SettingsNote(boss
-                ? $"Bosses keep their original levels through party level {OpenWorldOptions.EndgameLevel}. Guardians scale with your party and the seals collected."
+                ? story ? "Bosses keep their original levels unless you enable endgame scaling."
+                    : $"Bosses keep their original levels through party level {OpenWorldOptions.EndgameLevel}. Guardians scale with your party and the seals collected."
                 : "Enemies keep the level of the original encounter. Each opponent brings its own STR and MAG, even when shuffled.", 410));
-            info.Controls.Add(SettingsNote($"{percent} of " + (boss ? "level-adjusted boss or guardian" : "original enemy") +
-                " HP, DEX, PROT, SPD and LCK.", 410));
+            info.Controls.Add(SettingsNote($"{percent} of " + (boss ? "level-adjusted boss" : "original enemy") +
+                (GameId == "s2" ? " HP and non-attack stats." : " HP, DEX, PROT, SPD and LCK."), 410));
             if (boss)
             {
-                string cap = EncounterDifficulty.EndgameBossHpLimit(current).ToString("N0", CultureInfo.InvariantCulture);
-                var limit = SettingsNote($"Above party level {OpenWorldOptions.EndgameLevel}, {current} allows up to {cap} HP.", 410);
+                int maximum = EncounterDifficulty.EndgameBossHpLimit(current);
+                string cap = (GameId == "s2" ? Math.Min(32767, maximum) : maximum).ToString("N0", CultureInfo.InvariantCulture);
+                var limit = SettingsNote(story ? $"With endgame scaling, {current} allows up to {cap} HP." :
+                    $"Above party level {OpenWorldOptions.EndgameLevel}, {current} allows up to {cap} HP.", 410);
                 limit.Name = "EndgameBossHp";
-                info.Controls.Add(Tip(limit, EndgameBossHpTip));
+                info.Controls.Add(Tip(limit, GameId == "s2"
+                    ? "Suikoden II stores combat HP up to 32,767. Use 1× Enemy HP in Suikoden Fix. HD difficulty is separate."
+                    : EndgameBossHpTip));
             }
             group.Controls.Add(info);
             return group;
@@ -120,7 +146,7 @@ internal sealed partial class MainForm
                 story ? new(false, new(1, 75), new(65, 95), new(-9, 3), new(-35, -5)) : EncounterDifficulty.RelaxedEnemies,
                 story ? new(false, new(1, 85), new(70, 95), new(-6, 5), new(-30, -5)) : EncounterDifficulty.RelaxedBosses,
                 "Gentler fights leave room for mistakes."),
-            (story ? "Standard (Default)" : "Standard", EncounterDifficulty.Default(false, story), EncounterDifficulty.Default(true, story),
+            ("Standard", EncounterDifficulty.Default(false, story), EncounterDifficulty.Default(true, story),
                 "Prepare your party and equipment before tougher fights."),
             ("Challenge",
                 story ? new(false, new(1, 99), new(105, 150), new(-2, 12), new(5, 50)) : EncounterDifficulty.ChallengeEnemies,
@@ -190,7 +216,7 @@ internal sealed partial class MainForm
         }
     }
 
-    private string ExperienceSummary() => "Presets keep " + Get("world.ExperienceMultiplier") + "× XP";
+    private string ExperienceSummary(string prefix) => "Presets keep " + Get(prefix + "ExperienceMultiplier") + "× XP";
 
     private void StageDifficulty(string prefix, bool boss, EncounterDifficulty difficulty)
     {
@@ -204,6 +230,10 @@ internal sealed partial class MainForm
         bool story = prefix != "world.";
         string groupName = boss ? "Bosses" : "Ordinary enemies";
         var group = SettingsGroup(groupName);
+        // The group already reserves space for its title. Leave all eight
+        // rows their full height at the smallest supported window size.
+        group.Padding = new Padding(8, 6, 8, 3);
+        group.Margin = new Padding(0, 0, 8, 0);
         var pane = SettingsGrid(1, 4);
         var adaptive = CompactCheck(prefix + EncounterDifficulty.AdaptiveKey(boss), boss ? "Adapt bosses" : "Adapt enemies");
         var vary = CompactCheck(prefix + (boss ? "ShuffleBossStats" : "ShuffleEnemyStats"),
@@ -214,7 +244,7 @@ internal sealed partial class MainForm
         pane.Controls.Add(switches, 0, 0);
         var example = SettingsNote("", 417);
         example.Name = boss ? "BossExample" : "EnemyExample";
-        example.Margin = new Padding(4, 5, 4, 4);
+        example.Margin = new Padding(4, 2, 4, 2);
         pane.Controls.Add(example, 0, 1);
         var details = SettingsNote("", 417);
         pane.Controls.Add(details, 0, 2);

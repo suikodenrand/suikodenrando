@@ -22,7 +22,7 @@ internal enum PanelView { Full, Compact, Hidden }
 public sealed class UnifiedPlugin : BasePlugin
 {
     public const string PluginGuid = "agilen.starsofdestiny";
-    public const string Version = "1.0.4";
+    public const string Version = "1.1.0";
     internal static readonly ActiveGameRouter Router = new();
     internal static readonly GameUiCoordinator Ui = new(Router);
     internal static ManualLogSource HostLog = null!;
@@ -35,6 +35,7 @@ public sealed class UnifiedPlugin : BasePlugin
     public override void Load()
     {
         HostLog = Log;
+        RunRecorder.Start();
         try
         {
             if (ProfileSaveDirectory.PluginsOnly)
@@ -49,11 +50,11 @@ public sealed class UnifiedPlugin : BasePlugin
                     var saves = new Harmony(PluginGuid + ".privateSlots");
                     if (ProfileSaveDirectory.Active) ProfileSaveDirectory.Install(saves);
                     ApplyPatches(saves, new[] { typeof(ToranPrivateSlots) });
-                    Log.LogInfo("Private campaign saves active in " + Paths.BepInExRootPath);
+                    Log.LogInfo("Using separate campaign saves in " + Paths.BepInExRootPath);
                 }
                 catch (Exception error)
                 {
-                    Log.LogError("Cannot isolate playtest saves. Closing the private player. " + error);
+                    Log.LogError("The game will close because campaign saves could not be kept separate. " + error);
                     UnityEngine.Application.Quit(1);
                     return;
                 }
@@ -95,11 +96,16 @@ public sealed class UnifiedPlugin : BasePlugin
             }, "SuikodenRandomizer.Suikoden2Plugin");
             DialogueNative.Install(Config);
             SaveSeedMenu.Install();
+            InstallEnemyDisplay();
+            StoryRuneSlots.Install();
             Observe();
             AddComponent<UnifiedOverlay>();
             Log.LogInfo("Stars of Destiny " + Version + " loaded. F6 cycles the active game's Full, Compact, and Hidden views.");
+#if SOD_PLAYTEST
+            Log.LogInfo("Private playtest P1. Local build based on " + Version + ".");
+#endif
         }
-        catch (Exception error) { Log.LogError(error); }
+        catch (Exception error) { RunRecorder.Fault(error); Log.LogError(error); }
     }
 
     private static ConfigFile LegacyConfig(ActiveGame game) => new(Path.Combine(Paths.ConfigPath,
@@ -126,6 +132,7 @@ public sealed class UnifiedPlugin : BasePlugin
             if (game == ActiveGame.Gsd1) AvatarRuntime.Current = null;
             else Gsd2Runtime.Current = null;
             Ui.Register(new FailedBackend(game, name, error.Message));
+            RunRecorder.Fault(error);
             HostLog.LogError(name + " engine disabled: " + error);
         }
     }
@@ -190,6 +197,7 @@ public sealed class UnifiedPlugin : BasePlugin
             }
             if (current.Generation != before.Generation)
             {
+                RunRecorder.OwnershipChanged();
                 // Outgoing engines invalidate admission/callbacks without touching foreign native state.
                 AvatarRuntime.Current?.SuspendExecution();
                 Gsd2Runtime.Current?.SuspendExecution();
@@ -308,5 +316,16 @@ public sealed class UnifiedPlugin : BasePlugin
         public EngineStatus GetStatus(GameOwnershipToken token) => new("Randomizer unavailable: " + _message, true);
         public void Tick(GameOwnershipToken token) { }
         public void HandleF6(GameOwnershipToken token) { }
+    }
+
+    private static void InstallEnemyDisplay()
+    {
+        var harmony = new Harmony(PluginGuid + ".EnemyList");
+        try { ApplyPatches(harmony, new[] { typeof(BattleEnemyDisplay) }); }
+        catch (Exception error)
+        {
+            try { harmony.UnpatchSelf(); } catch { }
+            HostLog.LogWarning("Enemy list unavailable. " + error.Message);
+        }
     }
 }

@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SuikodenRandomizer.Shared;
+using SuikodenRandomizer.Unified;
 
 internal static class Program
 {
     private static void Main()
     {
         var tests = new (string, Action)[] {
+            ("Fallen pages wrap, shrink and clear without editing the party", FallenPages),
             ("rapid GSD1/None/GSD2/None/GSD1 rejects every previous generation", RapidChanges),
             ("unknown and inexact scene names have no owner", ExactNames),
             ("same-scene observation is stable; explicit invalidation rejects a same-game load callback", Invalidate),
@@ -44,6 +46,20 @@ internal static class Program
         var router = new ActiveGameRouter(); var host = new GameUiCoordinator(router);
         var one = new Backend(ActiveGame.Gsd1, router); var two = new Backend(ActiveGame.Gsd2, router);
         host.Register(one); host.Register(two); return (router, host, one, two);
+    }
+    private static void FallenPages()
+    {
+        int page = -1;
+        string[] names = Enumerable.Range(1, 17).Select(i => $"Fighter {i:D2}").ToArray();
+        string last = FallenRoster.Format(names, ref page);
+        True(page == 2 && last.Contains("Fallen (17)") && last.EndsWith("Fighter 17") && !last.Contains("Fighter 16"));
+        page++;
+        string first = FallenRoster.Format(names, ref page);
+        True(page == 0 && first.Contains("Fighter 01") && first.Contains("Fighter 08") && !first.Contains("Fighter 09"));
+        page = 1;
+        True(!FallenRoster.Format(new[] { "One", "Two" }, ref page).Contains("PgUp") && page == 0);
+        Eq("", FallenRoster.Format(Array.Empty<string>(), ref page));
+        Eq("Fighter 01", names[0]);
     }
     private static void RapidChanges()
     {
@@ -86,7 +102,8 @@ internal static class Program
     {
         var router = new ActiveGameRouter(); var first = router.ObserveScene("GSD1"); var actions = new List<string>();
         Action late = () => router.TryRun(first, () => actions.Add("old"));
-        True(router.TryRun(first, () => {
+        True(router.TryRun(first, () =>
+        {
             actions.Add("start1"); router.ObserveScene(null); late();
             var second = router.ObserveScene("GSD2");
             True(!router.TryRun(first, () => actions.Add("stale nested1")));

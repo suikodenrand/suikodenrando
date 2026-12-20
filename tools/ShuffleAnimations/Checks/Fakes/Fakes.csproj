@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>SuikodenRandomizer</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SOD_PLAYTEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
+    <Compile Include="../../../../src/SuikodenRandomizer.Unified/ShuffleAnimationContext.cs" />
+  </ItemGroup>
+</Project>

@@ -46,6 +46,13 @@ internal static class Program
                 var choice = Array.IndexOf(args, "--open-world-profile") >= 0 ? openWorldProfile :
                     OpenWorldSelection.Read(folder, () => openWorldProfile);
                 var profile = new CampaignProfile(folder, 1, PlayMode.OpenWorld, choice);
+                if (MainForm.PreserveRun(profile))
+                {
+                    // A direct shortcut must give the player the same recovery
+                    // offer before another process can replace the log.
+                    Application.Run(new MainForm(folder, choice, true));
+                    return;
+                }
                 var settings = SettingsWorkspace.LoadProfile(profile);
                 settings.PrepareTreasureSettingsForApply();
                 settings.SaveChanges();

@@ -57,6 +57,7 @@ internal static class ProfileSaveDirectory
     private static readonly string ProfileMarker = Path.Combine(Paths.BepInExRootPath, "StarsOfDestiny.profile");
     internal static readonly bool PluginsOnly = File.Exists(ProfileMarker) && File.ReadAllText(ProfileMarker) is "s1/PluginsOnly" or "s2/PluginsOnly";
     internal static readonly bool Active = File.Exists(ProfileMarker) && !PluginsOnly;
+    internal static readonly bool ToranStart = Active && File.ReadAllText(ProfileMarker) == "s1/PermanentDeath";
     [ThreadStatic] internal static int Depth;
     private static string _root = "";
 

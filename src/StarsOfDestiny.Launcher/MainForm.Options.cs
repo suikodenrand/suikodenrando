@@ -82,7 +82,7 @@ internal sealed partial class MainForm
         right.Controls.Add(services, 0, 0);
 
         var multipliers = SettingsGroup("Battle and reward multipliers");
-        var numbers = SettingsGrid(2, 3);
+        var numbers = SettingsGrid(2, 4);
         var fields = new[] { ("PlayerDamageMultiplier", "Hero dmg."), ("MonsterDamageMultiplier", "Enemy dmg."), ("MonsterHealthMultiplier", "Enemy HP") }
             .Concat(openWorld ? new[] { ("LootMultiplier", "Loot") }
                 : new[] { ("ExperienceMultiplier", "Experience"), ("MoneyMultiplier", "Potch"), ("LootMultiplier", "Loot") }).ToArray();
@@ -93,6 +93,13 @@ internal sealed partial class MainForm
             numbers.Controls.Add(rewards, 0, 2);
             numbers.SetColumnSpan(rewards, 2);
         }
+        var heroDamage = numbers.GetControlFromPosition(0, 0)!.Controls.OfType<NumericUpDown>().Single();
+        var damageWarning = SettingsNote("With Suikoden Fix active, 0× hero damage can make required fights unwinnable. Set Hero dmg. and Enemy dmg. to 1× to restore normal damage.", 385);
+        damageWarning.Name = "ZeroDamageWarning";
+        damageWarning.Visible = heroDamage.Value == 0;
+        heroDamage.ValueChanged += (_, _) => damageWarning.Visible = heroDamage.Value == 0;
+        numbers.Controls.Add(damageWarning, 0, 3);
+        numbers.SetColumnSpan(damageWarning, 2);
         multipliers.Controls.Add(numbers);
         right.Controls.Add(multipliers, 0, 1);
         return page;

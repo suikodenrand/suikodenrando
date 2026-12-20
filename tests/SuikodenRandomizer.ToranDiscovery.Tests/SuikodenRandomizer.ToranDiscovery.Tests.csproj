@@ -57,6 +57,7 @@
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranLandingTerrain*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranAirshipBerths.cs" Link="ToranAirshipBerths.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranAirshipGround.cs" Link="ToranAirshipGround.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryAirship.Boarding.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranIslandMoorings*.cs" Link="%(Filename)%(Extension)" />
     <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
   </ItemGroup>

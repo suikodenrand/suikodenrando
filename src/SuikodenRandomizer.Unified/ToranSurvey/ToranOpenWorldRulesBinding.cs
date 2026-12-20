@@ -22,6 +22,8 @@ internal static class ToranOpenWorldRulesBinding
     private const string RecruitVersion = "s1-open-world-rules-v2";
     private const string OriginalVersion = "s1-open-world-rules-v1";
 
+    private const string ExtrasVersion = "s1-open-world-rules-v13";
+
     internal static OpenWorldOptions Load(string folder, string identity, AvatarShuffleProfile profile, bool matchUnspecifiedLevels = true)
     {
         string[] lines;
@@ -30,6 +32,7 @@ internal static class ToranOpenWorldRulesBinding
         catch (DirectoryNotFoundException) when (profile.ProfileId == AvatarShuffleProfile.ToranDiscoveryProfileId) { return OpenWorldOptions.Legacy; }
         int potch = 1;
         var difficulty = SevenSealsDifficulty.Custom;
+        byte extras = 0;
         if (lines.Length == 0 || lines.Length != (lines[0] switch
         {
             OriginalVersion or RecruitVersion => 6,
@@ -39,8 +42,10 @@ internal static class ToranOpenWorldRulesBinding
             VarietyVersion or SharedXpVersion => 11,
             CampaignVersion or NativeCombatVersion => 12,
             ProfileVersion or EndgameVersion or EndgameHpVersion => 14,
+            ExtrasVersion => 15,
             _ => -1
         }) ||
+            (lines.Length == 15 && (!byte.TryParse(lines[14], NumberStyles.None, CultureInfo.InvariantCulture, out extras) || extras == 0)) ||
             lines[1] != identity || lines[2] != profile.Fingerprint ||
             !ushort.TryParse(lines[3], NumberStyles.None, CultureInfo.InvariantCulture, out ushort flags) ||
             (lines[0] == OriginalVersion && flags > byte.MaxValue) ||
@@ -67,7 +72,8 @@ internal static class ToranOpenWorldRulesBinding
                     nearVanilla: lines.Length >= 12 && lines[11] == "NearVanilla",
                     sevenSealsV9: lines[0] == NativeCombatVersion, sevenSealsV10: lines[0] == ProfileVersion,
                     difficulty: difficulty, graduatedExperience: lines.Length >= 14 && lines[13] == "Graduated",
-                    sevenSealsV11: lines[0] == EndgameVersion, sevenSealsV12: lines[0] == EndgameHpVersion)
+                    sevenSealsV11: lines[0] == EndgameVersion, sevenSealsV12: lines[0] is EndgameHpVersion or ExtrasVersion,
+                    extras: (CampaignExtras)extras)
                 : new OpenWorldOptions((OpenWorldFeatures)flags, mode, xp, levelOneStart: lines[0] != OriginalVersion,
                     potchMultiplier: potch, matchRecruitLevelsToTir: matchLevels);
         }
@@ -96,7 +102,8 @@ internal static class ToranOpenWorldRulesBinding
         Directory.CreateDirectory(directory);
         string filename = Path.Combine(directory, identity + ".txt");
         // Preserve the original rules on all descendants of a pre-level-one save.
-        string version = options.SevenSealsV12 ? EndgameHpVersion : options.SevenSealsV11 ? EndgameVersion :
+        string version = options.Extras != CampaignExtras.None ? ExtrasVersion :
+            options.SevenSealsV12 ? EndgameHpVersion : options.SevenSealsV11 ? EndgameVersion :
             options.SevenSealsV10 ? ProfileVersion : options.SevenSealsV9 ? NativeCombatVersion :
             options.SevenSealsV8 ? CampaignVersion : options.SevenSealsV7 ? SharedXpVersion :
             options.Variety.HasValue ? VarietyVersion :
@@ -112,6 +119,7 @@ internal static class ToranOpenWorldRulesBinding
         if (options.Variety is { } variety) payload += ((int)variety).ToString(CultureInfo.InvariantCulture) + "\n";
         if (options.SevenSealsV8) payload += options.NearVanilla ? "NearVanilla\n" : "Configured\n";
         if (options.SevenSealsV10) payload += options.Difficulty + "\n" + (options.GraduatedExperience ? "Graduated\n" : "Native\n");
+        if (options.Extras != CampaignExtras.None) payload += ((int)options.Extras).ToString(CultureInfo.InvariantCulture) + "\n";
         string temp = filename + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -125,7 +133,7 @@ internal static class ToranOpenWorldRulesBinding
             {
                 // Never rewrite an older binding when the save identity is unchanged.
                 var stored = Load(folder, identity, profile, options.MatchRecruitLevelsToTir);
-                if (stored.SevenSealsV12 != options.SevenSealsV12 || stored.SevenSealsV11 != options.SevenSealsV11 ||
+                if (stored.Extras != options.Extras || stored.SevenSealsV12 != options.SevenSealsV12 || stored.SevenSealsV11 != options.SevenSealsV11 ||
                     stored.SevenSealsV10 != options.SevenSealsV10 || stored.Difficulty != options.Difficulty ||
                     stored.GraduatedExperience != options.GraduatedExperience || stored.SevenSealsV9 != options.SevenSealsV9 ||
                     stored.SevenSealsV8 != options.SevenSealsV8 || stored.NearVanilla != options.NearVanilla ||

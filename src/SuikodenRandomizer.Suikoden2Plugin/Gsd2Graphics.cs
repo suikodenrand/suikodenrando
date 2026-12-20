@@ -11,8 +11,13 @@ using UnityEngine;
 namespace SuikodenRandomizer.Suikoden2Plugin;
 
 /// <summary>Original loader leases and detached graph assets; cache and story IDs stay native.</summary>
-internal static class Gsd2Graphics
+internal static partial class Gsd2Graphics
 {
+    static partial void IncludeStoryGraphs(HashSet<int> required);
+    internal static GSD2.P_GRAPH_DATA? SceneGraph(int role) =>
+        !IsReady || LoadingRaw ? null : Proxies.TryGetValue(role, out var donor) ? donor :
+        Originals.TryGetValue(role, out var native) ? native : null;
+
     [ThreadStatic] private static int _rawDepth;
     private static MonoBehaviour? _host;
     private static Gsd2Runtime? _session;
@@ -30,13 +35,18 @@ internal static class Gsd2Graphics
     // Native renderers may retain graph references after a campaign is retired.
     // Retain each source and each detached projection once across campaign loads.
     private static readonly Dictionary<IntPtr, GSD2.P_GRAPH_DATA> LeasedGraphs = new();
-    private static readonly Dictionary<(IntPtr Canonical, IntPtr Donor), GSD2.P_GRAPH_DATA> CachedProxies = new();
+    private static readonly Dictionary<(IntPtr Canonical, IntPtr Donor, IntPtr Walk), GSD2.P_GRAPH_DATA> CachedProxies = new();
 
     internal static bool IsReady => _ready && ReferenceEquals(_session, Gsd2Runtime.Current)
         && _session?.TablesReady == true && ReferenceEquals(_preparedMap, _session.Assignments);
     internal static Func<bool> PreserveRawResourceIds { get; set; } = () => false;
     internal static bool LoadingRaw => _rawDepth != 0 || PreserveRawResourceIds();
     internal static void Initialize(MonoBehaviour host) => _host = host ?? throw new ArgumentNullException(nameof(host));
+
+    // MACHICON.syuopd[0] must be the very same bank as the active hero
+    // projection. NPC views can be detached from that bank for custom donors.
+    internal static global::OPD_DATA? ProjectedHeroWalk() =>
+        !LoadingRaw && IsReady && Proxies.TryGetValue(1, out var hero) ? hero.field_data?.opd_data : null;
 
     // NPC factories receive a scene-local OPD rather than a party graph. Read
     // the already-prepared canonical proxy to avoid applying a permutation twice.
@@ -48,6 +58,9 @@ internal static class Gsd2Graphics
         if (!Proxies.TryGetValue(canonical, out var proxy)) return null;
         var source = proxy.field_data?.opd_data;
         int donor = runtime.MapDisplayId(canonical);
+        // The player has extra rows. NPC factories still receive the original
+        // four-direction donor or its independently verified NPC adapter.
+        if (canonical == 1 && Originals.TryGetValue(donor, out var original)) source = original.field_data?.opd_data;
         return Gsd2NpcDirectionAdapters.IsSupportedDonor(donor)
             ? Gsd2NpcDirectionAdapters.Find(donor, source) : source;
     }
@@ -74,6 +87,7 @@ internal static class Gsd2Graphics
             if (_host is null) throw new InvalidOperationException("Avatar graphics coroutine host is unavailable.");
             var required = new HashSet<int>(assignments.Select(pair => pair.Key));
             required.UnionWith(assignments.Select(pair => pair.Value));
+            IncludeStoryGraphs(required);
             foreach (int id in required.OrderBy(id => id))
             {
                 if (Originals.ContainsKey(id) || Loading.ContainsKey(id)) continue;
@@ -93,10 +107,13 @@ internal static class Gsd2Graphics
             {
                 var canonical = Originals[assignment.Key];
                 var donor = Originals[assignment.Value];
-                var sources = (canonical.Pointer, donor.Pointer);
+                var walk = donor.field_data.opd_data;
+                if (assignment.Key == 1 && runtime.Profile is { Mode: "Shuffle", IncludesProtagonist: true })
+                    walk = Gsd2NpcDirectionAdapters.PlayerWalk(walk) ?? walk;
+                var sources = (canonical.Pointer, donor.Pointer, walk.Pointer);
                 if (!CachedProxies.TryGetValue(sources, out var proxy))
                 {
-                    proxy = CreateProxy(canonical, donor);
+                    proxy = CreateProxy(canonical, donor, walk);
                     CachedProxies.Add(sources, proxy);
                 }
                 next.Add(assignment.Key, proxy);
@@ -276,7 +293,7 @@ internal static class Gsd2Graphics
     internal static bool MustRetainResource(UnityEngine.Object? resource)
     {
         if (resource is null) return false;
-        if (LeasedOpdPointers.Contains(resource.Pointer)) return true;
+        if (LeasedOpdPointers.Contains(resource.Pointer) || Gsd2NpcDirectionAdapters.IsPlayerResource(resource.Pointer)) return true;
         var graph = resource.TryCast<GSD2.P_GRAPH_DATA>();
         return graph is not null && MustRetain(graph);
     }
@@ -291,11 +308,17 @@ internal static class Gsd2Graphics
         yield return hero.opd_data3; yield return hero.opd_data4; yield return hero.opd_data4_hd;
     }
 
-    private static GSD2.P_GRAPH_DATA CreateProxy(GSD2.P_GRAPH_DATA canonical, GSD2.P_GRAPH_DATA donor)
+    private static GSD2.P_GRAPH_DATA CreateProxy(GSD2.P_GRAPH_DATA canonical, GSD2.P_GRAPH_DATA donor, global::OPD_DATA walk)
     {
         var battle = CloneBattle(donor.battle_data);
-        var field = new GSD2.PLAYER_FIELD { otyp = donor.field_data.otyp, dummy0 = donor.field_data.dummy0,
-            dummy1 = donor.field_data.dummy1, dummy2 = donor.field_data.dummy2, opd_data = donor.field_data.opd_data };
+        var field = new GSD2.PLAYER_FIELD
+        {
+            otyp = donor.field_data.otyp,
+            dummy0 = donor.field_data.dummy0,
+            dummy1 = donor.field_data.dummy1,
+            dummy2 = donor.field_data.dummy2,
+            opd_data = walk
+        };
         // Keep SHU_GRAPH_DATA's extra OPDs if either side needs that subtype.
         var basis = donor.TryCast<GSD2.SHU_GRAPH_DATA>() is not null ? donor : canonical;
         UnityEngine.Object? allocated = null;
@@ -333,17 +356,27 @@ internal static class Gsd2Graphics
             for (int word = 0; word < words.Count; word++) copy[word] = words[word];
             table[index] = new GSD2.ACTION_TABLE_DATA { action = copy, action_num = action.action_num, overlay_func_index = action.overlay_func_index };
         }
-        return new GSD2.PLAYER_BATTLE { action_table = table, opd_data = source.opd_data,
-            tokitama_data = source.tokitama_data, tokitama_prob = source.tokitama_prob,
-            shadow_offset_x = source.shadow_offset_x, shadow_offset_y = source.shadow_offset_y,
-            victory_action_no = source.victory_action_no, data1 = source.data1, data2 = source.data2, data3 = source.data3 };
+        return new GSD2.PLAYER_BATTLE
+        {
+            action_table = table,
+            opd_data = source.opd_data,
+            tokitama_data = source.tokitama_data,
+            tokitama_prob = source.tokitama_prob,
+            shadow_offset_x = source.shadow_offset_x,
+            shadow_offset_y = source.shadow_offset_y,
+            victory_action_no = source.victory_action_no,
+            data1 = source.data1,
+            data2 = source.data2,
+            data3 = source.data3
+        };
     }
 }
 
 [HarmonyPatch(typeof(GSD2.PlayerDataLoader), "GetData", new Type[] { typeof(int), typeof(bool) })]
 internal static class Gsd2GetGraphPatch
 {
-    [HarmonyPostfix] private static void Postfix(int __0, bool __1, ref GSD2.P_GRAPH_DATA? __result)
+    [HarmonyPostfix]
+    private static void Postfix(int __0, bool __1, ref GSD2.P_GRAPH_DATA? __result)
     {
         try { __result = Gsd2Graphics.Project(__0, __1, __result); }
         catch (Exception error) { Gsd2Runtime.Current?.Fail("S2 graph lookup failed: " + error.Message); throw; }
@@ -352,13 +385,15 @@ internal static class Gsd2GetGraphPatch
 [HarmonyPatch(typeof(GSD2.PlayerDataLoader), "LoadPlayerData")]
 internal static class Gsd2LoadGraphCallbackPatch
 {
-    [HarmonyPrefix] private static void Prefix(int __0, bool __1, ref Il2CppSystem.Action<GSD2.P_GRAPH_DATA> __2) =>
+    [HarmonyPrefix]
+    private static void Prefix(int __0, bool __1, ref Il2CppSystem.Action<GSD2.P_GRAPH_DATA> __2) =>
         Gsd2Graphics.WrapCallback(__0, __1, ref __2);
 }
 [HarmonyPatch(typeof(GSD2.PlayerDataLoader), "get_IsLoadEnd")]
 internal static class Gsd2GraphCompletionPatch
 {
-    [HarmonyPostfix] private static void Postfix(ref bool __result)
+    [HarmonyPostfix]
+    private static void Postfix(ref bool __result)
     {
         if (Gsd2Runtime.Current?.TablesReady == true && !Gsd2Graphics.IsReady) __result = false;
     }

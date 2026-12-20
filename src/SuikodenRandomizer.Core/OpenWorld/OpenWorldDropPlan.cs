@@ -42,7 +42,9 @@ public sealed class OpenWorldDropPlan
         var rates = shuffleRarity ? new SeededShuffle("s1.openworld.enemy-rarity.v1." + monster, _seed) : null;
         for (int i = 0; i < pairs.Length; i += 2)
         {
-            if (pairs[i] == 0 || pairs[i + 1] == 0) continue;
+            // This slot is selected before the native roll modulo 100.
+            // A forced reward must not enter either shuffle or consume a draw.
+            if (pairs[i] == 0 || pairs[i + 1] is 0 or >= 100) continue;
             if (shuffleItems && _replacement[pairs[i]] != 0) pairs[i] = _replacement[pairs[i]];
             if (_reusableTalisman && pairs[i] == 73) pairs[i] = 72;
             if (rates is null) continue;

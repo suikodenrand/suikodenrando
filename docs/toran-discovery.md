@@ -20,7 +20,7 @@ In Open World, the flight skips the original prologue staging scripts when the c
 
 The native Suiko Map is available from your first trip onto the overworld, including on existing Open World saves. It works on foot and during flight without using a Party Items slot. Approaching the western entrance of the Great Forest from either overlapping region now loads the same village and music.
 
-Select **Continuous world** under **Open World → Airship map** to fly over the wrapping world in HD graphics. Select **Continuous (sharper)** to stream terrain at 32 pixels per tile. The 16-pixel map remains visible as terrain loads. The option applies to existing saves the next time the game starts.
+**Open World → Airship map** defaults to **Continuous world** for new profiles and profiles with no map choice. Both older Continuous options now stream the sharper terrain at 32 pixels per tile in HD. A lower-detail view fills in while terrain loads. If you chose **Original overworld**, you keep the regional maps. A save made in continuous flight keeps its position until you land, then your chosen map applies on the next takeoff.
 
 Walk up to the airship and tap **X** on an Xbox controller, **Square** on a PlayStation controller, or **V** on the default keyboard layout. You can tap as you finish the step beside it and keep holding your direction. Steer in any of the eight directions. You can fly straight over water, mountains, towns and checkpoints.
 
@@ -106,6 +106,8 @@ Add 1,000 to a fighter's ceiling for every level below the median. At median lev
 **Custom** retains the earlier regional presets, variation switches and advanced sliders. An older exported preset with difficulty ranges loads as Custom. Saved v9 campaigns keep native XP without a ceiling. Saved v7 and v8 campaigns retain the six-way split.
 
 ## The Seven Seals
+
+Bosses and seal guardians resist Soul Eater’s instant kills, **Finger of Death** and **Hell**. Use **Black Shadow** or **Final Judgment** to deal damage. A regular Clay Doll can still fall to an instant kill.
 
 Three seals lie in chests in three different areas. New runs draw from 88 chests across 19 destinations. Keepers and the Pirates' Fortress can hold the other four seals. The seed places the keepers across towns, trails and dungeons. They leave local NPCs in place and never share a room with a new recruit.
 

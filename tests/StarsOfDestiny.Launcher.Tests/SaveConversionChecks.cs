@@ -130,7 +130,7 @@ internal static class SaveConversionChecks
         }
     }
 
-    private static string SyntheticS2Save() => JsonSerializer.Serialize(new
+    internal static string SyntheticS2Save() => JsonSerializer.Serialize(new
     {
         date_time_now = "2026/01/01 1:00:00",
         game_data = new { bozu_name = "Fixture", area_no = 0, town_no = 0, map_no = 0 },
@@ -139,7 +139,7 @@ internal static class SaveConversionChecks
         event_flag = Array.Empty<int>()
     });
 
-    private static string SyntheticSave() => JsonSerializer.Serialize(new
+    internal static string SyntheticSave() => JsonSerializer.Serialize(new
     {
         playerName = "Test",
         playerCName = "Fixture",

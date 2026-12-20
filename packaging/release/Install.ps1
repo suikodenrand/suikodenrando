@@ -280,7 +280,7 @@ function Read-PackageManifest {
         throw 'The package manifest is missing or invalid. Run the complete setup executable again.'
     }
     $manifest = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-    if ($manifest.schema -ne 'stars-full-package-v1' -or $manifest.packageVersion -ne '1.0.4' -or
+    if ($manifest.schema -ne 'stars-full-package-v1' -or $manifest.packageVersion -ne '1.1.0' -or
         $manifest.gameAssemblySha256 -notmatch '^[0-9a-fA-F]{64}$' -or -not $manifest.files) {
         throw 'The package manifest is missing or invalid. Run the complete setup executable again.'
     }
@@ -715,7 +715,7 @@ try {
         Assert-GameBuild $assembly $expectedGameHash
         $payload = @(Get-PayloadFiles $manifest)
         $plan = @(Get-InstallPlan $payload $folder)
-        Write-Host 'Required components: BepInEx, combined randomizer 1.0.4, launcher, and Suikoden Fix.'
+        Write-Host 'Required components: BepInEx, combined randomizer 1.1.0, launcher, and Suikoden Fix.'
         Write-Host 'Existing settings are preserved. Fresh settings start with chest shuffle disabled.'
     }
     $loaderCount = @($plan | Where-Object { $_.Target -match '^(?:dotnet|BepInEx\\core)\\' -or $_.Target -in @('winhttp.dll','doorstop_config.ini','.doorstop_version','changelog.txt') }).Count
@@ -760,7 +760,7 @@ try {
             Write-Host 'Recovery complete. Previous loader and plugin binaries for the old game build remain in their backups.'
         } elseif ($RestoreTransaction) { Write-Host 'Previous installation files restored.' }
         elseif ($Mode -eq 'Repair') { Write-Host 'Stars of Destiny repaired.' }
-        else { Write-Host 'Stars of Destiny 1.0.4 installed.' }
+        else { Write-Host 'Stars of Destiny 1.1.0 installed.' }
         Write-Host "Undo this transaction using StarsOfDestiny Setup\Restore.cmd -TransactionPath `"$transaction`""
     }
     if ($Mode -eq 'Repair' -and -not $NonInteractive) {

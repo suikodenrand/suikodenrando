@@ -6,6 +6,7 @@ using StarsOfDestiny.Dialogue;
 using SuikodenRandomizer.AvatarPlugin;
 using SuikodenRandomizer.Core;
 using SuikodenRandomizer.Core.Avatars;
+using SuikodenRandomizer.Core.Discovery;
 using SuikodenRandomizer.Core.Recording;
 using Meeting = SuikodenRandomizer.AvatarPlugin.ToranDiscoveryAutomaticRecruits;
 using Site = SuikodenRandomizer.AvatarPlugin.ToranWorldSites.RecruitSite;
@@ -384,6 +385,60 @@ internal static class ToranAutomaticRecruitTests
         }
     }
 
+    private static void CheckSmithMeetings(Dictionary<(string, int), EVENT_VL> rooms)
+    {
+        ToranCampaign Start(string seed, int mask)
+        {
+            ToranOpenParty.Recruited.Clear();
+            ToranOpenParty.Lost.Clear();
+            var game = OldSrcBase.game_work = new GAME_WORK();
+            OldSrcBase.global_work.village_c.fm_party_data = game.party_data;
+            var run = ToranCampaign.Current = new ToranCampaign(seed, mask, SealTravel.Free, true, true) { OpenWorld = true, AwaitingStart = false };
+            var profile = run.Runtime.Profile = AvatarShuffleProfile.CreateOpenWorld(seed, true);
+            ToranDiscoveryWorld.SetStartingParty(run, game, profile.GetOpenWorldStartingRoles());
+            return run;
+        }
+
+        foreach (int mask in new[] { 0, 4, 63, 127 })
+        {
+            var run = Start("200794a39a", mask);
+            var site = run.RecruitSites.Single(s => s.Role == 71);
+            var garan = ToranPassageTests.Visit("vb4", 0, rooms[("vb4", 0)]);
+            Check(run.Runtime.Profile!.GetDonor(71) == 70 && site.Late && run.Runtime.Error is null &&
+                garan.eventDat.Any(a => a.image == 71 && a.x == 4 && a.y == 36) == (mask == 127),
+                $"Maas's Garan invitation disagrees with the spoiler at mask {mask}.");
+        }
+        foreach (var (seed, town, map, x, y, smith) in new[] { ("644804", "ve1", 4, 33, 11, 39), ("79435", "vb4", 0, 19, 34, 12) })
+        {
+            var run = Start(seed, 0);
+            var profile = run.Runtime.Profile!;
+            var game = OldSrcBase.game_work;
+            var site = run.RecruitSites.Single(s => profile.GetDonor(s.Role) == 69);
+            var visit = ToranPassageTests.Visit(town, map, rooms[(town, map)]);
+            var actor = visit.eventDat[site.Event];
+            Check(!site.Late && actor.x == x && actor.y == y && actor.image == site.Role && profile.GetDonor(72) == smith &&
+                game.party_data.chara_code.Skip(1).Take(2).Select(r => profile.GetDonor(r)).Order().SequenceEqual(new[] { 5, 70 }),
+                $"The early three-smith route changed for {seed}.");
+            var driver = Talk(site, actor);
+            driver.eventComTMPindex = Meeting.GrantOperand;
+            Check(ToranDiscoveryRecruit.Prefix(driver, out var grant) && grant?.Meeting == driver, "Missing Meese grant.");
+            game.member_flag[site.Role] = 9;
+            ToranDiscoveryRecruit.Postfix(grant);
+            var shop = ToranPassageTests.Visit("ve1", 4, rooms[("ve1", 4)]).eventDat;
+            var gate = shop[0].eventForm;
+            Check(new[] { 4, 6, 8 }.Select(i => profile.GetDonor(gate[i])).SequenceEqual(new[] { 70, 69, 5 }) &&
+                new[] { 4, 6, 8 }.All(i => game.member_flag[gate[i]] == 9) &&
+                shop[2].eventCom.SequenceEqual(rooms[("ve1", 4)].eventDat[2].eventCom),
+                $"The original smith is not available with the recruited trio on {seed}.");
+            // Simulate the native recruitment result, then return through the normal room loader.
+            game.member_flag[72] = 9;
+            shop = ToranPassageTests.Visit("ve1", 4, rooms[("ve1", 4)]).eventDat;
+            Check(run.Runtime.Error is null && shop[2].x == 30 && shop[2].y == 28 &&
+                shop[2].eventCom is [11, 1, 4, 0, 4, 2, 12, 67, 3, 3, 253, 253], $"Missing replacement smith on {seed}.");
+        }
+        Console.WriteLine("SOD-013 / SOD-019 passed Garan timing and the two early smith routes in original rooms.");
+    }
+
     internal static void CheckOriginalRooms(Dictionary<(string, int), EVENT_VL> rooms)
     {
         var previousGame = OldSrcBase.game_work;
@@ -392,6 +447,7 @@ internal static class ToranAutomaticRecruitTests
         var previousParty = village.fm_party_data;
         try
         {
+            CheckSmithMeetings(rooms);
             var game = OldSrcBase.game_work = new GAME_WORK();
             village.fm_party_data = game.party_data;
             var run = ToranCampaign.Current = new ToranCampaign(sealProgress: 127) { OpenWorld = true };

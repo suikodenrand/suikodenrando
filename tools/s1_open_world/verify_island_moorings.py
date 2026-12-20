@@ -1,4 +1,4 @@
-"""Verify the airship's island moorings against a supported HD install.
+"""Verify boat moorings, Black's return flight and shared road crossings.
 
     python verify_island_moorings.py --game "<Steam game folder>"
 
@@ -6,15 +6,18 @@ Add --write to regenerate the C# tile masks. Requires UnityPy and NumPy.
 """
 
 import argparse
+import base64
 import hashlib
 from pathlib import Path
+import re
 import warnings
+import zlib
 
 import numpy as np
 import UnityPy
 
 from native_audit import require
-from verify_landing_terrain import CHARTS, GAME_HASH, HEIGHT, ROOT, WIDTH, read_bundle
+from verify_landing_terrain import CHARTS, ENTRANCES, GAME_HASH, HEIGHT, ROOT, WIDTH, read_bundle
 
 TARGET = ROOT / "src/SuikodenRandomizer.Unified/ToranSurvey/ToranIslandMooringsData.cs"
 # Sailing chart, native boat release and a tile on the same island in each
@@ -28,7 +31,7 @@ CARDINALS = ((-1, 0), (1, 0), (0, -1), (0, 1))
 NEIGHBORS = tuple((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
 
 
-def component(mask, start):
+def component(mask, start, directions=CARDINALS):
     visited = set()
     pending = [start]
     while pending:
@@ -36,8 +39,73 @@ def component(mask, start):
         if (x, y) in visited or not (0 <= x < WIDTH and 0 <= y < HEIGHT) or not mask[y, x]:
             continue
         visited.add((x, y))
-        pending.extend((x + dx, y + dy) for dx, dy in CARDINALS)
+        pending.extend((x + dx, y + dy) for dx, dy in directions)
     return visited
+
+
+def foot(tiles, thresholds, area):
+    native = tiles[area]
+    walkable = native >= thresholds[area]
+    if area in (0, 11):
+        walkable |= (native == 76) | (native == 161)
+    return walkable
+
+
+def road_crossings(lines, tiles, thresholds):
+    # Use the same verified HD landing exclusions as the runtime. A tile can
+    # be legal for walking but hidden by trees or scenery on the other chart.
+    source = TARGET.with_name("ToranLandingTerrainData.cs").read_text(encoding="utf-8")
+    packed = base64.b64decode("".join(re.findall(r'"([A-Za-z0-9+/=]+)"', source)))
+    data = zlib.decompress(packed, -15)
+    size = (WIDTH * HEIGHT + 7) // 8
+    stride = 42 + 2 * size
+    require(len(data) == len(CHARTS) * stride, "Unrecognized landing data")
+
+    def open_at(area, x, y, visible=False):
+        if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
+            return False
+        i = y * WIDTH + x
+        return data[area * stride + 42 + (0 if visible else size) + i // 8] & (1 << (i % 8))
+
+    def paths(area):
+        walkable = foot(tiles, thresholds, area)
+        for x, y in ENTRANCES[CHARTS[area]]:
+            walkable[y:y + 2, x:x + 2] = False
+        return walkable
+
+    # Native MAPINFO entrance, road exit (VILLAGEOUT FB, less 5,1), and
+    # chart displacement. Exclude paths passing through another entrance.
+    roads = (
+        ("Teien", 9, (39, 95), 3, (106, 50), (69, -48)),
+        ("Kaku", 9, (115, 73), 1, (66, 31), (-50, -40)),
+        ("Great Forest", 2, (36, 16), 1, (81, 84), (45, 66)),
+        ("Garan", 1, (16, 61), 3, (124, 53), (119, -8)),
+    )
+    lines.extend(["", "    // Bits 0 to 8 are legal road approaches, NW to SE, including the center.",
+                  "    private static readonly System.Collections.Generic.Dictionary<(ToranAirshipBerth Berth, int Road), int> Crossings = new()",
+                  "    {"])
+    for name, area, (u, v), road, release, (dx, dy) in roads:
+        require((u, v) in ENTRANCES[CHARTS[area]], f"Unknown entrance to {name}")
+        original = paths(area)
+        source_cells = set()
+        for i in range(u - 1, u + 3):
+            for j in range(v - 1, v + 3):
+                if (i, j) not in source_cells:
+                    source_cells.update(component(original, (i, j)))
+        destination = component(paths(road), release)
+        require(bool(destination), f"No road out of {name}")
+        lines.append(f"        // {name}")
+        for x, y in sorted(source_cells):
+            if not open_at(area, x, y) or open_at(road, x + dx, y + dy, visible=True):
+                continue
+            mask = 0
+            for bit in range(9):
+                i, j = x + dx + bit % 3 - 1, y + dy + bit // 3 - 1
+                if (i, j) in destination and open_at(road, i, j):
+                    mask |= 1 << bit
+            if mask:
+                lines.append(f"        [(new({area}, {x}, {y}), {road})] = 0x{mask:x},")
+    lines.append("    };")
 
 
 def tile_mask(area, cells):
@@ -61,11 +129,7 @@ def render(tiles, thresholds):
     for name, sailing_area, release, seeds in PORTS:
         shores = {}
         for area, seed in seeds.items():
-            native = tiles[area]
-            walkable = native >= thresholds[area]
-            if area in (0, 11):
-                walkable |= (native == 76) | (native == 161)
-            shores[area] = component(walkable, seed)
+            shores[area] = component(foot(tiles, thresholds, area), seed)
         # Only ordinary water connected to the native departure is sailable here.
         water = component(tiles[sailing_area] <= 20, release)
         require(release in water, f"Native boat release at {name} is not ordinary water")
@@ -85,7 +149,15 @@ def render(tiles, thresholds):
         for area, cells in shores.items():
             lines.append(f"                {tile_mask(area, cells)},")
         lines.extend(["            }),"])
-    lines.extend(["    };", "}", ""])
+    # Both Gregminster aliases have the same isolated island. Allow diagonal
+    # movement here so the narrow northern tip remains recoverable.
+    island = component(foot(tiles, thresholds, 0), (82, 8), NEIGHBORS)
+    require(len(island) == 106 and island == component(foot(tiles, thresholds, 11), (82, 8), NEIGHBORS),
+            "Unexpected Magician's Island footprint")
+    lines.extend(["    };", "", "    private static readonly TileMask MagiciansIsland =",
+                  f"        {tile_mask(0, island)};"])
+    road_crossings(lines, tiles, thresholds)
+    lines.extend(["}", ""])
     return "\n".join(lines)
 
 
@@ -111,7 +183,7 @@ def main():
         TARGET.write_text(expected, encoding="utf-8", newline="\n")
     else:
         require(TARGET.read_text(encoding="utf-8") == expected, "Island moorings differ from installed game data")
-    print(f"Checked {len(PORTS)} island moorings")
+    print(f"Checked {len(PORTS)} boat moorings, Magician's Island and four shared road crossings")
 
 
 if __name__ == "__main__":

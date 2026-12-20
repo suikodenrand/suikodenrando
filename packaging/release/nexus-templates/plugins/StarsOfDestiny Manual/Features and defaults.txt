@@ -19,9 +19,10 @@ Life to switch any option off or disable the group.
 
 BOTH GAMES
 Choose Shuffle or Nuzlocke in the launcher. Suikoden I also offers
-Open World - Seven Seals. Airship map defaults to Original overworld.
-Choose Continuous world for a wrapping HD map. If you saved in midair on
-the continuous map, land and board again to use Original overworld.
+Open World - Seven Seals. Airship map defaults to Continuous world.
+Both older Continuous choices now use the sharper wrapping map in HD.
+Original overworld keeps regional maps. If you saved in continuous flight,
+land and board again to switch to Original overworld.
 Story campaigns keep their normal recruitment
 conditions and offer quick starts.
 Names, portraits, party and battle appearance follow replacements. Supported

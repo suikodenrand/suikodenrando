@@ -41,7 +41,7 @@ internal static class ToranRecruitLoadout
         if (options.ShuffleRecruitEquipment)
             RollEquipment(seed, fighterId, bag, donor);
         if (options.ShuffleRecruitItems)
-            ToranRecruitRolls.Supplies(seed, fighterId, bag, SupplyUses, reusableTalisman);
+            ToranRecruitRolls.Supplies(seed, fighterId, bag, SupplyUses, reusableTalisman, options.ExpandedRecruitItems);
         if (reusableTalisman) ToranRecruitRolls.RemoveTalisman(bag, SupplyUses);
         target.item = JoiningEquipmentNative.NativeItems(bag);
         target.item_kazu = bag.Count;
@@ -82,6 +82,9 @@ internal static class ToranRecruitLoadout
 
     private static byte SupplyUses(ushort id)
     {
+        // Loose elemental pieces have no consumable charges. Their native
+        // item definitions and inventory records use zero in this field.
+        if (id is >= 57 and <= 61) return 0;
         var definition = GSD1.G_item_c_data.item_data_table[id]?.TryCast<GSD1.ITEM_DATA>() ??
             throw new InvalidOperationException("Missing recruit supply definition " + id + ".");
         return definition.times;

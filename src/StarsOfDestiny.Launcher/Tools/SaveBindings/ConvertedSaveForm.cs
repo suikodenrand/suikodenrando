@@ -54,7 +54,7 @@ internal sealed class ConvertedSaveForm : Form
     private readonly Label _state = Note("");
     private readonly Label _slotInfo = Note("");
     private readonly Button _preview = Button("Preview rebuild");
-    private readonly Button _apply = Button("Create rebuilt test save");
+    private readonly Button _apply = Button("Create rebuilt save");
     private readonly CheckBox _replaceExisting = new() { Text = "Replace occupied destination (back up first)", AutoSize = true, Margin = new Padding(3, 7, 12, 3) };
     private readonly Button _nextEmpty = Button("Find unsaved slot");
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
@@ -257,9 +257,12 @@ internal sealed class ConvertedSaveForm : Form
     {
         if (_save is null || string.IsNullOrWhiteSpace(_destination.Text)) return;
         BindingDocument? current = null;
+        string root = VanillaBindingPlan.ResolveConfigRoot(_destination.Text);
+        // Do this outside the optional seed lookup. A matching campaign
+        // record must never be treated as an unbound vanilla import.
+        SaveConversionScope.CheckSource(_save, root);
         try
         {
-            string root = VanillaBindingPlan.ResolveConfigRoot(_destination.Text);
             string binding = _save.Game == BindingGame.SuikodenI
                 ? Path.Combine(root, "avatar-shuffle", "save-bindings", _save.SaveIdentity + ".json")
                 : Path.Combine(root, "gsd2-campaigns", _save.SaveIdentity + ".json");
@@ -397,7 +400,7 @@ internal sealed class ConvertedSaveForm : Form
                     _weapons.Rows[weaponRow].DefaultCellStyle.BackColor = Color.FromArgb(225, 244, 226);
             }
             _notes.Text = (plan.IsReplacement ? "Destination file: " + Path.GetFileName(plan.OutputPath) + ". Its existing save and decoded overrides will be backed up before replacement."
-                : "New test file: " + Path.GetFileName(plan.OutputPath) + ". Load this new slot after creating it.")
+                : "New save: " + Path.GetFileName(plan.OutputPath) + ". Load this new slot after creating it.")
                 + Environment.NewLine + "Level and EXP are kept. Stats, weapon identity and attack range follow the replacement. Valid saved sharpening levels, equipment, runes, items and progress are retained."
                 + Environment.NewLine + string.Join(Environment.NewLine, rebuilt.Notes)
                 + Environment.NewLine + "Destination native file: " + plan.OutputPath
@@ -439,7 +442,7 @@ internal sealed class ConvertedSaveForm : Form
         _preview.Enabled = _save is not null && _slotLayoutError is null && !string.IsNullOrWhiteSpace(_destination.Text)
             && !string.IsNullOrWhiteSpace(_seed.Text) && !string.IsNullOrWhiteSpace(_output.Text);
         _apply.Enabled = _plan is not null && !running;
-        _apply.Text = _plan?.IsReplacement == true ? "Back up and replace destination" : "Create rebuilt test save";
+        _apply.Text = _plan?.IsReplacement == true ? "Back up and replace destination" : "Create rebuilt save";
         _nextEmpty.Enabled = _save is not null && _slotLayoutError is null;
         _state.Text = running ? "Close Suikoden before writing the rebuilt save. Preview remains available."
             : _slotLayoutError is not null ? "Save-slot settings need attention: " + _slotLayoutError

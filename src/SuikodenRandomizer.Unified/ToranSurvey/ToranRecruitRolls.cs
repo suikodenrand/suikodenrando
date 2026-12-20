@@ -12,6 +12,9 @@ internal static class ToranRecruitRolls
     // Item table indices in the supported S1 game. The five supply records are
     // Medicine, Antitoxin, Needle, Mega Medicine and Escape Talisman.
     private static readonly ushort[] SupplyIds = { 25, 26, 71, 72, 73 };
+    // The optional pool also includes the five ordinary elemental Rune Pieces.
+    // These are loose inventory goods, never embedded weapon or story runes.
+    private static readonly ushort[] ExpandedSupplyIds = { 25, 26, 71, 72, 73, 57, 58, 59, 60, 61 };
 
     internal static byte WeaponLevel(string seed, int fighterId) =>
         (byte)(1 + new OpenWorldRecruitRoll(seed, fighterId, "weapon").Next(16));
@@ -57,9 +60,21 @@ internal static class ToranRecruitRolls
         }
     }
 
-    internal static void Supplies(string seed, int fighterId, JoiningEquipmentInventory bag, Func<ushort, byte> uses, bool reusableTalisman = false)
+    // MatchRole bags are assembled at join time. A preview can report the first
+    // draw without assuming the role has an eligible pocket.
+    internal static ushort FirstSupply(string seed, int fighterId, bool expanded) =>
+        DrawSupply(new OpenWorldRecruitRoll(seed, fighterId, expanded ? "items-expanded" : "items"), expanded);
+
+    private static ushort DrawSupply(OpenWorldRecruitRoll roll, bool expanded)
     {
-        var roll = new OpenWorldRecruitRoll(seed, fighterId, "items");
+        var pool = expanded ? ExpandedSupplyIds : SupplyIds;
+        return pool[roll.Next(pool.Length)];
+    }
+
+    internal static void Supplies(string seed, int fighterId, JoiningEquipmentInventory bag, Func<ushort, byte> uses,
+        bool reusableTalisman = false, bool expanded = false)
+    {
+        var roll = new OpenWorldRecruitRoll(seed, fighterId, expanded ? "items-expanded" : "items");
         bool hasSupplies = false;
         for (int pocket = 0; pocket < bag.Count; pocket++)
         {
@@ -78,7 +93,7 @@ internal static class ToranRecruitRolls
 
         void GiveSupply(JoiningEquipmentItem item)
         {
-            ushort id = SupplyIds[roll.Next(SupplyIds.Length)];
+            ushort id = DrawSupply(roll, expanded);
             if (reusableTalisman && id == 73) id = 72;
             item.Id = id;
             item.Equipped = 0;

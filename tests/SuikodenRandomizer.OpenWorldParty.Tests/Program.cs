@@ -24,6 +24,7 @@ ToranCampaign.BindingDirectory = directory;
 try
 {
     DialogueChecks.Run(directory);
+    StoryRuneChecks.Run(directory);
     PayoutChecks.Run();
     RecruitLevelChecks.Run();
     const int tir = CombatCatalog.TirId;

@@ -8,6 +8,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
     {
         public static Gsd2Runtime? Current;
         public bool IsAdmitted;
+        public (string Mode, int Game) Profile = ("Shuffle", 2);
         public bool ShuffleStoryChests;
         public string CampaignSeed = "nanami";
         public OpenWorldOptions CampaignRules = new(OpenWorldFeatures.None, experienceMultiplier: 1);
@@ -34,7 +35,7 @@ internal static class Gsd2RewardChecks
                 (monster.item_data[0].item_no, monster.item_data[0].use_cnt) == (originals[0].item_no, originals[0].use_cnt))) throw new Exception("Missing S2 item shuffle.");
             if (!admitted && (scope is not null || monster.item_data != oldItems || monster.item_prob != oldRates)) throw new Exception("Unbound S2 battle was changed.");
             if (monster.item_prob[1] != 255 || monster.item_data[1] != originals[1] || monster.item_data[2] != originals[2]) throw new Exception("Guaranteed or empty S2 reward changed.");
-            Gsd2CampaignExperience.Postfix(work);
+            Gsd2CampaignExperience.Postfix(work, new BattleManager());
             Gsd2CampaignVictoryRewards.Postfix(work);
             Gsd2CampaignVictoryRewards.Finalizer(scope);
             if (monster.item_data != oldItems || monster.item_prob != oldRates || work.exit_work.exp![1] != (admitted ? 150 : 50) ||

@@ -279,6 +279,8 @@ internal sealed partial class AvatarRuntime
                 projections.Add(role, retained && oldProxy!.player_base?.Pointer == bases[role].Pointer
                     ? oldProxy : AvatarNativeData.CreateProxy(originals[role],
                     originals[pair.Value], bases[role]));
+                if (!ReferenceEquals(projections[role], oldProxy))
+                    MirrorStoryGrowth(projections[role], writes.TryGetValue(role, out var incomingBase) ? incomingBase : bases[role]);
             }
 
             // Retire only projections that are no longer active, including staged resident references.

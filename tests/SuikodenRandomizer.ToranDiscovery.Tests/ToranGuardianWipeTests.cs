@@ -37,6 +37,7 @@ internal static class ToranGuardianWipeTests
             room.eventDat.Add(new() { eventForm = new([test, 12, mask, 6, 6, 6, 6, 6]), eventCom = new(command) });
         }
         CheckChamber(room);
+        ToranClayDollTests.Run(room);
     }
 
     internal static void CheckDeepDoor(EVENT_VL passage, EVENT_VL chamber)

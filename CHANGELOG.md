@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 release candidate
+
+- Added Shuffle presets, separate endgame scaling, variant titles, live enemy HP and improved battle diagnostics.
+- Expanded story rune choices and addressed defeat recovery, shuffled story animations and Seven Seals travel. See the [upgrade notes and testing limits](docs/release-1.1.0.md).
+
 ## 1.0.4
 
 - Fixed shuffled chest freezes in Suikoden II and addressed an intermittent save loading crash. See the [changes and upgrade instructions](docs/release-1.0.4.md).

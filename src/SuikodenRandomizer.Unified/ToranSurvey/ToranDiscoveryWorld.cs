@@ -66,8 +66,13 @@ internal static class ToranDiscoveryWorld
         }
         party.field_village_flag = 0;
         party.party_ido_syudan = 0;
-        // Starting inside town bypasses fieldMain's normal arrival. Seed the
-        // return position for the south gate's stock VILLAGEOUT FF command.
+        SetFieldReturn(secured);
+    }
+
+    // Starting in town and returning on Black both bypass fieldMain. The
+    // street's VILLAGEOUT FF command otherwise reuses the last field offset.
+    internal static void SetFieldReturn(bool secured = false)
+    {
         if (GSD1.OldSrcBase.global_work?.fmain_c is { } field)
         {
             field.map_offsetX = (ushort)(secured ? 65 : 58);
@@ -100,7 +105,12 @@ internal static class ToranDiscoveryFountainPatch
     [HarmonyPostfix]
     internal static void Postfix(int __0, int __1)
     {
-        if (ToranCampaign.Current is not { AwaitingStart: true } campaign) return;
+        if (ToranCampaign.Current is not { } campaign) return;
+        if (!campaign.AwaitingStart)
+        {
+            ToranIslandPassage.Arrived(campaign, __0, __1);
+            return;
+        }
         var party = GSD1.OldSrcBase.game_work?.party_data;
         if (party is { map_no: 0, field_village_flag: 0, party_ido_syudan: 0, player_kazu: 3 } &&
             (campaign.Liberation?.Data.Start == "toran"
@@ -230,6 +240,12 @@ internal static class ToranDiscoveryCastleTransferPatch
         __instance.eventComTMPindex = cursor + width;
         __result = 3;
         return false;
+    }
+
+    [HarmonyPostfix]
+    internal static void Postfix(int __result)
+    {
+        if (__result != 3 && ToranCampaign.Current is { } run) run.PendingIslandBerth = null;
     }
 
     private static bool AtHeadquarters(byte area, byte village) => area is 1 or 9 &&

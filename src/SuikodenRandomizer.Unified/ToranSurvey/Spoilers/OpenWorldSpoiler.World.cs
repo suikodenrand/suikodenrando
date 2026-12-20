@@ -12,7 +12,7 @@ namespace SuikodenRandomizer.AvatarPlugin;
 internal sealed partial class OpenWorldSpoiler
 {
     private static string Item(int id) => Items[id].Name + " (#" + Number(id) + ")";
-    private static string ChestRoom(int bank, byte mask) =>
+    internal static string ChestRoom(int bank, byte mask) =>
         ChestSites.Single(c => c.Bank == bank && c.Mask == mask).Room;
 
     private static string ChestLocation(int bank, byte mask)
@@ -177,7 +177,8 @@ internal sealed partial class OpenWorldSpoiler
             string field = Spot(site.Village, site.Map, site.X, site.Y) + ", facing " + Facing(site.Facing);
             if (conflicts.TryGetValue(role, out string? warning))
             {
-                Row(true, CombatCatalog.Format(role), CombatCatalog.Format(donor), field, warning);
+                Row(true, CombatCatalog.Format(role), CombatCatalog.Format(donor),
+                    $"Only after all seven seals · {field}", warning);
                 continue;
             }
             string location = site.Late ? Meeting(role) + $"\nAt {late}, also at " + field : field;
@@ -194,16 +195,25 @@ internal sealed partial class OpenWorldSpoiler
         if (!_rules.LevelOneStart) return;
         var fighters = Fighters.ToDictionary(f => f.Id);
         var profiles = OpenWorldRecruitStats.Assign(Seed, _rules.ShuffleRecruitStats);
-        Start("starter-stats", "Recruit stats", "Level-one base stats before equipment. Each fighter keeps their own level-up growth.",
-            "Fighter", "Stats from", "HP", "STR", "DEX", "PROT", "SPD", "MAG", "LCK");
+        var independent = _rules.ShuffleRecruitStats && _rules.IndependentRecruitStats
+            ? RecruitVariation.Independent(Seed, 1, CombatCatalog.NormalCombatIds) : null;
+        var growth = _rules.ShuffleRecruitGrowth ? RecruitVariation.Growth(Seed, 1, CombatCatalog.NormalCombatIds) : null;
+        Start("starter-stats", "Recruit stats", "Level-one stats before equipment. Growth shows whose natural level-up rates the fighter uses.",
+            "Fighter", "Stats from", "Growth from", "HP", "STR", "DEX", "PROT", "SPD", "MAG", "LCK");
         foreach (var fighter in Fighters)
         {
-            var source = fighters[profiles[fighter.Id]];
-            Row(source.Id != fighter.Id, [Name(fighter.Id), Name(source.Id), .. StatChanges(fighter.Stats, source.Stats)]);
+            int id = fighter.Id;
+            var source = fighters[profiles[id]];
+            var columns = independent?[id];
+            var values = columns is null ? source.Stats : columns.Select((who, index) => fighters[who].Stats[index]).ToArray();
+            int rates = growth?[id] ?? id;
+            Row(rates != id || (columns?.Any(who => who != id) ?? source.Id != id),
+                [Name(id), columns is null ? Name(source.Id) : AttributeSources(1, columns, Name),
+                Name(rates), .. StatChanges(fighter.Stats, values)]);
         }
         End();
 
-        Start("kits", "Starting kits", "Values read from original to rolled. Locked slots stay with their fighter. Carried supplies show the number of uses.",
+        Start("kits", "Starting kits", "Values read from original to rolled. The shuffle leaves locked slots alone. The “Unlock character equipment and runes” option can allow compatible menu swaps. Supplies show the number of uses.",
             "Fighter", "Weapon level", "Rune", "Equipped gear", "Carried items");
         foreach (var fighter in Fighters)
         {
@@ -212,7 +222,7 @@ internal sealed partial class OpenWorldSpoiler
             if (_rules.ShuffleRecruitEquipment)
                 ToranRecruitRolls.Equipment(Seed, fighter.Id, kit, fighter.EquipmentMask, fighter.Sex, Armor, Retail);
             if (_rules.ShuffleRecruitItems)
-                ToranRecruitRolls.Supplies(Seed, fighter.Id, kit, id => Items[id].Uses, _seals.ReusableTalisman);
+                ToranRecruitRolls.Supplies(Seed, fighter.Id, kit, id => Items[id].Uses, _seals.ReusableTalisman, _rules.ExpandedRecruitItems);
             if (_seals.ReusableTalisman) ToranRecruitRolls.RemoveTalisman(kit, id => Items[id].Uses);
             byte rune = fighter.Rune;
             if (_rules.ShuffleRecruitRunes && !fighter.FixedRune)
@@ -225,7 +235,14 @@ internal sealed partial class OpenWorldSpoiler
         End();
     }
 
-    private static string PocketChanges(JoiningEquipmentInventory before, JoiningEquipmentInventory after, bool equipment)
+    internal static string AttributeSources(int game, int[] sources, Func<int, string> name)
+    {
+        string[] labels = game == 1 ? ["HP", "STR", "DEX", "PROT", "SPD", "MAG", "LCK"] :
+            ["HP", "POW", "MAG", "DEF", "MDEF", "AGI", "SPD", "LUK"];
+        return string.Join("\n", labels.Select((label, i) => label + " · " + name(sources[i])));
+    }
+
+    internal static string PocketChanges(JoiningEquipmentInventory before, JoiningEquipmentInventory after, bool equipment)
     {
         var slots = new List<string>();
         for (int i = 0; i < after.Count; i++)

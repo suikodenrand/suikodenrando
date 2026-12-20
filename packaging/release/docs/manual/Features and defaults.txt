@@ -1,8 +1,8 @@
-STARS OF DESTINY 1.0.4 - MOD-ONLY PACKAGE FEATURES AND DEFAULTS
+STARS OF DESTINY 1.1.0 - MOD-ONLY PACKAGE FEATURES AND DEFAULTS
 
 COMPONENTS
-Combined randomizer       1.0.4
-Windows launcher          1.0.4, self-contained Windows x64
+Combined randomizer       1.1.0
+Windows launcher          1.1.0, self-contained Windows x64
 Suikoden Fix              upstream release 1.5.2b (plugin reports 1.5.2)
 BepInEx                   REQUIRED SEPARATELY: 6.0.0-be.697, Unity IL2CPP x64
 Loader .NET runtime      Supplied by the external BepInEx package, not this ZIP
@@ -25,7 +25,20 @@ Choose Shuffle for either game. Enable Permanent Death to keep the hero
 in the original role and record permanent losses. Use Legacy Nuzlocke
 saves for an existing separate profile. Suikoden I also offers Open
 World - Seven Seals with its own saves and settings.
+Permanent Death has its own saves in each game. Turn the option off to
+see old Shuffle saves. Existing saves keep their recorded losses.
+In Suikoden I, a new Permanent Death game begins after the Zombie Dragon
+with headquarters named Toran, six level 18 fighters, level 5 weapons,
+armor, Medicine and 5,000 potch. Nobody starts Fallen. Suikoden II keeps
+the selected start. Seven Seals has its own rules.
 Vanilla and Plugins Only use the ordinary Steam saves.
+
+SHUFFLE
+Use Presets to choose a built-in setup or save your own. Characters only
+keeps native enemy stats and rewards with optional modifiers off. Choose
+endgame scaling separately. Targets show levels and current/maximum HP.
+In Suikoden I, the local s1-combat.log includes opening party gear and
+stats. Review diagnostic files before sharing them. Attachments are optional.
 
 SEVEN SEALS DIFFICULTY
 Start a new campaign for these rules. Saved campaigns keep their own rules.
@@ -51,8 +64,9 @@ The reusable Escape Talisman can be found in a chest anywhere along the
 reviewed pre-finale journey. Earlier campaigns keep their locations.
 
 SEVEN SEALS AIRSHIP
-Under Open World, Airship map defaults to Original overworld. It uses the
-game's regional maps. Choose Continuous world for a wrapping HD map.
+Under Open World, Airship map defaults to Continuous world. Both older
+Continuous choices now use the sharper wrapping map in HD. Choosing
+Original overworld keeps the game's regional maps.
 A saved continuous flight keeps its map and position until landing.
 The setting works with either travel progression option.
 

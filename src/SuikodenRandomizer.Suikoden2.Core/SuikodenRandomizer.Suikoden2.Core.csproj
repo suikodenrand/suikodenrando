@@ -3,10 +3,11 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>SuikodenRandomizer.Suikoden2.Core</AssemblyName>
     <RootNamespace>SuikodenRandomizer.Core.Suikoden2</RootNamespace>
-    <Version>1.0.4</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../SuikodenRandomizer.Core/SeededShuffle.cs" Link="SeededShuffle.cs" />
     <Compile Include="../SuikodenRandomizer.Core/Suikoden2/*.cs" Link="Suikoden2/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorStats.json" LogicalName="S2.Stats" />
   </ItemGroup>
 </Project>

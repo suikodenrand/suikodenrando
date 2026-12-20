@@ -14,7 +14,7 @@ namespace SuikodenRandomizer.AvatarPlugin
         internal object? DiscoveryFixture { get; private set; }
         partial void ConfigureDiscoveryShuffle(ref AvatarShuffleProfile? profile) => profile = NewWorldFixture;
         partial void ArmSurvey() { if (NewWorldFixture is not null) DiscoveryFixture = new object(); }
-        partial void ResetSurvey() => DiscoveryFixture = null;
+        partial void ResetSurvey() { DiscoveryFixture = null; CastleStart = null; }
     }
 }
 
@@ -22,6 +22,7 @@ internal static partial class Program
 {
     private static void RunOpenWorldStartChecks()
     {
+        RunCastleStartChecks();
         Case("Returning to title releases the Open World campaign and a new game can start", () =>
         {
             var w = new World(false);

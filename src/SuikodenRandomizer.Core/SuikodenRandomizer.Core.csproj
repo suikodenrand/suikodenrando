@@ -1,10 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <Version>1.0.4</Version>
+    <Version>1.1.0</Version>
     <AssemblyName>SuikodenRandomizer.Core</AssemblyName>
     <RootNamespace>SuikodenRandomizer.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup><Compile Remove="Suikoden2/**/*.cs" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-weapons.json" LogicalName="S1.Weapons" />
+    <EmbeddedResource Include="../StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-stats.json" LogicalName="S1.Stats" />
+  </ItemGroup>
 </Project>
 

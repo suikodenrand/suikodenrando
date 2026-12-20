@@ -154,7 +154,9 @@ internal static partial class ToranWorldRenderer
                 _build = null;
                 var (composite, compositePixels) = finished.GetAwaiter().GetResult();
                 _hd = Upload(compositePixels, HDScale);
-                if (ToranOpenWorldConfiguration.SharpContinuousMap && SystemInfo.maxTextureSize >= ToranMapChunk.TextureLimit)
+                // All Continuous profiles now stream the existing 32 px tiles.
+                // Keep the base surface behind chunks as they load or if a capture fails.
+                if (SystemInfo.maxTextureSize >= ToranMapChunk.TextureLimit)
                     _fineComposite = composite;
                 _ready = Time.realtimeSinceStartupAsDouble;
                 _relief = null;

@@ -11,7 +11,13 @@ namespace SuikodenRandomizer.AvatarPlugin
     internal sealed class AvatarRuntime
     {
         public static AvatarRuntime? Current;
+        internal sealed class RuneSlot { internal byte Equipped; }
+        internal RuneSlot StoryRunes = new();
+        internal Dictionary<int, int> Donors = new();
+        internal int MapDisplayId(int id) => Donors.GetValueOrDefault(id, id);
+        internal static string Folder = "";
         public bool IsAdmitted = true;
+        public bool IsFixedRoster { get; set; }
         public ToranCampaign? Discovery => ToranCampaign.Current;
         public bool IsActive => true;
         public bool TreasureActive => true;
@@ -98,6 +104,9 @@ internal static partial class Program
         CheckRegionalCurve();
         CheckDifficulty();
         CheckShuffleDifficulty();
+        CheckCampaignVariants();
+        CheckEliteRecovery();
+        CheckDefeatRetry();
         var seed = "TEO";
         var levels = new HashSet<int>();
         for (int i = 0; i < 512; i++)
@@ -210,11 +219,13 @@ internal static partial class Program
         CheckExperience(campaign);
         Gsd2RewardChecks.Run();
         Gsd2EncounterChecks.Run();
+        CheckSecondBossAssets();
         Gsd2ChestChecks.Run(args);
         GuardianChecks.Run();
         NeclordBattleChecks.Run();
         VarietyChecks.Run();
         CheckNativeAttacks();
+        CheckRegionalShuffle();
         Console.WriteLine("Passed 512 boss permutations and native adapter replays for sparse formations, retries, rewards, stats, loading, victory identity and native XP slots.");
     }
 }

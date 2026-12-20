@@ -31,30 +31,46 @@ internal sealed partial class AvatarRuntime
         var options = CampaignRules;
         bool donorInventory = JoiningEquipmentPolicy == JoiningEquipmentPolicy.Donor &&
             (options.ShuffleRecruitEquipment || options.ShuffleRecruitItems);
-        if (!donorInventory && !options.ShuffleRecruitRunes && !options.ShuffleRecruitWeaponLevels && !options.ShuffleRecruitStats) return;
+        if (!donorInventory && !options.ShuffleRecruitRunes && !options.ShuffleRecruitWeaponLevels &&
+            !options.ShuffleRecruitStats && !options.ShuffleRecruitGrowth) return;
         string seed = CampaignSeed;
-        var defaults = options.ShuffleRecruitStats ? ToranRecruitInitialization.ReadStartingFighters() : null;
-        var stats = defaults is null ? null : OpenWorldRecruitStats.Assign(seed, true);
+        var defaults = options.ShuffleRecruitStats || options.ShuffleRecruitGrowth ? ToranRecruitInitialization.ReadStartingFighters() : null;
+        var stats = options.ShuffleRecruitStats && !options.IndependentRecruitStats ? OpenWorldRecruitStats.Assign(seed, true) : null;
+        var independent = options.ShuffleRecruitStats && options.IndependentRecruitStats
+            ? RecruitVariation.Independent(seed, 1, CombatCatalog.NormalCombatIds) : null;
+        var growth = options.ShuffleRecruitGrowth ? RecruitVariation.Growth(seed, 1, CombatCatalog.NormalCombatIds) : null;
         initialize = (donor, target) =>
         {
             int id = donor.chara_id;
             if (!CombatCatalog.IsNormalCombat(id)) return;
-            if (defaults is not null)
+            if (growth is not null) target.seicho_type = AvatarNativeData.CloneBytes(defaults![growth[id]].seicho_type);
+            if (options.ShuffleRecruitStats)
             {
                 // Preserve level progression. Only substitute the level-one portion
                 // of the fighter's stats; new-game native bases may already be leveled.
-                var original = defaults[id];
-                var rolled = defaults[stats![id]];
+                var original = defaults![id];
+                var sources = independent?[id];
+                var rolled = defaults[sources?[0] ?? stats![id]];
                 int missingHp = Math.Max(0, target.max_hp - target.hp);
                 target.max_hp = (ushort)Math.Clamp(target.max_hp - original.max_hp + rolled.max_hp, 1, ushort.MaxValue);
                 target.hp = target.hp == 0 ? (ushort)0 : (ushort)Math.Max(1, target.max_hp - missingHp);
                 for (int i = 0; i < 6; i++)
-                    target.noryoku[i] = (byte)Math.Clamp(target.noryoku[i] - original.noryoku[i] + rolled.noryoku[i], 0, byte.MaxValue);
+                {
+                    var source = sources is null ? rolled : defaults[sources[i + 1]];
+                    target.noryoku[i] = (byte)Math.Clamp(target.noryoku[i] - original.noryoku[i] + source.noryoku[i], 0, byte.MaxValue);
+                }
             }
             ToranRecruitLoadout.ApplyTraits(options, seed, id, donor, target, startWeaponAtOne: false);
             if (donorInventory) ToranRecruitLoadout.ApplyInventory(options, seed, id, donor, target);
-            if (defaults is not null || options.ShuffleRecruitRunes) GSD1.G_monsyo_h.calc_magic_point(target);
+            if (options.ShuffleRecruitStats || options.ShuffleRecruitRunes) GSD1.G_monsyo_h.calc_magic_point(target);
         };
+    }
+
+    // The native base persists in a save. A rebuilt presentation must keep that
+    // growth row even after the original donor assets have been reloaded.
+    partial void MirrorStoryGrowth(GSD1.PLAYER_DATA proxy, GSD1.PLAYER_BASE fighter)
+    {
+        if (CampaignRules.ShuffleRecruitGrowth) proxy.seicho_type = AvatarNativeData.CloneBytes(fighter.seicho_type);
     }
 
     // For the native-level starting path, keep its original donor copy before
@@ -77,13 +93,19 @@ internal sealed partial class AvatarRuntime
         }
 
         var defaults = ToranRecruitInitialization.ReadStartingFighters();
-        var stats = OpenWorldRecruitStats.Assign(Profile.Seed, run.Options.ShuffleRecruitStats);
         string seed = Profile.Seed;
+        var independent = run.Options.ShuffleRecruitStats && run.Options.IndependentRecruitStats
+            ? RecruitVariation.Independent(seed, 1, CombatCatalog.NormalCombatIds) : null;
+        var stats = OpenWorldRecruitStats.Assign(seed, run.Options.ShuffleRecruitStats && independent is null);
+        var growth = run.Options.ShuffleRecruitGrowth ? RecruitVariation.Growth(seed, 1, CombatCatalog.NormalCombatIds) : null;
         prepare = (donor, source, proxy) =>
         {
             int id = donor.chara_id;
             var kit = AvatarNativeData.CloneBase(source);
-            ToranRecruitInitialization.SetLevelOne(kit, defaults[stats[id]], defaults[id]);
+            var sources = independent?[id];
+            ToranRecruitInitialization.SetLevelOne(kit, defaults[sources?[0] ?? stats[id]], defaults[growth?[id] ?? id]);
+            if (sources is not null)
+                for (int i = 0; i < 6; i++) kit.noryoku[i] = defaults[sources[i + 1]].noryoku[i];
             ToranRecruitLoadout.Apply(run.Options, seed, id, donor, kit, run.Seals.ReusableTalisman);
             GSD1.G_monsyo_h.calc_magic_point(kit);
             AvatarNativeData.CopyBase(kit, proxy.player_base!);

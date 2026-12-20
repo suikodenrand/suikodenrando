@@ -8,6 +8,8 @@ internal sealed class Gsd2Runtime
     internal static Gsd2Runtime? Current = null;
     internal bool Active = true;
     internal object? Profile = new();
+    internal int Lead = 1;
+    internal int MapDisplayId(int id) => id == 1 ? Lead : id;
     internal string? FaultReason;
     internal bool IsActive => Active && FaultReason is null;
     internal readonly HashSet<int> Roles = new() { 22, 28 };
@@ -20,6 +22,8 @@ internal static class Gsd2Graphics
 {
     internal static readonly Dictionary<int, OPD_DATA> Projected = new();
     internal static readonly List<int> Requests = new();
+    internal static OPD_DATA? ProjectedHeroWalk() =>
+        Gsd2Runtime.Current?.IsActive == true && Projected.TryGetValue(1, out var walk) ? walk : null;
     internal static OPD_DATA? NpcFieldOpd(int canonical)
     {
         Requests.Add(canonical);
