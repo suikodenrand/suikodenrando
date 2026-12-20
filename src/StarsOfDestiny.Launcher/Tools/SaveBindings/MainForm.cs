@@ -50,7 +50,7 @@ internal sealed class MainForm : Form
         BorderStyle = BorderStyle.FixedSingle
     };
     private readonly TextBox _notes = new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White };
-    private readonly Label _status = Note("Local testing tool. Uses your existing randomizer; no plug-in or network connection is required.");
+    private readonly Label _status = Note("Edit your save bindings offline. No additional plug-in is required.");
     private readonly Button _search = Button("Search next batch");
     private readonly Button _cancel = Button("Cancel search");
     private readonly Button _apply = Button("Rebuild save with found seed…");
@@ -73,7 +73,7 @@ internal sealed class MainForm : Form
 
     internal MainForm(string? gameFolder)
     {
-        Text = "Save Binding Seed Editor 0.3.3 — local testing";
+        Text = "Save Binding Seed Editor 0.3.3";
         Font = new Font("Segoe UI", 9F);
         ClientSize = new Size(1200, 900);
         MinimumSize = new Size(1040, 882);
@@ -285,7 +285,7 @@ internal sealed class MainForm : Form
             if (row.Tag is BindingSummary summary && summary.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
             { row.Selected = true; row.EnsureVisible(); break; }
         LoadBinding(path);
-        _status.Text = $"Wrote the rebuilt destination save. Load {dialog.CreatedNativePath} to test. Backup: {result.BackupManifestPath}";
+        _status.Text = $"Load {dialog.CreatedNativePath} to check your rebuilt save. Your backup is at {result.BackupManifestPath}";
         RefreshState();
     }
 
@@ -299,7 +299,7 @@ internal sealed class MainForm : Form
         _foundSeed.Clear();
         _role.DataSource = null;
         _donor.DataSource = null;
-        _selected.Text = "Select the binding snapshot belonging to your test save. Binding identities are not slot numbers.";
+        _selected.Text = "Select the snapshot that matches your save. The binding ID differs from the slot number.";
         _notes.Clear();
         _locks.Text = "";
         try
@@ -321,7 +321,7 @@ internal sealed class MainForm : Form
                 _bindings.Items.Add(row);
             }
             _status.Text = summaries.Count == 0 ? "No supported binding snapshots found. You can open a binding JSON directly."
-                : $"Found {summaries.Count} binding snapshots. Choose the one belonging to your test save.";
+                : $"Found {summaries.Count} binding snapshots. Choose the one that matches your save.";
         }
         catch (Exception error) { ShowError(error); }
         finally { _bindings.EndUpdate(); _loading = false; RefreshState(); }

@@ -47,7 +47,7 @@ internal sealed partial class AvatarRuntime
             var progress = plan.Load(ToranCampaign.BindingDirectory, identity, Profile.Fingerprint,
                 out int sealProgress, out bool originalChests, out var flightPosition, out bool liberation, out var travel,
                 out bool islandFieldEntry, out bool sonyaDefeated, out var talisman, out var fortress)
-                ?? throw new InvalidDataException("This private save is missing its discovery progress.");
+                ?? throw new InvalidDataException("This save is missing its Open World progress.");
             if (liberation || ToranOpenWorldConfiguration.IsLiberation)
                 throw new InvalidDataException("Select the matching Open World campaign before loading this save.");
             var session = liberation ? ToranLiberationNativeSave.Restore(identity, Profile.Seed) : null;
@@ -95,7 +95,7 @@ internal sealed partial class AvatarRuntime
     partial void CheckUnboundSurveyLoad()
     {
         if (ToranPrivateSlots.DiscoveryPlayer)
-            throw new InvalidDataException("This private save is missing its randomizer campaign binding.");
+            throw new InvalidDataException("This Open World save is missing its campaign binding.");
     }
 }
 

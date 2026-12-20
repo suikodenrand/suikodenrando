@@ -70,7 +70,7 @@ public sealed class ConvertedSavePlan
             plan = null;
         }
         if (plan is null) throw new IOException("No unused checkpoint binding identity is available for this export.");
-        if (!Directory.Exists(Path.GetDirectoryName(plan.OutputPath))) throw new DirectoryNotFoundException("Choose an existing native save folder for the converted test slot.");
+        if (!Directory.Exists(Path.GetDirectoryName(plan.OutputPath))) throw new DirectoryNotFoundException("Choose an existing game save folder for the converted save.");
         plan.CaptureDestination(replaceExistingDestination);
         plan.EnsureAvailable(); return plan;
     }

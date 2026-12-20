@@ -49,11 +49,11 @@ public sealed class UnifiedPlugin : BasePlugin
                     var saves = new Harmony(PluginGuid + ".privateSlots");
                     if (ProfileSaveDirectory.Active) ProfileSaveDirectory.Install(saves);
                     ApplyPatches(saves, new[] { typeof(ToranPrivateSlots) });
-                    Log.LogInfo("Private campaign saves active in " + Paths.BepInExRootPath);
+                    Log.LogInfo("Using separate campaign saves in " + Paths.BepInExRootPath);
                 }
                 catch (Exception error)
                 {
-                    Log.LogError("Cannot isolate playtest saves. Closing the private player. " + error);
+                    Log.LogError("The game will close because campaign saves could not be kept separate. " + error);
                     UnityEngine.Application.Quit(1);
                     return;
                 }
