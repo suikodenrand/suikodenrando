@@ -203,3 +203,4 @@ Choose();
 Check(Begin(out var inactive) && inactive is null, "Non-shuffle shop changed.");
 CheckOriginal();
 Console.WriteLine($"Suikoden II native Rune Master checks passed ({checks} assertions).");
+FieldMenuChecks.Run();

@@ -664,7 +664,8 @@ var expectedRunePatches = new[] { "S1BattleStoryMenu", "S1BattleStoryMagic", "S1
     "S2RuneMaster+Shop", "S2RuneMaster+Payment", "S2RuneMaster+Lock", "S2RuneMaster+Compatibility", "S2BattleStoryRune+Prepare",
     "S2BattleStoryRune+Commands", "S2BattleStoryRune+Menu", "S2BattleStoryRune+Clear",
     "S2BattleStoryRune+Panic", "S2BattleStoryRune+Targeting", "S2BattleStoryRune+Resolve",
-    "S1FieldStoryRune", "S1FieldStoryRune+Rows", "S1RuneStatus", "S2RuneStatus", "S2RuneStatusClear" }
+    "S1FieldStoryRune", "S1FieldStoryRune+Rows", "S2FieldStoryRune", "S2FieldStoryRune+Rows",
+    "S1RuneStatus", "S2RuneStatus", "S2RuneStatusClear" }
     .Select(name => unifiedNamespace + "." + name).ToHashSet(StringComparer.Ordinal);
 var expectedUnifiedPatches = expectedDialoguePatches.Concat(expectedSaveMenuPatches).Concat(expectedEquipmentPatches)
     .Concat(expectedRunePatches).Append(unifiedNamespace + ".BattleEnemyDisplay").ToHashSet(StringComparer.Ordinal);
@@ -700,6 +701,7 @@ Require("rune hooks do not require a separate keyboard or GUI", !calls.Any(c =>
     (c.Caller.StartsWith(slots + ".", StringComparison.Ordinal) ||
      c.Caller.StartsWith(unifiedNamespace + ".S1BattleStory", StringComparison.Ordinal) ||
      c.Caller.StartsWith(unifiedNamespace + ".S1FieldStoryRune", StringComparison.Ordinal) ||
+     c.Caller.StartsWith(unifiedNamespace + ".S2FieldStoryRune", StringComparison.Ordinal) ||
      c.Caller.StartsWith(unifiedNamespace + ".S2BattleStory", StringComparison.Ordinal) ||
      c.Caller.StartsWith(unifiedNamespace + ".S1RuneMaster", StringComparison.Ordinal) ||
      c.Caller.StartsWith(unifiedNamespace + ".S2RuneMaster", StringComparison.Ordinal)) &&
@@ -712,6 +714,16 @@ Require("S1 field runes use native menu rows and leave equipment, healing and ch
     Calls(fieldRune + ".Restore", "PLAYER_MONSYO", "set_monsyo_id") &&
     !calls.Any(c => c.Caller.StartsWith(fieldRune, StringComparison.Ordinal) &&
         (c.Name is "TryChange" or "set_magic_point" or "set_hp" or "set_monsyo_data" or "set_EquippedRune" ||
+        c.Owner.StartsWith("System.IO.", StringComparison.Ordinal))));
+const string fieldRune2 = unifiedNamespace + ".S2FieldStoryRune";
+Require("S2 field runes use the native cursor and leave healing, charges and saves to the game",
+    Hooks(unifiedNamespace, "GSD2", "S2FieldStoryRune+Rows", "fcommand", "FCSetAllMonsyo") &&
+    Calls(slots + ".Update", fieldRune2, "Reset") && Calls(fieldRune2 + ".Prefix", slots, "Field") &&
+    Calls(fieldRune2 + ".Refresh", "fcommand", "FCSetMonsyoCursorHD") &&
+    Calls(fieldRune2 + ".Refresh", "fcommand", "IsEmblemInMagic") &&
+    Calls(fieldRune2 + ".Restore", fieldRune2 + "+View", "Close") &&
+    !calls.Any(c => c.Caller.StartsWith(fieldRune2, StringComparison.Ordinal) &&
+        (c.Name is "TryChange" or "set_mp" or "set_now_hp" or "set_hp" or "G2_chara_hp" or "G2_chara_mp" or "set_EquippedRune" ||
         c.Owner.StartsWith("System.IO.", StringComparison.Ordinal))));
 Require("HD status shows equipped runes without changing equipment, inventory or saves",
     Hooks(unifiedNamespace, "GSD1", "S1RuneStatus", "UICharacterStatusExtension", "SetCharacterStatus") &&

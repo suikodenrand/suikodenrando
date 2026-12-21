@@ -27,6 +27,7 @@ internal static class StoryRuneSlots
             typeof(S2BattleStoryRune.Resolve), typeof(S2BattleStoryRune.Prepare));
         // A missing display hook must never take the Rune Master or casting offline.
         if (_first) InstallGame("S1Field", new[] { typeof(S1FieldStoryRune), typeof(S1FieldStoryRune.Rows) });
+        if (_second) InstallGame("S2Field", new[] { typeof(S2FieldStoryRune), typeof(S2FieldStoryRune.Rows) });
         if (_first) InstallGame("S1Status", new[] { typeof(S1RuneStatus) });
         if (_second) InstallGame("S2Status", new[] { typeof(S2RuneStatus), typeof(S2RuneStatusClear) });
     }
@@ -96,6 +97,7 @@ internal static class StoryRuneSlots
             _session = session;
             StoryRuneStatusLayout.Reset();
             S1FieldStoryRune.Reset();
+            S2FieldStoryRune.Reset();
             S1BattleStoryRune.Reset();
             S2BattleStoryRune.Reset();
             S1RuneMaster.Reset();

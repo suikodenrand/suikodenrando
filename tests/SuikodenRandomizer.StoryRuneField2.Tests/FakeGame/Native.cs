@@ -24,12 +24,15 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 {
     public sealed class Il2CppStructArray<T> : List<T>
     {
+        private static long _id;
+        public IntPtr Pointer { get; } = new(System.Threading.Interlocked.Increment(ref _id));
         public Il2CppStructArray(IEnumerable<T> source) : base(source) { }
     }
 }
 
 public sealed class C_VARIA_DAT
 {
+    public IntPtr Pointer = 12;
     public Il2CppStructArray<byte> mon_eqp = new([5, 13, 7]);
 }
 
@@ -60,6 +63,7 @@ public sealed class GAME_WORK
 
 public static class OldSrcBase
 {
+    public static SYS_WORK sys_work = new();
     public static GAME_WORK game_work = new();
     public static int SD_call(int effect, string? file) => effect;
 }
