@@ -130,13 +130,19 @@ public sealed class ShufflePresets
             $"Endgame boss scaling    {scaling}";
     }
 
-    public IEnumerable<string> Changes(ShufflePreset preset)
+    public SaveBindingEditor.Core.RebuildPreset ForRebuild(ShufflePreset? preset = null)
+    {
+        return new(Game, preset == null ? _workspace.Get : _workspace.PreviewPreset(ImportJson(preset)));
+    }
+
+    public IEnumerable<string> Changes(ShufflePreset preset, SaveBindingEditor.Core.RebuildPreset? excludeBound = null)
     {
         Require(preset);
         static string Display(string text) => bool.TryParse(text, out bool enabled)
             ? enabled ? "On" : "Off" : Regex.Replace(text, "(?<=[a-z])(?=[A-Z])", " ");
         foreach (var pair in preset.Settings)
         {
+            if (excludeBound?.Contains(pair.Key) == true) continue;
             string current = _workspace.Get(pair.Key);
             if (!string.Equals(current, pair.Value, StringComparison.OrdinalIgnoreCase))
             {
@@ -147,7 +153,9 @@ public sealed class ShufflePresets
         }
     }
 
-    public void Stage(ShufflePreset preset)
+    public void Stage(ShufflePreset preset) => _workspace.StagePreset(ImportJson(preset));
+
+    private string ImportJson(ShufflePreset preset)
     {
         Require(preset);
         var files = new Dictionary<string, IniDocument>();
@@ -162,11 +170,11 @@ public sealed class ShufflePresets
             ini.Set(def.Section, def.Key, SettingsCatalog.Normalize(def, pair.Value));
         }
         // StagePreset validates the complete merged configuration before swapping any document.
-        _workspace.StagePreset(JsonSerializer.Serialize(new
+        return JsonSerializer.Serialize(new
         {
             schema = _workspace.PresetSchema,
             configFiles = files.ToDictionary(pair => pair.Key, pair => pair.Value.Render())
-        }));
+        });
     }
 
     public ShufflePreset Save(string name, ShufflePreset? replace = null)

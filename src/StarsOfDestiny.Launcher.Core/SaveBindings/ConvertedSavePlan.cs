@@ -37,7 +37,7 @@ public sealed class ConvertedSavePlan
         NativeSaveDocument converted = NativeSaveDocument.Snapshot(OutputPath, nativeBytes);
         if (converted.Game != preview.Source.Game || converted.Json != preview.ConvertedJson)
             throw new InvalidDataException("The encoded copy differs from the reviewed donor-stat conversion.");
-        Binding = VanillaBindingPlan.Build(converted, configRoot, preview.Profile.Seed);
+        Binding = VanillaBindingPlan.Build(converted, configRoot, preview.Profile.Seed, preview.Campaign);
         if (Binding.Save.SaveIdentity == preview.Source.SaveIdentity)
             throw new InvalidDataException("No identity-changing donor stats were rebuilt. Select another seed or an original vanilla snapshot.");
         _files = new[] { new NewBindingFile(OutputPath, (byte[])nativeBytes.Clone()) }.Concat(Binding.Files).ToList();
@@ -51,7 +51,7 @@ public sealed class ConvertedSavePlan
         ArgumentNullException.ThrowIfNull(preview);
         preview.Source.EnsureUnchanged();
         string configRoot = VanillaBindingPlan.ResolveConfigRoot(gameOrConfigFolder);
-        RequireGameSaveDestination(configRoot, outputNativePath, preview.Source.Game, SaveConversionScope.CheckSource(preview.Source, configRoot));
+        RequireGameSaveDestination(configRoot, outputNativePath, preview.Source.Game, SaveConversionScope.CheckSource(preview.Source, configRoot, preview.Preset));
         NativeSaveSlots.ValidateOutput(outputNativePath, NativeSaveSlots.Read(gameOrConfigFolder));
         // A binding identifies contents, not slot numbers. Give each export a
         // distinct checkpoint identity, including repeat exports of one seed.
@@ -65,7 +65,8 @@ public sealed class ConvertedSavePlan
             using var json = JsonDocument.Parse(candidate.ConvertedJson);
             string date = json.RootElement.GetProperty("date_time_now").GetString()!;
             DateTime next = DateTime.ParseExact(date, "yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture).AddSeconds(1);
-            candidate = DonorStatConversion.PreviewAt(preview.Source, preview.Profile.Seed, next.ToString("yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture), preview.Algorithm);
+            candidate = DonorStatConversion.PreviewAt(preview.Source, preview.Profile.Seed,
+                next.ToString("yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture), preview.Algorithm, preview.Preset);
             plan = null;
         }
         if (plan is null) throw new IOException("No unused checkpoint binding identity is available for this export.");
@@ -99,9 +100,10 @@ public sealed class ConvertedSavePlan
     internal void EnsureConfiguredDestination()
     {
         var source = Preview.Source;
-        RequireGameSaveDestination(ConfigRoot, OutputPath, source.Game, SaveConversionScope.CheckSource(source, ConfigRoot));
+        RequireGameSaveDestination(ConfigRoot, OutputPath, source.Game, SaveConversionScope.CheckSource(source, ConfigRoot, Preview.Preset));
         // Never attach a freshly generated identity to an orphaned policy.
-        SaveConversionScope.RequireSnapshot(ConfigRoot, source.Game, Binding.Save.SaveIdentity, Binding.Save.FixedRosterIdentity);
+        SaveConversionScope.RequireSnapshot(ConfigRoot, source.Game, Binding.Save.SaveIdentity, Binding.Save.FixedRosterIdentity,
+            permanentDeath: Preview.Preset?.PermanentDeath == true, exporting: Binding);
         NativeSaveSlots.ValidateOutput(OutputPath, NativeSaveSlots.Read(ConfigRoot));
     }
 

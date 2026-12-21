@@ -33,6 +33,10 @@ internal static partial class Program
         try
         {
             var type = Assembly.Load("StarsOfDestiny.Launcher").GetType("StarsOfDestiny.Launcher.MainForm", true)!;
+            bool bindingOnly = args.FirstOrDefault() == "--binding-presets-only";
+            CheckRebuildEditor(type, game, bindingOnly ? args.Skip(1).FirstOrDefault() : null);
+            Passed("Save bindings imports a native checkpoint with a built-in or personal Shuffle preset in both games");
+            if (bindingOnly) return 0;
             string previousWorld = Path.Combine(game, "ToranDiscovery", "BepInEx");
             Directory.CreateDirectory(previousWorld);
             File.WriteAllText(Path.Combine(previousWorld, OpenWorldProfile.Marker), "Existing playtest.");

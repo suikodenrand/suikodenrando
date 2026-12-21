@@ -23,7 +23,8 @@ public static class ConvertedSaveReplacementTransactions
         RequireStopped(running); plan.EnsureAvailable();
         var source = NativeSaveDocument.Load(plan.Preview.Source.Path);
         if (!source.SourceBytes.SequenceEqual(plan.Preview.Source.SourceBytes)) throw new IOException("The source save changed. Preview it again.");
-        var preview = DonorStatConversion.RebuildEncoded(source, plan.Preview.Profile.Seed, plan.Files[0].Bytes, plan.Preview.Algorithm);
+        var preview = DonorStatConversion.RebuildEncoded(source, plan.Preview.Profile.Seed, plan.Files[0].Bytes,
+            plan.Preview.Algorithm, plan.Preview.Preset);
         var canonical = ConvertedSavePlan.Build(preview, plan.ConfigRoot, plan.OutputPath, plan.Files[0].Bytes);
         ConvertedSavePlan.RequireGameSaveDestination(plan.ConfigRoot, plan.OutputPath, source.Game);
         var entries = ValidateChanges(canonical, plan.ReplacementChanges);
@@ -48,7 +49,7 @@ public static class ConvertedSaveReplacementTransactions
             || journal.Algorithm is not (DonorStatConversion.LegacyAlgorithm or DonorStatConversion.CurrentAlgorithm) || !Enum.IsDefined(journal.Game) || journal.SourceBackupFile != "native-source.bin"
             || journal.Status is not ("Prepared" or "Applying" or "Complete" or "RolledBack" or "RecoveryRequired")
             || !BindingJson.IsDigest(journal.SourceSha256) || !BindingJson.IsDigest(journal.SaveIdentity) || !BindingJson.IsDigest(journal.Fingerprint)
-            || journal.Files is null || journal.Files.Count is < 2 or > 7 || journal.AbsentGuards is null
+            || journal.Files is null || journal.Files.Count is < 2 or > 9 || journal.AbsentGuards is null
             || EqualPath(journal.SourcePath, journal.OutputPath))
             throw new InvalidDataException("Unsupported or incomplete destination replacement backup.");
         string folder = Path.GetDirectoryName(path)!;
@@ -58,7 +59,8 @@ public static class ConvertedSaveReplacementTransactions
         var source = NativeSaveDocument.Load(sourceFile);
         if (journal.Files[0].ConvertedBackupFile != "converted-000.bin") throw new InvalidDataException("Invalid encoded destination backup filename.");
         byte[] encoded = BindingJson.Read(Path.Combine(folder, "converted-000.bin"), NativeSaveCodec.MaximumFileBytes);
-        var preview = DonorStatConversion.RebuildEncoded(source, journal.Seed, encoded, journal.Algorithm);
+        var preview = DonorStatConversion.RebuildEncoded(source, journal.Seed, encoded, journal.Algorithm,
+            RebuildPreset.Restore(journal.Game, journal.Preset));
         var plan = ConvertedSavePlan.Build(preview, journal.ConfigRoot, journal.OutputPath, encoded);
         ConvertedSavePlan.RequireGameSaveDestination(journal.ConfigRoot, journal.OutputPath, source.Game);
         if (source.Game != journal.Game || plan.Binding.Save.SaveIdentity != journal.SaveIdentity
@@ -148,6 +150,7 @@ public static class ConvertedSaveReplacementTransactions
             Tool = "StarsOfDestiny.SaveBindingEditor",
             Operation = Operation,
             Algorithm = plan.Preview.Algorithm,
+            Preset = plan.Preview.Preset?.Snapshot(),
             Status = "Prepared",
             SourcePath = originalSourcePath,
             SourceBackupFile = "native-source.bin",
@@ -189,7 +192,7 @@ public static class ConvertedSaveReplacementTransactions
             foreach (int i in order)
             {
                 RequireStopped(running); plan.Preview.Source.EnsureUnchanged(); CheckGuards(guards); CheckCurrent(states, current);
-                if (validateConfiguredRange) plan.EnsureConfiguredDestination();
+                if (validateConfiguredRange || (publishesConverted && plan.Preview.Preset != null)) plan.EnsureConfiguredDestination();
                 byte[]? expected = BytesFor(states[i], current[i]), desired = BytesFor(states[i], after[i]);
                 if (SameBytes(expected, desired)) { current[i] = after[i]; continue; }
                 ChangeFile(states[i].Path, expected, desired);
@@ -286,6 +289,7 @@ public static class ConvertedSaveReplacementTransactions
         public string Tool { get; set; } = "";
         public string Operation { get; set; } = "";
         public string Algorithm { get; set; } = "";
+        public Dictionary<string, string>? Preset { get; set; }
         public string Status { get; set; } = "";
         public string ConfigRoot { get; set; } = "";
         public string OutputPath { get; set; } = "";

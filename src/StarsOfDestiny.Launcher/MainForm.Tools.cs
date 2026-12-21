@@ -65,7 +65,7 @@ internal sealed partial class MainForm
             Form editor = page switch
             {
                 ToolPage.Music => new Music.Manager.MainForm(profile.GameFolder, rememberPreferences: !Previewing, game: profile.Game),
-                ToolPage.Bindings => new SaveBindingEditor.App.MainForm(profile.Root),
+                ToolPage.Bindings => new SaveBindingEditor.App.MainForm(profile.Root, _workspace),
                 _ => throw new ArgumentOutOfRangeException(nameof(page))
             };
             var shell = Grid(1, 2);
@@ -115,7 +115,12 @@ internal sealed partial class MainForm
                 home.BringToFront();
                 Controls.Remove(shell);
                 shell.Dispose();
-                RefreshStatus();
+                if (editor is SaveBindingEditor.App.MainForm { PresetStaged: true })
+                {
+                    RebuildPages();
+                    _status.Text = "Preset loaded for review. Choose Apply settings to save the launcher changes.";
+                }
+                else RefreshStatus();
             };
             Controls.Add(shell);
             shell.BringToFront();

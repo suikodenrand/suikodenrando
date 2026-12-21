@@ -293,6 +293,37 @@ public static class ShuffleSpoiler
         return section;
     }
 
+    public static string DescribeRebuild(ShuffleSpoilerInput input)
+    {
+        var rules = input.Rules.Options;
+        var table = Settings(input, input.ShuffleChests == true ? "Shuffled" : "Original");
+        static string Joined(string value) => value switch
+        {
+            "Donor" => "Use replacement",
+            "MatchRole" => "Match story role",
+            "Level1" => "Level 1",
+            "TirVariance" => "Within 3 levels of Tir",
+            "RiouVariance" => "Within 3 levels of Riou",
+            _ => value
+        };
+        string Roll(bool enabled) => enabled ? "Shuffled" : "Original";
+        var parts = new List<string>
+        {
+            $"{rules.Difficulty} difficulty   ·   {rules.ExperienceMultiplier}× XP   ·   {rules.PotchMultiplier}× potch",
+            $"Enemies   {Roll(rules.ShuffleEnemies)}      Bosses   {Roll(rules.ShuffleBosses)}      Chests   {Roll(input.ShuffleChests == true)}",
+            $"Hero in shuffle   {(input.Profile.IncludesProtagonist ? "Yes" : "No")}      Permanent death   {(input.Rules.PermanentLosses ? "On" : "Off")}",
+            "",
+            "Campaign settings"
+        };
+        foreach (var (_, cells) in table.Rows.OrderByDescending(row => row.Changed))
+        {
+            if (cells[0] is "Chest policy" or "Hero in recruit pool" or "Shuffle Enemies" or "Shuffle Bosses") continue;
+            if (cells[0] == "Permanent death" && !input.Rules.PermanentLosses) continue;
+            parts.Add(cells[0] + "    " + Joined(cells[1]).ReplaceLineEndings(Environment.NewLine));
+        }
+        return string.Join(Environment.NewLine, parts);
+    }
+
     private static ShuffleSection Settings(ShuffleSpoilerInput input, string policy)
     {
         var r = input.Rules.Options;

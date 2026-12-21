@@ -15,7 +15,7 @@ internal static class S1DonorStats
 {
     private static readonly Tables Data = ReadTables();
 
-    internal static IReadOnlyList<StatChange> Rebuild(JsonObject root, ShuffleProfile profile)
+    internal static IReadOnlyList<StatChange> Rebuild(JsonObject root, ShuffleProfile profile, RebuildRecruitRolls? rolls)
     {
         if (profile.Game != BindingGame.SuikodenI) throw new ArgumentException("An S1 profile is required.", nameof(profile));
         if (root["player_base"] is not JsonArray bases || bases.Count != 78)
@@ -37,25 +37,27 @@ internal static class S1DonorStats
             if (BindingDocument.KeepsCanonical(profile, role)) continue;
             JsonObject row = rows[role];
             int donor = profile.Assignments[role];
-            Start initial = Data.Characters[donor];
+            Start initial = Data.Characters[rolls?.Source(donor, 0) ?? donor];
+            int[] growth = Data.Characters[rolls?.Growth(donor) ?? donor].Growth;
             int level = Number(row, "level", 1, 99), experience = Number(row, "exp", 0, 65535);
             int oldMaxHp = Number(row, "max_hp", 1, 65535), oldHp = Number(row, "hp", 0, oldMaxHp);
             int[] oldStats = Bytes(row, "noryoku", 6), oldPoints = Bytes(row, "magic_point", 5);
             _ = Bytes(row, "seicho_type", 7);
-            int[] stats = (int[])initial.Stats.Clone();
+            int[] stats = Enumerable.Range(0, 6).Select(i =>
+                Data.Characters[rolls?.Source(donor, i + 1) ?? donor].Stats[i]).ToArray();
             int maxHp = initial.MaxHp;
             var random = new StatRng(profile.Seed, profile.Game, role, donor);
             for (int nextLevel = 2; nextLevel <= level; nextLevel++)
             {
                 for (int stat = 0; stat < 6; stat++)
                 {
-                    int index = GrowthIndex(nextLevel, initial.Growth[stat]);
+                    int index = GrowthIndex(nextLevel, growth[stat]);
                     int increase = (Data.StatGrowth[index] + random.Next(256)) / 256;
                     stats[stat] = Math.Min(255, stats[stat] + increase);
                 }
                 // The shipped routine uses growth[0] for HP, with ordinary 20/60
                 // breakpoints even when that code has special stat breakpoints.
-                int hpIndex = initial.Growth[0] * 3 + (nextLevel < 20 ? 0 : nextLevel < 60 ? 1 : 2);
+                int hpIndex = growth[0] * 3 + (nextLevel < 20 ? 0 : nextLevel < 60 ? 1 : 2);
                 maxHp += (Data.HpGrowth[hpIndex] + random.Next(512)) / 256;
             }
             if (maxHp is < 1 or > 65535) throw new InvalidDataException("The rebuilt S1 HP is outside its native range.");
@@ -71,10 +73,10 @@ internal static class S1DonorStats
             row["max_hp"] = maxHp;
             row["hp"] = hp;
             row["noryoku"] = Array(stats);
-            row["seicho_type"] = Array(initial.Growth);
+            row["seicho_type"] = Array(growth);
             row["magic_point"] = Array(points);
             changes.Add(new StatChange(role, donor, level, experience, oldMaxHp, maxHp, oldStats, stats,
-                "STR / DEX / DEF / SPD / MAG / LUK. Native donor starts and growth; saved HP percentage and spent rune charges retained."));
+                "STR / DEX / DEF / SPD / MAG / LUK. Saved HP percentage and spent rune charges retained." + rolls?.Detail(donor)));
         }
         return changes.AsReadOnly();
     }

@@ -86,7 +86,18 @@ public sealed class StoryRandomizerRules
     public static StoryRandomizerRules Load(string folder, string identity, string fingerprint, string seed)
     {
         string[] record;
-        try { record = File.ReadAllLines(BindingPath(folder, identity)); }
+        try
+        {
+            // Concurrent saves publish immutable files by rename. On Windows the
+            // winning rename can still hold delete access when a second save
+            // checks the published record. Share that access, never write access.
+            using var file = new FileStream(BindingPath(folder, identity), FileMode.Open, FileAccess.Read,
+                FileShare.Read | FileShare.Delete);
+            using var reader = new StreamReader(file, Encoding.UTF8);
+            var lines = new List<string>(5);
+            while (lines.Count < 6 && reader.ReadLine() is string line) lines.Add(line);
+            record = lines.ToArray();
+        }
         catch (FileNotFoundException) { return Original; }
         catch (DirectoryNotFoundException) { return Original; }
         if (record.Length == 5 && record[0] is LegacyVersion or DifficultyVersion or PreviousProfile or ProfileVersion && record[1] == identity && record[2] == fingerprint
@@ -123,6 +134,10 @@ public sealed class StoryRandomizerRules
         throw new InvalidDataException("The story randomizer settings do not match this saved campaign.");
     }
 
+    public byte[] SerializeBinding(string identity, string fingerprint, string seed) =>
+        Encoding.UTF8.GetBytes(string.Join("\n", Version, identity, fingerprint,
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(seed)), Values) + "\n");
+
     public void Store(string folder, string identity, string fingerprint, string seed)
     {
         string path = BindingPath(folder, identity);
@@ -139,8 +154,7 @@ public sealed class StoryRandomizerRules
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                byte[] contents = Encoding.UTF8.GetBytes(string.Join("\n", Version, identity, fingerprint,
-                    Convert.ToBase64String(Encoding.UTF8.GetBytes(seed)), Values) + "\n");
+                byte[] contents = SerializeBinding(identity, fingerprint, seed);
                 stream.Write(contents, 0, contents.Length);
                 stream.Flush(true);
             }

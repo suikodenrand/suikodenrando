@@ -15,7 +15,7 @@ internal static class S2DonorStats
 {
     private static readonly Tables Data = LoadTables();
 
-    internal static IReadOnlyList<StatChange> Rebuild(JsonObject root, ShuffleProfile profile)
+    internal static IReadOnlyList<StatChange> Rebuild(JsonObject root, ShuffleProfile profile, RebuildRecruitRolls? rolls)
     {
         if (profile.Game != BindingGame.SuikodenII) throw new InvalidDataException("Suikoden II stat rebuilding needs an S2 shuffle.");
         JsonObject characters = root["chara_data"] as JsonObject ?? throw new InvalidDataException("Missing S2 character data.");
@@ -34,20 +34,22 @@ internal static class S2DonorStats
             int[] oldStats = Bytes(row, "para", 7), oldMp = Bytes(row, "mp", 4);
             foreach (int packed in oldMp)
                 if ((packed >> 4) > (packed & 15)) throw new InvalidDataException("S2 saved MP exceeds its stored capacity.");
-            var start = Data.Characters[donor];
-            if (start.StartLevel != 1 || start.Stats.Length != 7 || start.Growth.Length != 4 || start.MaxHp <= 0)
+            var start = Data.Characters[rolls?.Source(donor, 0) ?? donor];
+            var rates = Data.Characters[rolls?.Growth(donor) ?? donor].Growth;
+            if (start.StartLevel != 1 || start.Stats.Length != 7 || rates.Length != 4 || start.MaxHp <= 0)
                 throw new InvalidDataException("The original S2 donor data is incomplete.");
-            int[] stats = (int[])start.Stats.Clone();
+            int[] stats = Enumerable.Range(0, 7).Select(i =>
+                Data.Characters[rolls?.Source(donor, i + 1) ?? donor].Stats[i]).ToArray();
             int maximumHp = start.MaxHp;
             var random = new StatRng(profile.Seed, profile.Game, role, donor);
             for (int nextLevel = 2; nextLevel <= level; nextLevel++)
             {
-                int hpType = start.Growth[3] & 15;
+                int hpType = rates[3] & 15;
                 int hpIndex = hpType * 3 + (nextLevel < 20 ? 0 : nextLevel < 60 ? 1 : 2);
                 maximumHp = Math.Min(999, maximumHp + (Data.HpUp[hpIndex] + random.Next(512)) / 256);
                 for (int stat = 0; stat < 7; stat++)
                 {
-                    int growth = stat % 2 == 0 ? start.Growth[stat / 2] >> 4 : start.Growth[stat / 2] & 15;
+                    int growth = stat % 2 == 0 ? rates[stat / 2] >> 4 : rates[stat / 2] & 15;
                     int index = GrowthIndex(nextLevel, growth);
                     stats[stat] = Math.Min(255, stats[stat] + (Data.StatUp[index] + random.Next(256)) / 256);
                 }
@@ -66,7 +68,7 @@ internal static class S2DonorStats
             // Fixed tables remain canonical. The existing mod selects the donor's
             // c_kotei_dat on replay; permuting them here would apply it twice.
             changes.Add(new StatChange(role, donor, level, experience, oldMaxHp, maximumHp, oldStats, stats,
-                "Stats order: POW/MAG/DEF/MDEF/AGI/SPD/LUK (native parameter constants). Original donor level-one stats and native growth brackets; HP percentage and spent spell charges retained. Canonical fixed tables stay intact."));
+                "POW / MAG / DEF / MDEF / AGI / SPD / LUK. Saved HP percentage and spent spell charges retained." + rolls?.Detail(donor)));
         }
         return changes.AsReadOnly();
     }

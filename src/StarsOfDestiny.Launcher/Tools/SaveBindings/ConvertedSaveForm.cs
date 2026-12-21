@@ -9,11 +9,12 @@ using System.Drawing.Imaging;
 using System.Text.Json;
 using System.Windows.Forms;
 using SaveBindingEditor.Core;
+using StarsOfDestiny.Launcher.Core;
 
 namespace SaveBindingEditor.App;
 
 /// <summary>Reviews donor progression and creates a separate native test save.</summary>
-internal sealed class ConvertedSaveForm : Form
+internal sealed partial class ConvertedSaveForm : Form
 {
     private readonly TextBox _source = new() { Dock = DockStyle.Fill, ReadOnly = true };
     private readonly TextBox _destination = new() { Dock = DockStyle.Fill };
@@ -78,32 +79,43 @@ internal sealed class ConvertedSaveForm : Form
         : this(gameFolder, backupRoot, gameRunning, null) { }
 
     internal ConvertedSaveForm(string? gameFolder, string backupRoot, Func<bool>? gameRunning, string? initialSeed)
+        : this(gameFolder, backupRoot, gameRunning, initialSeed, null, null) { }
+
+    internal ConvertedSaveForm(string? gameFolder, string backupRoot, Func<bool>? gameRunning, string? initialSeed,
+        SettingsWorkspace? workspace, bool? requiredPool)
     {
         _backupRoot = backupRoot;
         _gameRunning = gameRunning ?? BindingTransactions.IsGameRunning;
         _initialSeed = initialSeed;
         if (initialSeed is not null) _seed.Text = initialSeed;
-        Text = "Import / rebuild save — Save Binding Seed Editor 0.3.3";
+        _requiredPool = requiredPool;
+        _profile = workspace?.Campaign;
+        if (workspace != null && _profile is { Mode: PlayMode.Shuffle })
+        {
+            _library = new ShufflePresets(workspace);
+            if (initialSeed == null) _seed.Text = workspace.Get($"s{_profile.Game}.seed");
+        }
+        Text = "Import / rebuild save — Save Binding Editor";
         Font = new Font("Segoe UI", 9F);
-        ClientSize = new Size(1120, 936);
-        MinimumSize = new Size(960, 836);
+        ClientSize = new Size(1120, 856);
+        MinimumSize = new Size(930, 678);
         StartPosition = FormStartPosition.CenterParent;
         _destination.Text = gameFolder ?? "";
         var shell = Grid(1, 9);
         shell.Padding = new Padding(12);
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 214));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, _library == null ? 214 : 250));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 61));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 37));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        shell.Controls.Add(Note("Rebuild the shuffled characters’ stats, weapon identities and attack ranges. Choose a configured slot without a saved file, or explicitly back up and replace a saved destination."), 0, 0);
+        shell.Controls.Add(Note("Choose a seed and a separate slot for your copy. The source save and its campaign stay unchanged."), 0, 0);
         shell.Controls.Add(BuildInputs(), 0, 1);
         shell.Controls.Add(_summary, 0, 2);
-        shell.Controls.Add(Note("Complete cast and progression preview — current party first; select a row for details"), 0, 3);
+        shell.Controls.Add(Note("Review the settings, stats and weapons before creating your copy. The current party appears first."), 0, 3);
         foreach (var column in new[] { ("Role", "Story role"), ("Replacement", "Replacement"), ("Level", "Level kept"), ("Experience", "EXP kept"), ("OldHP", "Max HP before"), ("NewHP", "Max HP after"), ("OldStats", "Stats before"), ("NewStats", "Stats after") })
             _map.Columns.Add(column.Item1, column.Item2);
         _map.Columns[0].FillWeight = 115; _map.Columns[1].FillWeight = 115;
@@ -118,6 +130,13 @@ internal sealed class ConvertedSaveForm : Form
         var statsTab = new TabPage("Stats"); statsTab.Controls.Add(_map);
         var weaponsTab = new TabPage("Weapons & range"); weaponsTab.Controls.Add(_weapons);
         _previewTabs.TabPages.AddRange([statsTab, weaponsTab]);
+        if (_library != null)
+        {
+            var settingsTab = new TabPage("Shuffle settings");
+            settingsTab.Controls.Add(_settings);
+            _previewTabs.TabPages.Add(settingsTab);
+            _previewTabs.SelectedTab = settingsTab;
+        }
         shell.Controls.Add(_previewTabs, 0, 4);
         shell.Controls.Add(_detail, 0, 5);
         shell.Controls.Add(_notes, 0, 6);
@@ -135,7 +154,7 @@ internal sealed class ConvertedSaveForm : Form
             if (!_loading && _save is not null) SuggestOutput();
         };
         _seed.TextChanged += (_, _) => InvalidatePlan();
-        _output.TextChanged += (_, _) => InvalidatePlan();
+        _output.TextChanged += (_, _) => { ShowCheckpoint(); InvalidatePlan(); };
         _replaceExisting.CheckedChanged += (_, _) => InvalidatePlan();
         _nextEmpty.Click += (_, _) => { _replaceExisting.Checked = false; SuggestOutput(); };
         _map.SelectionChanged += (_, _) => ShowSelectedDetails();
@@ -144,6 +163,7 @@ internal sealed class ConvertedSaveForm : Form
         _preview.Click += (_, _) => { try { PreviewPlan(); } catch (Exception error) { ShowError(error); } };
         _apply.Click += (_, _) => Apply();
         _timer.Tick += (_, _) => RefreshState();
+        if (_library != null) PopulatePresets();
         _timer.Start();
         ReadSlotLayout();
         InvalidatePlan();
@@ -151,23 +171,33 @@ internal sealed class ConvertedSaveForm : Form
 
     private Control BuildInputs()
     {
-        var grid = Grid(3, 6);
+        int extra = _library == null ? 0 : 1;
+        var grid = Grid(3, 6 + extra);
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 152));
-        for (int index = 0; index < 5; index++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        for (int index = 0; index < 5 + extra; index++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         var source = Button("Choose source…"); source.Click += (_, _) => ChooseSource();
         var target = Button("Choose folder…"); target.Click += (_, _) => ChooseDestination();
         var output = Button("Choose slot…"); output.Click += (_, _) => ChooseOutput();
         grid.Controls.Add(Note("Source save"), 0, 0); grid.Controls.Add(_source, 1, 0); grid.Controls.Add(source, 2, 0);
-        grid.Controls.Add(Note("Game / config"), 0, 1); grid.Controls.Add(_destination, 1, 1); grid.Controls.Add(target, 2, 1);
-        grid.Controls.Add(Note("Shuffle seed"), 0, 2); grid.Controls.Add(_seed, 1, 2); grid.Controls.Add(_preview, 2, 2);
-        grid.Controls.Add(Note("Destination save"), 0, 3); grid.Controls.Add(_output, 1, 3); grid.Controls.Add(output, 2, 3);
+        if (_library != null)
+        {
+            grid.Controls.Add(Note("Shuffle preset"), 0, 1);
+            var picker = Grid(2, 1);
+            picker.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            picker.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            picker.Controls.Add(_presets, 0, 0); picker.Controls.Add(_stagePreset, 1, 0);
+            grid.Controls.Add(picker, 1, 1); grid.SetColumnSpan(picker, 2);
+        }
+        grid.Controls.Add(Note("Game / config"), 0, 1 + extra); grid.Controls.Add(_destination, 1, 1 + extra); grid.Controls.Add(target, 2, 1 + extra);
+        grid.Controls.Add(Note("Shuffle seed"), 0, 2 + extra); grid.Controls.Add(_seed, 1, 2 + extra); grid.Controls.Add(_preview, 2, 2 + extra);
+        grid.Controls.Add(Note("Destination save"), 0, 3 + extra); grid.Controls.Add(_output, 1, 3 + extra); grid.Controls.Add(output, 2, 3 + extra);
         var options = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
         options.Controls.AddRange([_replaceExisting, _nextEmpty]);
-        grid.Controls.Add(options, 1, 4); grid.SetColumnSpan(options, 2);
-        grid.Controls.Add(_slotInfo, 0, 5); grid.SetColumnSpan(_slotInfo, 3);
+        grid.Controls.Add(options, 1, 4 + extra); grid.SetColumnSpan(options, 2);
+        grid.Controls.Add(_slotInfo, 0, 5 + extra); grid.SetColumnSpan(_slotInfo, 3);
         return grid;
     }
 
@@ -178,7 +208,7 @@ internal sealed class ConvertedSaveForm : Form
             Title = "Choose a native save to rebuild",
             Filter = "Native PC saves (Data*)|Data*|Decoded native save JSON (*.json)|*.json|All files (*.*)|*.*"
         };
-        string? installation = InstallationFolder(_destination.Text);
+        string? installation = _preset?.PermanentDeath == true ? _profile?.Root : InstallationFolder(_destination.Text);
         if (installation is not null && Directory.Exists(Path.Combine(installation, "Save")))
             dialog.InitialDirectory = Path.Combine(installation, "Save");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -231,11 +261,13 @@ internal sealed class ConvertedSaveForm : Form
         _save = null; _source.Clear(); _summary.Clear(); InvalidatePlan();
         _replaceExisting.Checked = false;
         var source = NativeSaveDocument.Load(path);
+        if (_profile != null && (_profile.Game == 1) != (source.Game == BindingGame.SuikodenI))
+            throw new InvalidDataException("Select the matching game in the launcher before importing this save.");
         if (_requiredSourceIdentity is not null && source.SaveIdentity != _requiredSourceIdentity)
             throw new InvalidDataException("This checkpoint does not match the selected binding. Choose its matching native save snapshot.");
         _save = source;
         _source.Text = _save.Path;
-        _summary.Text = $"Source file: {Path.GetFileName(_save.Path)} · {_save.PlayerName} · {_save.Summary}{Environment.NewLine}Source identity: {_save.SaveIdentity}";
+        ShowCheckpoint();
         try { TryLoadCurrentSeed(); }
         catch
         {
@@ -251,6 +283,15 @@ internal sealed class ConvertedSaveForm : Form
 
     internal void SetSourceHint(string text) => _summary.Text = text;
 
+    private void ShowCheckpoint()
+    {
+        if (_save is null) return;
+        string label = _preset?.PermanentDeath == true ? "Permanent Death" : "Shuffle";
+        string target = string.IsNullOrWhiteSpace(_output.Text) ? "Choose a manual slot" : Path.GetFileName(_output.Text);
+        _summary.Text = $"{Path.GetFileName(_save.Path)}   →   {target}   ·   {label}{Environment.NewLine}{_save.PlayerName}   ·   {_save.Summary}";
+        if (!_output.Focused) { _output.Select(_output.TextLength, 0); _output.ScrollToCaret(); }
+    }
+
     internal void RequireSourceIdentity(string identity) => _requiredSourceIdentity = identity;
 
     private void TryLoadCurrentSeed(bool adoptSeed = true)
@@ -260,7 +301,7 @@ internal sealed class ConvertedSaveForm : Form
         string root = VanillaBindingPlan.ResolveConfigRoot(_destination.Text);
         // Do this outside the optional seed lookup. A matching campaign
         // record must never be treated as an unbound vanilla import.
-        SaveConversionScope.CheckSource(_save, root);
+        SaveConversionScope.CheckSource(_save, root, _preset);
         try
         {
             string binding = _save.Game == BindingGame.SuikodenI
@@ -270,7 +311,7 @@ internal sealed class ConvertedSaveForm : Form
         }
         catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or ArgumentException)
         { /* The user can enter a seed if an existing binding cannot be validated. */ }
-        if (current?.OriginalProfile.IncludesProtagonist == true)
+        if (_preset == null && current?.OriginalProfile.IncludesProtagonist == true)
             throw new NotSupportedException("Donor-stat rebuilding currently uses the standard pool without protagonist shuffle. This binding is read-only in this workflow.");
         if (current is not null && _initialSeed is null && adoptSeed) _seed.Text = current.Seed;
     }
@@ -293,11 +334,18 @@ internal sealed class ConvertedSaveForm : Form
     private void ReadSlotLayout()
     {
         _saveSlots = null; _slotLayoutError = null;
+        if (_presetError != null || _preset?.PermanentDeath == true && !Directory.Exists(_destination.Text))
+        {
+            _slotLayoutError = _presetError ?? "Start Permanent Death once from the launcher and close the game to initialize its separate save folder.";
+            _slotInfo.Text = _slotLayoutError;
+            _slotInfo.ForeColor = Color.DarkGoldenrod;
+            return;
+        }
         if (string.IsNullOrWhiteSpace(_destination.Text) || !Directory.Exists(_destination.Text))
         { _slotInfo.Text = "Choose the game folder to read its configured save-slot range."; return; }
         try
         {
-            SaveConversionScope.CheckFolder(_destination.Text);
+            SaveConversionScope.CheckFolder(_destination.Text, _preset);
             _saveSlots = NativeSaveSlots.Read(_destination.Text);
             _slotInfo.Text = _saveSlots.Description;
             _slotInfo.ForeColor = SystemColors.ControlText;
@@ -310,7 +358,7 @@ internal sealed class ConvertedSaveForm : Form
         }
     }
 
-    private static string? SuggestedOutput(NativeSaveDocument? source, string destination, out bool allSlotsOccupied)
+    private string? SuggestedOutput(NativeSaveDocument? source, string destination, out bool allSlotsOccupied)
     {
         allSlotsOccupied = false;
         if (source is null) return null;
@@ -320,7 +368,7 @@ internal sealed class ConvertedSaveForm : Form
         if (!Directory.Exists(saveRoot)) return null;
         string game = source.Game == BindingGame.SuikodenI ? "gsd1" : "gsd2";
         string? selected = null;
-        if (SaveConversionScope.CheckSource(source) is string accountId)
+        if (SaveConversionScope.CheckSource(source, _preset) is string accountId)
         {
             selected = Path.Combine(saveRoot, accountId, game);
             if (!Directory.Exists(selected)) return null;
@@ -366,9 +414,11 @@ internal sealed class ConvertedSaveForm : Form
         UseWaitCursor = true;
         try
         {
-            var rebuilt = DonorStatConversion.Preview(_save, _seed.Text);
+            var rebuilt = DonorStatConversion.Preview(_save, _seed.Text, _preset);
+            if (_requiredPool.HasValue && _requiredPool != rebuilt.Profile.IncludesProtagonist)
+                throw new InvalidDataException("This preset changes the protagonist pool and would lose the pairs you searched for. Choose a preset using the same pool or import directly.");
             var plan = ConvertedSavePlan.Create(rebuilt, _destination.Text, _output.Text, _replaceExisting.Checked);
-            _plan = plan;
+            if (rebuilt.Campaign != null) ShowSettings(rebuilt.Campaign, plan.ConfigRoot);
             var changes = rebuilt.Changes.ToDictionary(change => change.RoleId);
             _statDetails = changes;
             _weaponDetails = rebuilt.Weapons.ToDictionary(change => change.RoleId);
@@ -399,12 +449,11 @@ internal sealed class ConvertedSaveForm : Form
                 if (weapon is not null && weapon.OldWeaponId != weapon.NewWeaponId)
                     _weapons.Rows[weaponRow].DefaultCellStyle.BackColor = Color.FromArgb(225, 244, 226);
             }
-            _notes.Text = (plan.IsReplacement ? "Destination file: " + Path.GetFileName(plan.OutputPath) + ". Its existing save and decoded overrides will be backed up before replacement."
-                : "New save: " + Path.GetFileName(plan.OutputPath) + ". Load this new slot after creating it.")
-                + Environment.NewLine + "Level and EXP are kept. Stats, weapon identity and attack range follow the replacement. Valid saved sharpening levels, equipment, runes, items and progress are retained."
-                + Environment.NewLine + string.Join(Environment.NewLine, rebuilt.Notes)
-                + Environment.NewLine + "Destination native file: " + plan.OutputPath
-                + Environment.NewLine + "New campaign binding: " + plan.MainPath;
+            _notes.Text = (plan.IsReplacement ? $"The existing {Path.GetFileName(plan.OutputPath)} save and any decoded overrides will be backed up before replacement."
+                : $"Load {Path.GetFileName(plan.OutputPath)} to play this copy. Your original save stays intact.")
+                + (_treasurePaused ? Environment.NewLine + "Apply settings in the launcher to resume shuffled chest rewards." : "")
+                + Environment.NewLine + string.Join(Environment.NewLine, rebuilt.Notes);
+            _plan = plan;
             if (_map.Rows.Count > 0)
             {
                 _map.Rows[0].Selected = true;
@@ -418,8 +467,10 @@ internal sealed class ConvertedSaveForm : Form
     private void InvalidatePlan()
     {
         _plan = null; _map.Rows.Clear(); _weapons.Rows.Clear(); _detail.Clear();
+        _treasurePaused = false;
         _statDetails = new Dictionary<int, StatChange>(); _weaponDetails = new Dictionary<int, WeaponChange>();
-        _notes.Text = "Preview rebuilds saved progression using the chosen character seed. Choose a different destination from the source. Occupied destination slots require explicit backed-up replacement; the source stays intact.";
+        _notes.Text = "Preview the rebuilt save before creating it. Replacing an occupied slot requires a backup. The original save stays intact.";
+        DescribeSelection();
         RefreshState();
     }
 
@@ -430,6 +481,7 @@ internal sealed class ConvertedSaveForm : Form
         {
             Result = ConvertedSaveTransactions.Apply(_plan, _backupRoot, _gameRunning);
             CreatedBindingPath = _plan.MainPath; CreatedNativePath = _plan.OutputPath;
+            StageSelectedPreset();
             DialogResult = DialogResult.OK; Close();
         }
         catch (Exception error) { ShowError(error); }
@@ -446,11 +498,11 @@ internal sealed class ConvertedSaveForm : Form
         _nextEmpty.Enabled = _save is not null && _slotLayoutError is null;
         _state.Text = running ? "Close Suikoden before writing the rebuilt save. Preview remains available."
             : _slotLayoutError is not null ? "Save-slot settings need attention: " + _slotLayoutError
-            : _plan is not null ? "Game is closed. Ready to " + (_plan.IsReplacement ? "back up and replace " : "create ") + Path.GetFileName(_plan.OutputPath) + "; the source is kept."
+            : _plan is not null ? "Ready to " + (_plan.IsReplacement ? "back up and replace " : "create ") + Path.GetFileName(_plan.OutputPath) + "."
             : _save is not null && string.IsNullOrWhiteSpace(_output.Text) && _allSlotsOccupied ? $"All {_saveSlots?.ManualSlots} configured manual slots already have saved data or a decoded override. Choose a destination and enable backed-up replacement."
-            : _save is not null && string.IsNullOrWhiteSpace(_output.Text) ? "Choose a destination Data file; no destination slot has been selected."
+            : _save is not null && string.IsNullOrWhiteSpace(_output.Text) ? "Choose a destination Data file."
             : "No changes made. Choose the source and new file, then preview the rebuilt cast.";
-        _state.ForeColor = running ? Color.DarkGoldenrod : Color.DarkGreen;
+        _state.ForeColor = running || _slotLayoutError != null ? Color.DarkGoldenrod : Color.DarkGreen;
     }
 
     private void ShowError(Exception error)
@@ -461,6 +513,7 @@ internal sealed class ConvertedSaveForm : Form
 
     private void ShowSelectedDetails()
     {
+        if (_previewTabs.SelectedIndex == 2) { ShowScope(); return; }
         int? role = _previewTabs.SelectedIndex == 1
             ? (_weapons.SelectedRows.Count == 1 ? (_weapons.SelectedRows[0].Tag as WeaponChange)?.RoleId : null)
             : (_map.SelectedRows.Count == 1 ? (_map.SelectedRows[0].Tag as StatChange)?.RoleId : null);

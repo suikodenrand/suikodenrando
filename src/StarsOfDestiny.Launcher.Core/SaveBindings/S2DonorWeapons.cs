@@ -17,7 +17,7 @@ internal static class S2DonorWeapons
 
     internal static bool IsNatural(int donor) => Data.Characters[donor].WeaponClass == 6;
 
-    internal static IReadOnlyList<WeaponChange> Rebuild(JsonObject root, ShuffleProfile profile)
+    internal static IReadOnlyList<WeaponChange> Rebuild(JsonObject root, ShuffleProfile profile, RebuildRecruitRolls? rolls)
     {
         if (profile.Game != BindingGame.SuikodenII) throw new InvalidDataException("An S2 weapon profile is required.");
         JsonObject characters = root["chara_data"] as JsonObject ?? throw new InvalidDataException("Missing S2 character data.");
@@ -33,14 +33,16 @@ internal static class S2DonorWeapons
             int before = Number(row, "buki_lv", 0, 16);
             _ = Number(row, "buki_mon", 0, 255);
             var template = Data.Characters[donor];
-            int after = template.WeaponClass == 6 ? 0 : Math.Max(1, before);
+            int after = template.WeaponClass == 6 ? 0 : Math.Max(1, rolls?.StartingWeapon(role, donor, before) ?? before);
             row["buki_lv"] = after;
             // The existing runtime publishes donor ARMS_DATA/ckd_info. These
             // saved canonical tables must not be permuted again in the copy.
             changes.Add(new WeaponChange(role, donor, role, donor, after, RangeName(template.RangeCode),
                 "S2 IDs identify canonical/donor weapon-template owners; no weapon-ID field exists in saved character variables. "
                 + "The runtime supplies donor weapon names and S/M/L range from ARMS_DATA. "
-                + (before == after ? "Saved sharpening is kept." : template.WeaponClass == 6 ? "Natural-weapon donor uses native level 0." : "Armed donor requires at least sharpening level 1.")
+                + (before == after ? "Saved sharpening is kept." : template.WeaponClass == 6 ? "Natural-weapon donor uses native level 0."
+                    : before == 0 && after == 1 ? "Armed donor requires at least sharpening level 1."
+                    : $"Starting weapon level changed from {before} to {after} for an unused recruit.")
                 + " Weapon-rune attachment and canonical static tables are kept."));
         }
         return changes.AsReadOnly();

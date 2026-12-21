@@ -15,7 +15,7 @@ internal static class S1DonorWeapons
 {
     private static readonly Tables Data = LoadTables();
 
-    internal static IReadOnlyList<WeaponChange> Rebuild(JsonObject root, ShuffleProfile profile)
+    internal static IReadOnlyList<WeaponChange> Rebuild(JsonObject root, ShuffleProfile profile, RebuildRecruitRolls? rolls)
     {
         if (profile.Game != BindingGame.SuikodenI) throw new InvalidDataException("An S1 shuffle profile is required for donor weapons.");
         if (root["player_base"] is not JsonArray bases || bases.Count != 78)
@@ -35,14 +35,17 @@ internal static class S1DonorWeapons
                 throw new InvalidDataException("S1 saved role or donor weapon identity is missing.");
             JsonObject weapon = row["buki_data"] as JsonObject ?? throw new InvalidDataException("S1 saved weapon data is missing.");
             int oldId = Number(weapon, "buki_id", 1, 79);
-            int level = Number(weapon, "level", 0, 16);
+            int before = Number(weapon, "level", 0, 16);
+            int level = rolls?.StartingWeapon(role, donor, before) ?? before;
+            if (before != level) weapon["level"] = level;
             if (weapon["monsyo"] is not JsonArray runes || runes.Count != 6
                 || runes.Any(value => value is not JsonValue item || !item.TryGetValue<int>(out int b) || b is < 0 or > 255))
                 throw new InvalidDataException("S1 saved weapon rune data is incomplete.");
             string range = Data.Weapons[id];
             weapon["buki_id"] = id;
             changes.Add(new WeaponChange(role, donor, oldId, id, level, range,
-                "Native donor weapon identity and its S/M/L range; saved sharpening level and weapon-rune attachments retained."));
+                before == level ? "Replacement weapon and range. Saved sharpening and rune attachments retained."
+                    : $"Starting weapon level changed from {before} to {level} for an unused recruit."));
         }
         return changes.AsReadOnly();
     }

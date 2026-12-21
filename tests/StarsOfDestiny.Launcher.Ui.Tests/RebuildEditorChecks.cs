@@ -1,0 +1,136 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+using SaveBindingEditor.Core;
+using StarsOfDestiny.Launcher.Core;
+
+internal static partial class Program
+{
+    private static void CheckRebuildEditor(Type type, string temp, string? screenshots)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        foreach (int number in new[] { 1, 2 })
+        {
+            string game = Path.Combine(temp, "rebuild-" + number);
+            Directory.CreateDirectory(Path.Combine(game, "BepInEx", "config"));
+            File.WriteAllText(Path.Combine(game, GameInstallation.GameExeName), "Offline UI fixture");
+            using var launcher = (Form)Activator.CreateInstance(type, flags, null, new object?[]
+            {
+                game, (Action<ProcessStartInfo>)(_ => throw new InvalidOperationException("Unexpected external launch.")),
+                null, false, Path.Combine(game, "preferences")
+            }, null)!;
+            type.GetField("Previewing", flags)!.SetValue(launcher, true);
+            Call(launcher, "LoadInstallation", game);
+            Field<ComboBox>(launcher, "_game").SelectedIndex = number - 1;
+            var workspace = Field<SettingsWorkspace>(launcher, "_workspace");
+            var profile = workspace.Campaign!;
+            Check(profile.Game == number && profile.Mode == PlayMode.Shuffle && profile.Root.StartsWith(game + Path.DirectorySeparatorChar),
+                "Wrong test profile.");
+            string id = $"s{number}.";
+            workspace.Set(id + "seed", "editor-review");
+            workspace.SetBoolean(id + "unites", true);
+            workspace.SetBoolean(id + "chests", true);
+            workspace.Set(id + "story.ExperienceMultiplier", "3");
+            workspace.SetBoolean(id + "story.ShuffleBosses", true);
+            new ShufflePresets(workspace).Save("Testing my preset");
+            workspace.SetBoolean(id + "unites", false);
+            workspace.SetBoolean(id + "chests", false);
+            workspace.Set(id + "story.ExperienceMultiplier", "1");
+            workspace.SetBoolean(id + "story.ShuffleBosses", false);
+            var fixture = RebuildFixture.Write(profile, 15);
+            string input = RebuildFixture.Slot(profile, 16);
+            var seed = DonorStatConversion.Preview(fixture, "unbound");
+            File.WriteAllBytes(input, ConvertedSavePlan.Create(seed, profile.Root, input).Files[0].Bytes);
+            var original = NativeSaveDocument.Load(input);
+            _ = launcher.Handle;
+            var button = Field<Button>(launcher, "_bindingButton");
+            Check(button.Enabled, "Save bindings unavailable in Shuffle.");
+            typeof(Button).GetMethod("OnClick", flags)!.Invoke(button, new object[] { EventArgs.Empty });
+            var editor = Field<Form>(launcher, "_editor");
+            Check(editor.GetType().FullName == "SaveBindingEditor.App.MainForm", "Wrong embedded tool.");
+            var factory = editor.GetType().GetMethod("CreateRebuildDialog", flags)!;
+            using var dialog = (Form)factory.Invoke(editor, new object?[] { null })!;
+            // Keep every path and the process guard inside the disposable fixture.
+            string backups = Path.Combine(game, "backups");
+            dialog.GetType().GetField("_backupRoot", flags)!.SetValue(dialog, backups);
+            bool playing = true;
+            dialog.GetType().GetField("_gameRunning", flags)!.SetValue(dialog, (Func<bool>)(() => playing));
+            _ = dialog.Handle;
+            var entries = Field<ComboBox>(dialog, "_presets");
+            var also = Field<CheckBox>(dialog, "_stagePreset");
+            var apply = Field<Button>(dialog, "_apply");
+            var preview = Field<TextBox>(dialog, "_settings");
+            var output = Field<TextBox>(dialog, "_output");
+            var seedBox = Field<TextBox>(dialog, "_seed");
+            Check(entries.Items.Count == 7 && entries.SelectedIndex == 0 && !also.Enabled && seedBox.Text == "editor-review",
+                "Missing preset choices or active seed.");
+            Call(dialog, "LoadNativeSave", input);
+            Check(output.Text == RebuildFixture.Slot(profile, 1), "The editor missed the first empty manual slot.");
+            entries.SelectedIndex = entries.FindStringExact("Treasure hunt");
+            string config = Path.Combine(profile.Config, SettingsCatalog.S1File);
+            string? oldConfig = number == 1 && File.Exists(config) ? File.ReadAllText(config) : null;
+            if (number == 1) File.WriteAllText(config, "[Treasure]\nEnabled=false\n");
+            Call(dialog, "PreviewPlan");
+            Check(!apply.Enabled && preview.Text.Contains("Shuffled") && !workspace.GetBoolean(id + "chests"),
+                "Preview either touched pending settings or allowed writes while playing.");
+            if (number == 1)
+            {
+                Check(preview.Text.Contains("Chest rewards are paused"), "Missing legacy chest pause warning.");
+                if (oldConfig == null) File.Delete(config);
+                else File.WriteAllText(config, oldConfig);
+            }
+            playing = false;
+            Call(dialog, "RefreshState");
+            Check(apply.Enabled, "The game guard did not release after closing.");
+            entries.SelectedIndex = entries.FindStringExact("Testing my preset");
+            Check(!apply.Enabled && also.Enabled && !also.Checked, "A preset change reused a stale plan or opted in the player.");
+            Call(dialog, "PreviewPlan");
+            Check(preview.Text.Contains("3× XP") && preview.Text.Contains("Launcher differences left unchanged") &&
+                !preview.Text.Contains("Chest rewards are paused") && preview.Text.Contains("Bosses   Shuffled"),
+                "Missing campaign or profile setting review.");
+            also.Checked = number == 2;
+            Check(also.Checked != apply.Enabled, "Changing the launcher option did not request a new review.");
+            seedBox.Text = "review-" + number;
+            Check(!apply.Enabled, "Seed change left the old plan available.");
+            Call(dialog, "PreviewPlan");
+            Check(apply.Enabled && Field<string>(dialog, "_backupRoot") == backups, "Wrong fixture backup path.");
+            var plan = Field<ConvertedSavePlan>(dialog, "_plan");
+            Check(plan.OutputPath == RebuildFixture.Slot(profile, 1), "Unexpected write outside the chosen test slot.");
+            if (screenshots == null) Call(dialog, "Apply");
+            else
+            {
+                Directory.CreateDirectory(screenshots);
+                dialog.ShowInTaskbar = false;
+                dialog.Shown += (_, _) => dialog.BeginInvoke(() =>
+                {
+                    seedBox.Focus();
+                    seedBox.Select(0, 0);
+                    using var bitmap = new Bitmap(dialog.Width, dialog.Height);
+                    dialog.DrawToBitmap(bitmap, new Rectangle(Point.Empty, dialog.Size));
+                    bitmap.Save(Path.Combine(screenshots, $"S{number}-preset.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    Console.WriteLine($"S{number} reviewing {Path.GetFileName(plan.OutputPath)}");
+                    apply.PerformClick();
+                });
+                dialog.ShowDialog();
+                Console.WriteLine($"S{number} dialog returned {dialog.DialogResult}");
+            }
+            Check(dialog.DialogResult == DialogResult.OK && Directory.Exists(backups), "Save export failed.");
+            var saved = ShuffleSpoilerSource.ReadSaved(profile, plan.MainPath);
+            Check(saved.Rules.Options.ExperienceMultiplier == 3 && saved.Rules.Options.ShuffleBosses &&
+                saved.Profile.Seed == "review-" + number && saved.ShuffleChests == true,
+                "The chosen preset did not follow the native copy.");
+            Call(editor, "AcceptConvertedSave", dialog);
+            if (screenshots != null) Console.WriteLine($"S{number} exported and selected the new binding.");
+            Check(Field<string>(editor, "_lastBackup").StartsWith(backups + Path.DirectorySeparatorChar),
+                "The embedded editor lost the receipt.");
+            editor.Close();
+            Check(workspace.GetBoolean(id + "unites") == (number == 2) && workspace.Get(id + "seed") == "editor-review",
+                "Profile preferences changed without consent or the original profile seed was changed.");
+            original.EnsureUnchanged();
+        }
+    }
+}

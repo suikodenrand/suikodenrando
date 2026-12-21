@@ -202,17 +202,19 @@ public sealed class BindingDocument
 
     // Search can preview a cast without issuing an editable plan. Callers
     // must still revalidate the native checkpoint separately before export.
-    public string? RebuildRestriction()
+    public string? RebuildRestriction(bool presetCopy = false)
     {
-        try { EnsureUnchanged(); }
+        try { EnsureUnchanged(presetCopy); }
         catch (InvalidDataException error) { return error.Message; }
         if (EquippedRune != 0) return SaveConversionScope.EquippedRuneWarning;
-        return OriginalProfile.IncludesProtagonist
+        return OriginalProfile.IncludesProtagonist && !presetCopy
             ? "Rebuilding requires the standard character pool without protagonist shuffle."
             : null;
     }
 
-    internal void EnsureUnchanged()
+    internal void EnsureUnchanged() => EnsureUnchanged(false);
+
+    private void EnsureUnchanged(bool presetCopy)
     {
         foreach (var pair in _originals)
         {
@@ -226,7 +228,8 @@ public sealed class BindingDocument
         }
         var directory = new FileInfo(Path).Directory!;
         var campaign = Game == BindingGame.SuikodenI ? directory.Parent! : directory;
-        if (campaign.Parent is { } config) SaveConversionScope.RequireSnapshot(config.FullName, Game, SaveIdentity, sameSnapshotEdit: true);
+        if (campaign.Parent is { } config) SaveConversionScope.RequireSnapshot(config.FullName, Game, SaveIdentity,
+            sameSnapshotEdit: true, replaceRulesOnCopy: presetCopy);
         // A standalone copy can name its parent differently from the installed layout.
         if (campaign.Parent is null || Game == BindingGame.SuikodenI && campaign.Name != "avatar-shuffle")
             SaveConversionScope.RequireNoCampaignRecords(campaign.FullName, SaveIdentity);
@@ -354,7 +357,7 @@ public sealed class BindingDocument
         }
     }
 
-    private static void WriteTreasure(JsonObject root, TreasureShuffleProfile profile)
+    internal static void WriteTreasure(JsonObject root, TreasureShuffleProfile profile)
     {
         root["treasureVersion"] = TreasureShuffleProfile.CurrentVersion; root["algorithm"] = TreasureShuffleProfile.AlgorithmId;
         root["catalogDigest"] = profile.CatalogDigest; root["profileFingerprint"] = profile.Fingerprint;

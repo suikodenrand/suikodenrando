@@ -8,6 +8,8 @@ using System.Text;
 using System.Text.Json.Nodes;
 using SuikodenRandomizer.Core.Avatars;
 using SuikodenRandomizer.Serialization;
+using StarsOfDestiny.Launcher.Core;
+using SuikodenRandomizer.Core.Discovery;
 
 namespace SaveBindingEditor.Core;
 
@@ -24,11 +26,11 @@ public sealed class VanillaBindingPlan
     public IReadOnlyList<string> Notes { get; }
     internal IReadOnlyList<string> ConflictingPaths { get; }
 
-    private VanillaBindingPlan(NativeSaveDocument save, string configRoot, string seed)
+    private VanillaBindingPlan(NativeSaveDocument save, string configRoot, string seed, ShuffleSpoilerInput? campaign)
     {
         Save = save;
         ConfigRoot = configRoot;
-        Profile = ShuffleProfiles.Create(save.Game, seed, false);
+        Profile = campaign?.Profile ?? ShuffleProfiles.Create(save.Game, seed, false);
         var files = new List<NewBindingFile>();
         var conflicts = new List<string>();
         if (save.Game == BindingGame.SuikodenI)
@@ -41,13 +43,14 @@ public sealed class VanillaBindingPlan
             files.Add(new(main, Encoding.UTF8.GetBytes(AvatarShuffleBindingJson.Serialize(native, state, save.SaveIdentity, BindingDocument.SupportedBuild))));
             var weapon = Sidecar("joiningWeaponVersion", 2);
             weapon["policy"] = "Donor"; weapon["initializedFighters"] = new JsonArray(); weapon["initializedRoles"] = new JsonArray();
-            files.Add(new(Path.Combine(root, "joining-weapon-save-bindings", save.SaveIdentity + ".json"), BindingJson.Bytes(weapon)));
             var gear = Sidecar("joiningEquipmentVersion", 1);
             gear["policy"] = "Donor"; gear["initializedFighters"] = new JsonArray(); gear["initializedRoles"] = new JsonArray(); gear["canonicalRoleInventories"] = new JsonArray();
-            files.Add(new(Path.Combine(root, "joining-equipment-save-bindings", save.SaveIdentity + ".json"), BindingJson.Bytes(gear)));
             var treasure = Sidecar("treasureBindingVersion", 1);
             treasure["enabled"] = false; treasure["treasureVersion"] = null; treasure["algorithm"] = null;
             treasure["catalogDigest"] = null; treasure["profileFingerprint"] = null; treasure["assignments"] = new JsonArray();
+            if (campaign != null) RebuildProgress.First(save, campaign, weapon, gear, treasure);
+            files.Add(new(Path.Combine(root, "joining-weapon-save-bindings", save.SaveIdentity + ".json"), BindingJson.Bytes(weapon)));
+            files.Add(new(Path.Combine(root, "joining-equipment-save-bindings", save.SaveIdentity + ".json"), BindingJson.Bytes(gear)));
             files.Add(new(Path.Combine(root, "treasure-save-bindings", save.SaveIdentity + ".json"), BindingJson.Bytes(treasure)));
             conflicts.Add(Path.Combine(root, "fixed-roster-save-bindings", save.SaveIdentity + ".json"));
             if (save.FixedRosterIdentity is not null)
@@ -78,13 +81,23 @@ public sealed class VanillaBindingPlan
                 ["Fighters"] = new JsonObject(),
                 ["CanonicalRoles"] = new JsonObject()
             };
+            if (campaign != null) RebuildProgress.Second(save, campaign, main);
             files.Add(new(Path.Combine(configRoot, "gsd2-campaigns", save.SaveIdentity + ".json"), BindingJson.Bytes(main)));
+        }
+        _ = BindingDocument.ValidateMainBytes(files[0].Bytes, save.Game, save.SaveIdentity);
+        foreach (var file in files.Skip(1)) BindingDocument.ValidateSidecarBytes(file.Bytes, file.Path, save.SaveIdentity, Profile);
+        if (campaign != null)
+        {
+            string root = Path.Combine(configRoot, save.Game == BindingGame.SuikodenI ? "avatar-shuffle" : "gsd2-campaigns");
+            files.Add(new(StoryRandomizerRules.BindingPath(root, save.SaveIdentity),
+                campaign.Rules.SerializeBinding(save.SaveIdentity, Profile.Fingerprint, Profile.Seed)));
+            if (campaign.Rules.PermanentLosses)
+                files.Add(new(Path.Combine(root, "story-rosters", save.SaveIdentity + ".roster"),
+                    RebuildProgress.StartingRoster(save, Profile.Fingerprint)));
         }
         Files = files.AsReadOnly();
         ConflictingPaths = conflicts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        _ = BindingDocument.ValidateMainBytes(Files[0].Bytes, save.Game, save.SaveIdentity);
-        foreach (var file in Files.Skip(1)) BindingDocument.ValidateSidecarBytes(file.Bytes, file.Path, save.SaveIdentity, Profile);
-        Notes = new[]
+        Notes = campaign != null ? Array.Empty<string>() : new[]
         {
             "Keep saved stats and equipment: levels, HP, runes, items, weapon levels and story progress remain in the native save.",
             "Shuffles cast identities and static character templates. It does not apply fresh donor starting stats or gear.",
@@ -104,12 +117,13 @@ public sealed class VanillaBindingPlan
         return plan;
     }
 
-    internal static VanillaBindingPlan Build(NativeSaveDocument save, string configRoot, string seed)
+    internal static VanillaBindingPlan Build(NativeSaveDocument save, string configRoot, string seed,
+        ShuffleSpoilerInput? campaign = null)
     {
         string root = Path.GetFullPath(configRoot);
         BindingJson.PlainPath(root, false);
         if (!new DirectoryInfo(root).Name.Equals("SuikodenRandomizer", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Select the game's SuikodenRandomizer config root.");
-        return new VanillaBindingPlan(save, root, seed);
+        return new VanillaBindingPlan(save, root, seed, campaign);
     }
 
     public static string ResolveConfigRoot(string folder)

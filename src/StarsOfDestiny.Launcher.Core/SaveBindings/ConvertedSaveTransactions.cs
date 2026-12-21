@@ -21,7 +21,8 @@ public static class ConvertedSaveTransactions
         RequireStopped(running); plan.EnsureAvailable();
         var source = NativeSaveDocument.Load(plan.Preview.Source.Path);
         if (!source.SourceBytes.SequenceEqual(plan.Preview.Source.SourceBytes)) throw new IOException("The source checkpoint changed. Preview it again.");
-        var preview = DonorStatConversion.RebuildEncoded(source, plan.Preview.Profile.Seed, plan.Files[0].Bytes, plan.Preview.Algorithm);
+        var preview = DonorStatConversion.RebuildEncoded(source, plan.Preview.Profile.Seed, plan.Files[0].Bytes,
+            plan.Preview.Algorithm, plan.Preview.Preset);
         var actual = ConvertedSavePlan.Build(preview, plan.ConfigRoot, plan.OutputPath, plan.Files[0].Bytes);
         if (actual.Files.Count != plan.Files.Count || actual.Files.Where((file, i) =>
             !file.Path.Equals(plan.Files[i].Path, StringComparison.OrdinalIgnoreCase) || !file.Bytes.SequenceEqual(plan.Files[i].Bytes)).Any())
@@ -40,7 +41,7 @@ public static class ConvertedSaveTransactions
             || journal.Algorithm is not (DonorStatConversion.LegacyAlgorithm or DonorStatConversion.CurrentAlgorithm) || !Enum.IsDefined(journal.Game) || journal.SourceBackupFile != "native-source.bin"
             || journal.Status is not ("Prepared" or "Applying" or "Complete" or "RolledBack" or "RecoveryRequired")
             || !BindingJson.IsDigest(journal.SourceSha256) || !BindingJson.IsDigest(journal.SaveIdentity)
-            || !BindingJson.IsDigest(journal.Fingerprint) || journal.Files is null || journal.Files.Count is not (2 or 5))
+            || !BindingJson.IsDigest(journal.Fingerprint) || journal.Files is null || journal.Files.Count is < 2 or > 7)
             throw new InvalidDataException("Unsupported converted-save backup.");
         string folder = Path.GetDirectoryName(path)!;
         string sourceFile = Path.Combine(folder, journal.SourceBackupFile);
@@ -50,7 +51,8 @@ public static class ConvertedSaveTransactions
         // The first entry is always the encoded copy. Strict names prevent backup traversal.
         if (journal.Files[0].BackupFile != "created-000.bin") throw new InvalidDataException("Invalid converted native backup filename.");
         byte[] encoded = BindingJson.Read(Path.Combine(folder, "created-000.bin"), NativeSaveCodec.MaximumFileBytes);
-        var preview = DonorStatConversion.RebuildEncoded(source, journal.Seed, encoded, journal.Algorithm);
+        var preview = DonorStatConversion.RebuildEncoded(source, journal.Seed, encoded, journal.Algorithm,
+            RebuildPreset.Restore(journal.Game, journal.Preset));
         if (source.Game != journal.Game || preview.Profile.Fingerprint != journal.Fingerprint)
             throw new InvalidDataException("Conversion backup game or seed does not match its original checkpoint.");
         var plan = ConvertedSavePlan.Build(preview, journal.ConfigRoot, journal.OutputPath, encoded);
@@ -92,6 +94,7 @@ public static class ConvertedSaveTransactions
             Tool = "StarsOfDestiny.SaveBindingEditor",
             Operation = Operation,
             Algorithm = plan.Preview.Algorithm,
+            Preset = plan.Preview.Preset?.Snapshot(),
             Status = "Prepared",
             SourcePath = plan.Preview.Source.Path,
             SourceBackupFile = "native-source.bin",
@@ -121,7 +124,7 @@ public static class ConvertedSaveTransactions
             foreach (var file in files)
             {
                 RequireStopped(running); plan.Preview.Source.EnsureUnchanged(); CheckConflicts(plan);
-                if (requireAbsent) plan.EnsureConfiguredDestination();
+                if (requireAbsent || (desiredPresent && plan.Preview.Preset != null)) plan.EnsureConfiguredDestination();
                 bool exists = OwnedExists(file);
                 if (requireAbsent && exists) throw new IOException("A destination appeared while exporting. Choose another unused slot.");
                 if (exists == desiredPresent) continue;
@@ -132,6 +135,8 @@ public static class ConvertedSaveTransactions
                     string stage = file.Path + ".editor-" + Guid.NewGuid().ToString("N") + ".tmp";
                     WriteNew(stage, file.Bytes); temporary.Add(stage);
                     if (OwnedExists(file)) throw new IOException("A destination appeared while exporting. No existing save will be overwritten.");
+                    if (file == plan.Files[0] && plan.Files.Skip(1).Any(companion => !OwnedExists(companion)))
+                        throw new IOException("A required campaign file disappeared during export. The new save was not created.");
                     File.Move(stage, file.Path, false);
                 }
                 else RemoveOwned(file);
@@ -211,6 +216,7 @@ public static class ConvertedSaveTransactions
         public string Tool { get; set; } = "";
         public string Operation { get; set; } = "";
         public string Algorithm { get; set; } = "";
+        public Dictionary<string, string>? Preset { get; set; }
         public string Status { get; set; } = "";
         public string ConfigRoot { get; set; } = "";
         public string OutputPath { get; set; } = "";

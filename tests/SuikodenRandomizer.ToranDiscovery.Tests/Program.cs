@@ -92,6 +92,21 @@ internal static class Program
             ExpectInvalid(() => StoryRandomizerRules.Original.Store(folder, identity, fingerprint, seed), "A different run replaced the saved rules.");
             ExpectInvalid(() => StoryRandomizerRules.Load(folder, identity, fingerprint, "other"), "A different campaign read the saved rules.");
 
+            if (OperatingSystem.IsWindows())
+            {
+                // Hold delete access on a disposable file, as a winning atomic
+                // rename can do when another writer checks the published record.
+                const string publishing = "concurrent-publication";
+                settings.Store(folder, publishing, fingerprint, seed);
+                using var publishingHandle = new FileStream(StoryRandomizerRules.BindingPath(folder, publishing),
+                    FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
+                settings.Store(folder, publishing, fingerprint, seed);
+                Require(StoryRandomizerRules.Load(folder, publishing, fingerprint, seed).Options.Features == settings.Options.Features,
+                    "An identical concurrent save could not confirm the published settings.");
+                ExpectInvalid(() => StoryRandomizerRules.Original.Store(folder, publishing, fingerprint, seed),
+                    "A conflicting save replaced settings during publication.");
+            }
+
             const string expanded = "shuffle-expanded";
             var enemy = new EncounterDifficulty(true, new(1, 55), new(65, 190), new(-8, 6), new(-20, 35));
             var extended = new StoryRandomizerRules(settings.Options.Features, true, 4, 2, true, enemy, EncounterDifficulty.StoryBosses);

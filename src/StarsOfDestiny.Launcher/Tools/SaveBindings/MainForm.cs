@@ -10,6 +10,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.Windows.Forms;
 using SaveBindingEditor.Core;
+using StarsOfDestiny.Launcher.Core;
 
 namespace SaveBindingEditor.App;
 
@@ -65,16 +66,21 @@ internal sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly string _backupRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarsOfDestinyBindingEditor", "Backups");
     private BindingDocument? _document;
-    private EditPlan? _plan;
+    private ShuffleProfile? _candidate;
+    private readonly SettingsWorkspace? _workspace;
+    internal bool PresetStaged { get; private set; }
     private CancellationTokenSource? _cancellation;
     private string? _lastBackup;
     private bool _loading, _closing;
     private string? _conversionWarning;
     private string? _previewWarning;
 
-    internal MainForm(string? gameFolder)
+    internal MainForm(string? gameFolder) : this(gameFolder, null) { }
+
+    internal MainForm(string? gameFolder, SettingsWorkspace? workspace)
     {
-        Text = "Save Binding Seed Editor 0.3.3";
+        _workspace = workspace?.Campaign is { Mode: PlayMode.Shuffle } ? workspace : null;
+        Text = "Save Binding Editor";
         Font = new Font("Segoe UI", 9F);
         ClientSize = new Size(1200, 900);
         MinimumSize = new Size(1040, 882);
@@ -89,7 +95,8 @@ internal sealed class MainForm : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 49));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
-        shell.Controls.Add(Note("Find a seed matching your character pairs and preview the cast. Saves with campaign rules are preview only."), 0, 0);
+        shell.Controls.Add(Note(_workspace == null ? "Choose Shuffle in the launcher to import a save with a preset."
+            : "Import a save with a Shuffle preset, or find a seed matching your character pairs. Rebuilding creates a separate copy."), 0, 0);
         shell.Controls.Add(BuildFolder(), 0, 1);
         shell.Controls.Add(BuildBindings(), 0, 2);
         shell.Controls.Add(_selected, 0, 3);
@@ -272,13 +279,17 @@ internal sealed class MainForm : Form
 
     private void BindVanillaSave()
     {
-        using var dialog = new ConvertedSaveForm(_folder.Text, _backupRoot);
+        using var dialog = CreateRebuildDialog(null);
         if (dialog.ShowDialog(this) == DialogResult.OK) AcceptConvertedSave(dialog);
     }
+
+    private ConvertedSaveForm CreateRebuildDialog(ShuffleProfile? found) =>
+        new(_folder.Text, _backupRoot, null, found?.Seed, _workspace, found?.IncludesProtagonist);
 
     private void AcceptConvertedSave(ConvertedSaveForm dialog)
     {
         if (dialog.Result is not ApplyResult result || dialog.CreatedBindingPath is not string path) return;
+        PresetStaged |= dialog.PresetStaged;
         _lastBackup = result.BackupManifestPath;
         _folder.Text = dialog.DestinationFolder;
         Discover();
@@ -286,7 +297,8 @@ internal sealed class MainForm : Form
             if (row.Tag is BindingSummary summary && summary.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
             { row.Selected = true; row.EnsureVisible(); break; }
         LoadBinding(path);
-        _status.Text = $"Load {dialog.CreatedNativePath} to check your rebuilt save. Your backup is at {result.BackupManifestPath}";
+        _status.Text = (dialog.PresetStaged ? "Review the preset in the launcher. " : "") +
+            $"Load {dialog.CreatedNativePath} to check your rebuilt save. Your backup is at {result.BackupManifestPath}";
         RefreshState();
     }
 
@@ -294,7 +306,7 @@ internal sealed class MainForm : Form
     {
         if (_folder.Text.Length == 0) { BrowseFolder(); return; }
         _document = null;
-        _plan = null;
+        _candidate = null;
         _previewWarning = null;
         _pairs.Items.Clear();
         _map.Rows.Clear();
@@ -336,8 +348,8 @@ internal sealed class MainForm : Form
             var oldGame = _document?.Game;
             var previous = Constraints();
             _document = BindingDocument.Load(path);
-            _previewWarning = _document.RebuildRestriction();
-            _plan = null;
+            _previewWarning = _document.RebuildRestriction(_workspace != null);
+            _candidate = null;
             _foundSeed.Clear();
             _pairs.Items.Clear();
             _start.Value = 0;
@@ -357,7 +369,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception error)
         {
-            _document = null; _plan = null; _previewWarning = null; _pairs.Items.Clear(); _map.Rows.Clear();
+            _document = null; _candidate = null; _previewWarning = null; _pairs.Items.Clear(); _map.Rows.Clear();
             _role.DataSource = null; _donor.DataSource = null; _foundSeed.Clear();
             _selected.Text = path; _locks.Text = ""; _notes.Text = "";
             ShowError(error);
@@ -435,20 +447,20 @@ internal sealed class MainForm : Form
                 _status.Text = "No files changed. A larger search may find a match; the batch limit is not proof that the pairs are impossible.";
                 return;
             }
-            // Cast search is read-only. Never issue an editable plan for a
-            // campaign whose rules cannot follow a rebuilt checkpoint.
-            _previewWarning = document.RebuildRestriction();
-            _plan = _previewWarning == null ? document.Plan(result.Profile) : null;
+            // The search offers a separate rebuilt copy, never an in-place edit.
+            _previewWarning = document.RebuildRestriction(_workspace != null);
+            _candidate = _previewWarning == null ? result.Profile : null;
             _foundSeed.Text = result.Profile.Seed;
             PopulateMap(result.Profile);
             _progress.Text = $"Match found after {result.Attempts:N0} attempts. Green rows change.";
-            if (_plan == null)
+            if (_candidate == null)
             {
                 _notes.Text = _previewWarning;
                 _status.Text = "Preview only. Copy the found seed to start a new Shuffle campaign with the same character pool.";
                 return;
             }
-            _notes.Text = $"{_plan.ChangedAssignments} assignment(s) change. Rebuild the matching native checkpoint to give replacements their own stats at the saved role levels."
+            int changes = _candidate.Assignments.Count(pair => document.OriginalProfile.Assignments[pair.Key] != pair.Value);
+            _notes.Text = $"{changes} assignment(s) change. Rebuild the matching native checkpoint to give replacements their own stats at the saved role levels."
                 + Environment.NewLine + "Choose a destination slot in the rebuild window. Review its stats and any backed-up replacement before writing files.";
             _status.Text = "Review the cast, then rebuild a native checkpoint with the found seed. The original snapshot and binding are kept.";
         }
@@ -476,23 +488,23 @@ internal sealed class MainForm : Form
 
     private void ClearCandidate()
     {
-        _plan = null; _foundSeed.Clear(); PopulateMap(null);
+        _candidate = null; _foundSeed.Clear(); PopulateMap(null);
         _notes.Text = _previewWarning ?? (_document is null ? "" : "Search for a matching seed to preview changes. Existing saved progress is retained; other shuffle assignments may change.");
     }
 
     private void ApplyCandidate()
     {
-        if (_plan is null || _document is null) return;
+        if (_candidate is null || _document is null) return;
         try
         {
-            _previewWarning = _document.RebuildRestriction();
+            _previewWarning = _document.RebuildRestriction(_workspace != null);
             if (_previewWarning != null)
             {
-                _plan = null;
+                _candidate = null;
                 _notes.Text = _previewWarning;
                 throw new NotSupportedException(_previewWarning);
             }
-            using var dialog = new ConvertedSaveForm(_folder.Text, _backupRoot, null, _plan.Profile.Seed);
+            using var dialog = CreateRebuildDialog(_candidate);
             dialog.RequireSourceIdentity(_document.SaveIdentity);
             dialog.SetSourceHint("Select the native checkpoint matching this binding: " + _document.SaveIdentity);
             if (dialog.ShowDialog(this) == DialogResult.OK) AcceptConvertedSave(dialog);
@@ -543,12 +555,12 @@ internal sealed class MainForm : Form
         try { running = BindingTransactions.IsGameRunning(); }
         catch { running = true; }
         _browse.Enabled = _open.Enabled = _refresh.Enabled = _bindings.Enabled = !searching;
-        _bindVanilla.Enabled = !searching && _conversionWarning == null;
+        _bindVanilla.Enabled = !searching && (_workspace != null || _conversionWarning == null);
         _role.Enabled = _donor.Enabled = _add.Enabled = _remove.Enabled = loaded && !searching;
         _prefix.Enabled = _start.Enabled = _attempts.Enabled = loaded && !searching;
         _search.Enabled = loaded && !searching && _pairs.Items.Count > 0 && _conversionWarning == null;
         _cancel.Enabled = searching && _cancellation?.IsCancellationRequested != true;
-        _apply.Enabled = _plan is not null && !running && !searching && _conversionWarning == null && _previewWarning == null;
+        _apply.Enabled = _candidate is not null && !running && !searching && _conversionWarning == null && _previewWarning == null;
         _restore.Enabled = !running && !searching;
         _openBackup.Enabled = !searching;
         _gameState.Text = running ? "Game is running or its state cannot be checked. Close it before creating a rebuilt save or restoring a backup."

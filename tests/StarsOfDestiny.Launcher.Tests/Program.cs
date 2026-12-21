@@ -64,6 +64,8 @@ static string SavedReport(SettingsWorkspace world, string seed, int version,
 try
 {
     Case("Save conversions respect mode, profile, Steam account and effective Fix slots", () => SaveConversionChecks.Run(NewGame()));
+    foreach (int number in new[] { 1, 2 })
+        Case($"S{number} rebuilds bind Shuffle presets and restore their full save bundles", () => RebuildPresetChecks.Run(NewGame(), number));
     Case("Shuffle cast previews protect saved rules and keep legacy rebuilds reversible", () => BindingSafetyChecks.Run(NewGame()));
     Case("Shuffle reports use the saved campaign and leave files untouched", ShuffleSourceChecks.Run);
     ShuffleNativeChecks.Run();

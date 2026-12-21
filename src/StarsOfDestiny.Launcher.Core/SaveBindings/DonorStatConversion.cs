@@ -11,6 +11,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Globalization;
+using StarsOfDestiny.Launcher.Core;
 
 namespace SaveBindingEditor.Core;
 
@@ -26,23 +27,26 @@ public sealed class StatRebuildPreview
     public IReadOnlyList<StatChange> Changes { get; }
     public IReadOnlyList<WeaponChange> Weapons { get; }
     public string Algorithm { get; }
+    public ShuffleSpoilerInput? Campaign { get; }
+    internal RebuildPreset? Preset { get; }
     public IReadOnlyList<string> Notes { get; }
     internal string ConvertedJson { get; }
 
     internal StatRebuildPreview(NativeSaveDocument source, ShuffleProfile profile, string json, IReadOnlyList<StatChange> changes,
-        IReadOnlyList<WeaponChange> weapons, string algorithm)
+        IReadOnlyList<WeaponChange> weapons, string algorithm, RebuildPreset? preset, ShuffleSpoilerInput? campaign)
     {
+        Preset = preset;
+        Campaign = campaign;
         Source = source; Profile = profile; ConvertedJson = json; Changes = changes; Weapons = weapons; Algorithm = algorithm;
         Notes = new[]
         {
-            "Keeps every story role's current level and XP; rebuilds HP and base stats from the replacement's starting values and native growth tables.",
-            "Growth rolls are reproduced deterministically from this seed, role and replacement. They cannot reproduce an earlier playthrough's random rolls or stat-stone bonuses.",
-            algorithm == DonorStatConversion.LegacyAlgorithm ? "Legacy conversion keeps original weapon identities and sharpening. Restored only for compatibility with earlier editor backups."
-                : "Weapon identity and S/M/L reach follow the replacement. Valid sharpening levels and weapon rune attachments are retained; S2 natural weapons use level 0 and armed weapons at least level 1.",
-            "Story progress, party roles, inventory, armor and attached runes are retained. Donor rebuilding does not rebalance saved armor.",
-            "Writes the reviewed destination slot and its matching seed binding. Occupied destinations require explicit replacement and receive exact backups. The source snapshot and its binding are kept.",
-            source.Game == BindingGame.SuikodenI ? "Chest shuffle stays disabled for this imported campaign." : "No quick-start or relocation is applied.",
-            "Load the newly exported save, not the original checkpoint. Save to a new slot in-game to continue the converted campaign."
+            "Levels, XP, saved items, armor and attached runes stay with each story role. Starting gear and rune rolls cannot replace saved gear.",
+            "Rebuilt stats use the new seed. Previous growth rolls and stat-stone bonuses may be lost.",
+            algorithm == DonorStatConversion.LegacyAlgorithm ? "Legacy backups keep original weapons and sharpening."
+                : "Earned sharpening stays with each role. Only unused level-one recruits get starting weapon rolls. Natural weapons in Suikoden II use level 0.",
+            profile.IncludesProtagonist ? "The hero and the fighter taking the hero’s place keep their saved stats and gear. The game applies their weapon templates and growth rates on load."
+                : "The protagonist keeps the original role.",
+            campaign?.ShuffleChests == true ? "Only unopened chests use the new seed." : "Chests keep their original rewards."
         };
     }
 }
@@ -51,20 +55,21 @@ public static class DonorStatConversion
 {
     internal const string LegacyAlgorithm = "donor-stats-v1";
     internal const string CurrentAlgorithm = "donor-stats-v2";
-    public static StatRebuildPreview Preview(NativeSaveDocument source, string seed)
+    public static StatRebuildPreview Preview(NativeSaveDocument source, string seed, RebuildPreset? preset = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         source.EnsureUnchanged();
-        SaveConversionScope.CheckSource(source);
+        SaveConversionScope.CheckSource(source, preset);
         JsonObject root = ReadRoot(source.Json);
         DateTime date = ReadDate(root);
         if (date >= DateTime.MaxValue.AddSeconds(-1))
             throw new InvalidDataException("The native checkpoint timestamp cannot be safely advanced for a converted copy.");
-        return PreviewAt(source, seed, date.AddSeconds(1).ToString("yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture));
+        return PreviewAt(source, seed, date.AddSeconds(1).ToString("yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture), preset: preset);
     }
 
     /// <summary>Regenerates a conversion at its allocated, persistent checkpoint timestamp.</summary>
-    internal static StatRebuildPreview PreviewAt(NativeSaveDocument source, string seed, string checkpointTimestamp, string algorithm = CurrentAlgorithm)
+    internal static StatRebuildPreview PreviewAt(NativeSaveDocument source, string seed, string checkpointTimestamp,
+        string algorithm = CurrentAlgorithm, RebuildPreset? preset = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (algorithm is not (LegacyAlgorithm or CurrentAlgorithm)) throw new InvalidDataException("Unsupported save conversion algorithm.");
@@ -74,21 +79,26 @@ public static class DonorStatConversion
         if (!DateTime.TryParseExact(checkpointTimestamp, "yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out DateTime checkpoint) || checkpoint <= original)
             throw new InvalidDataException("The converted checkpoint timestamp must be a valid native timestamp later than the source checkpoint.");
-        ShuffleProfile profile = ShuffleProfiles.Create(source.Game, seed, false);
+        if (preset != null && algorithm != CurrentAlgorithm)
+            throw new InvalidDataException("A legacy conversion cannot contain preset settings.");
+        var campaign = preset?.Resolve(source.Game, seed);
+        ShuffleProfile profile = campaign?.Profile ?? ShuffleProfiles.Create(source.Game, seed, false);
+        var rolls = campaign == null ? null : new RebuildRecruitRolls(campaign, source);
         IReadOnlyList<StatChange> changes = source.Game == BindingGame.SuikodenI
-            ? S1DonorStats.Rebuild(root, profile) : S2DonorStats.Rebuild(root, profile);
+            ? S1DonorStats.Rebuild(root, profile, rolls) : S2DonorStats.Rebuild(root, profile, rolls);
         IReadOnlyList<WeaponChange> weapons = algorithm == LegacyAlgorithm ? [] : source.Game == BindingGame.SuikodenI
-            ? S1DonorWeapons.Rebuild(root, profile) : S2DonorWeapons.Rebuild(root, profile);
+            ? S1DonorWeapons.Rebuild(root, profile, rolls) : S2DonorWeapons.Rebuild(root, profile, rolls);
         // S1's runtime identity omits six base stats and growth bytes. A distinct,
         // valid checkpoint timestamp prevents a capped-HP conversion sharing the
         // source's binding identity even when all identity-covered stats match.
         root["date_time_now"] = checkpoint.ToString("yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture);
         string json = root.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        return new StatRebuildPreview(source, profile, json, changes, weapons, algorithm);
+        return new StatRebuildPreview(source, profile, json, changes, weapons, algorithm, preset, campaign);
     }
 
     /// <summary>Rebuilds the complete reviewed JSON using the timestamp carried by an encoded copy.</summary>
-    internal static StatRebuildPreview RebuildEncoded(NativeSaveDocument source, string seed, byte[] encoded, string? algorithm = null)
+    internal static StatRebuildPreview RebuildEncoded(NativeSaveDocument source, string seed, byte[] encoded,
+        string? algorithm = null, RebuildPreset? preset = null)
     {
         if (!NativeSaveCodec.HasNativeHeader(encoded))
             throw new InvalidDataException("A converted native save must use the game's GR_DATA encoding.");
@@ -97,7 +107,7 @@ public static class DonorStatConversion
         string timestamp = root["date_time_now"]?.GetValue<string>() ?? throw new InvalidDataException("Missing converted checkpoint timestamp.");
         foreach (string candidate in algorithm is null ? new[] { CurrentAlgorithm, LegacyAlgorithm } : new[] { algorithm })
         {
-            StatRebuildPreview preview = PreviewAt(source, seed, timestamp, candidate);
+            StatRebuildPreview preview = PreviewAt(source, seed, timestamp, candidate, preset);
             if (preview.ConvertedJson == json) return preview;
         }
         throw new InvalidDataException("The encoded copy differs from the reviewed donor conversion.");

@@ -87,7 +87,7 @@ public static class ShuffleSpoilerSource
         var items = shuffle == true ? new ReadOnlyDictionary<string, int>(
             treasure!["assignments"]!.AsArray().ToDictionary(entry => entry!["locationId"]!.GetValue<string>(),
                 entry => entry!["itemId"]!.GetValue<int>(), StringComparer.Ordinal)) : null;
-        bool paused = shuffle == true && TreasurePaused(campaign);
+        bool paused = shuffle == true && TreasurePaused(campaign.Config);
         return new(1, false, identity, profile, rules, shuffle, items,
             Policy("joining-weapon"), Policy("joining-equipment"),
             campaign.PermanentDeath && rules.PermanentLosses ? "Toran Castle after naming" : null, paused);
@@ -95,9 +95,9 @@ public static class ShuffleSpoilerSource
 
     // This legacy global switch is independent of the save and can be cleared by Apply.
     // Only the previously applied value can pause the saved assignment.
-    private static bool TreasurePaused(CampaignProfile campaign)
+    public static bool TreasurePaused(string configFolder)
     {
-        string path = Path.Combine(campaign.Config, SettingsCatalog.S1File);
+        string path = Path.Combine(configFolder, SettingsCatalog.S1File);
         BindingJson.PlainPath(path, false);
         return File.Exists(path) && bool.TryParse(IniDocument.Parse(File.ReadAllText(path))
             .Get("Treasure", "Enabled"), out bool enabled) && !enabled;
@@ -123,12 +123,16 @@ public static class ShuffleSpoilerSource
         }
     }
 
-    private static ShuffleSpoilerInput Preview(SettingsWorkspace workspace, CampaignProfile campaign)
+    private static ShuffleSpoilerInput Preview(SettingsWorkspace workspace, CampaignProfile campaign) =>
+        Preview(campaign.Game, workspace.Get, campaign.PermanentDeath);
+
+    // A rebuilt checkpoint and a new campaign must use the same gates and seed streams.
+    internal static ShuffleSpoilerInput Preview(int game, Func<string, string> get, bool permanentDeath = false)
     {
-        string prefix = campaign.Game == 1 ? "s1." : "s2.";
+        string prefix = game == 1 ? "s1." : "s2.";
         string story = prefix + "story.";
-        string Value(string id) => SettingsCatalog.Normalize(SettingsCatalog.Find(prefix + id), workspace.Get(prefix + id));
-        bool Flag(string key) => workspace.GetBoolean(story + key);
+        string Value(string id) => SettingsCatalog.Normalize(SettingsCatalog.Find(prefix + id), get(prefix + id));
+        bool Flag(string key) => bool.Parse(get(story + key));
         int Multiplier(string key) => int.Parse(Value("story." + key), CultureInfo.InvariantCulture);
         var features = OpenWorldFeatures.None;
         foreach (var (key, feature) in StoryRandomizerRules.FeatureKeys)
@@ -136,18 +140,18 @@ public static class ShuffleSpoilerSource
 
         // Same gates as StoryRandomizerConfiguration.Read, including hero protection.
         EncounterDifficulty Difficulty(bool boss) =>
-            SettingsCatalog.ReadDifficulty(boss, key => workspace.Get(story + key), story);
-        bool shuffle = workspace.GetBoolean(prefix + "chests");
+            SettingsCatalog.ReadDifficulty(boss, key => get(story + key), story);
+        bool shuffle = bool.Parse(Value("chests"));
         var rules = new StoryRandomizerRules(features, Flag(StoryRandomizerRules.PermanentLossesKey),
-            Multiplier("ExperienceMultiplier"), Multiplier("PotchMultiplier"), campaign.Game == 2 && shuffle,
+            Multiplier("ExperienceMultiplier"), Multiplier("PotchMultiplier"), game == 2 && shuffle,
             Difficulty(false), Difficulty(true), Enum.Parse<SevenSealsDifficulty>(Value("story.Difficulty")),
             Flag("GraduatedExperience"), OpenWorldOptions.ReadExtras(Flag), Flag("EndgameBossScaling"));
-        var profile = ShuffleProfiles.Create(Game(campaign), Value("seed"),
-            rules.IncludeHeroInNewShuffle(workspace.GetBoolean(prefix + "includeHero")));
-        var items = campaign.Game == 1 && shuffle ? TreasureShuffleProfile.Create(profile.Seed).Assignments : null;
+        var profile = ShuffleProfiles.Create(game == 1 ? BindingGame.SuikodenI : BindingGame.SuikodenII,
+            Value("seed"), rules.IncludeHeroInNewShuffle(bool.Parse(Value("includeHero"))));
+        var items = game == 1 && shuffle ? TreasureShuffleProfile.Create(profile.Seed).Assignments : null;
         string weapon = rules.Options.ShuffleRecruitWeaponLevels ? "Donor" : Value("joiningWeaponLevel");
-        return new(campaign.Game, true, null, profile, rules, shuffle, items,
-            weapon, Value("joiningEquipment"), campaign is { Game: 1, PermanentDeath: true }
+        return new(game, true, null, profile, rules, shuffle, items,
+            weapon, Value("joiningEquipment"), game == 1 && permanentDeath
                 ? "Toran Castle after naming" : Value("start"), false);
     }
 

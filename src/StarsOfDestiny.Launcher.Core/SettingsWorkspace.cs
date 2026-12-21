@@ -284,7 +284,21 @@ public sealed class SettingsWorkspace
             new JsonSerializerOptions { WriteIndented = true });
     }
 
-    public void StagePreset(string json)
+    public void StagePreset(string json) => MergePreset(json, apply: true);
+
+    // Use the same migrations, mode restrictions and validation for the editor
+    // as the preset picker. A preview never changes pending launcher settings.
+    internal Func<string, string> PreviewPreset(string json)
+    {
+        var merged = MergePreset(json, apply: false);
+        return id =>
+        {
+            var setting = SettingsCatalog.Find(id);
+            return ReadValue(setting, merged[setting.FileName]);
+        };
+    }
+
+    private Dictionary<string, IniDocument> MergePreset(string json, bool apply)
     {
         using var preset = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 5 });
         if (preset.RootElement.GetProperty("schema").GetString() != PresetSchema)
@@ -329,6 +343,7 @@ public sealed class SettingsWorkspace
             campaign.PinMode(merged);
         var errors = SettingsCatalog.Validate(merged, OpenWorld is not null, Liberation);
         if (errors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+        if (!apply) return merged;
         string previousWeapon = _documents[SettingsCatalog.S1File].Get("OpenWorld", WeaponKey, "false");
         foreach (string name in included) _documents[name] = merged[name];
         if (importsWeapon && OpenWorld is { IsLiberation: false })
@@ -336,6 +351,7 @@ public sealed class SettingsWorkspace
             if (ChallengeWeaponLock) _documents[SettingsCatalog.S1File].Set("OpenWorld", WeaponKey, previousWeapon);
             else _inheritance.Remove("SevenSeals", WeaponKey);
         }
+        return merged;
     }
 
     // Earlier full exports contain both complete sets of ranges and both stat switches.

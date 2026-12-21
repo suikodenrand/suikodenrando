@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../StarsOfDestiny.Launcher.Tests/ShuffleBindingFixture.cs" Link="ShuffleBindingFixture.cs" />
+    <Compile Include="../StarsOfDestiny.Launcher.Tests/RebuildFixture.cs" Link="RebuildFixture.cs" />
     <ProjectReference Include="../../src/StarsOfDestiny.Launcher/StarsOfDestiny.Launcher.csproj" />
   </ItemGroup>
 </Project>
