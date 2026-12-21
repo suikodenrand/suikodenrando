@@ -104,7 +104,7 @@ internal sealed partial class ConvertedSaveForm : Form
         var shell = Grid(1, 9);
         shell.Padding = new Padding(12);
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, _library == null ? 214 : 250));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, _library == null ? 214 : 286));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -171,7 +171,7 @@ internal sealed partial class ConvertedSaveForm : Form
 
     private Control BuildInputs()
     {
-        int extra = _library == null ? 0 : 1;
+        int extra = _library == null ? 0 : 2;
         var grid = Grid(3, 6 + extra);
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -190,6 +190,10 @@ internal sealed partial class ConvertedSaveForm : Form
             picker.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             picker.Controls.Add(_presets, 0, 0); picker.Controls.Add(_stagePreset, 1, 0);
             grid.Controls.Add(picker, 1, 1); grid.SetColumnSpan(picker, 2);
+            grid.Controls.Add(Note("Protagonist"), 0, 2);
+            var stats = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+            stats.Controls.AddRange([_heroBase, _heroShuffle]);
+            grid.Controls.Add(stats, 1, 2); grid.SetColumnSpan(stats, 2);
         }
         grid.Controls.Add(Note("Game / config"), 0, 1 + extra); grid.Controls.Add(_destination, 1, 1 + extra); grid.Controls.Add(target, 2, 1 + extra);
         grid.Controls.Add(Note("Shuffle seed"), 0, 2 + extra); grid.Controls.Add(_seed, 1, 2 + extra); grid.Controls.Add(_preview, 2, 2 + extra);
@@ -428,11 +432,11 @@ internal sealed partial class ConvertedSaveForm : Form
             string partyField = _save.Game == BindingGame.SuikodenI ? "chara_code" : "party_cha_no";
             var party = native.RootElement.GetProperty("party_data").GetProperty(partyField).EnumerateArray()
                 .Select(value => value.GetInt32()).ToHashSet();
-            foreach (int role in rebuilt.Profile.RoleIds.OrderBy(role => party.Contains(role) ? 0 : 1))
+            foreach (int role in rebuilt.Profile.RoleIds.Union(changes.Keys).OrderBy(role => party.Contains(role) ? 0 : 1))
             {
                 changes.TryGetValue(role, out StatChange? change);
                 int row = _map.Rows.Add(ShuffleProfiles.GetName(_save.Game, role),
-                    ShuffleProfiles.GetName(_save.Game, rebuilt.Profile.Assignments[role]),
+                    ShuffleProfiles.GetName(_save.Game, rebuilt.Profile.Assignments.GetValueOrDefault(role, role)),
                     change?.Level.ToString() ?? "", change?.Experience.ToString() ?? "", change?.OldMaxHp.ToString() ?? "", change?.NewMaxHp.ToString() ?? "",
                     change is null ? "Unchanged" : string.Join(" / ", change.OldStats),
                     change is null ? "Unchanged" : string.Join(" / ", change.NewStats));
@@ -441,7 +445,7 @@ internal sealed partial class ConvertedSaveForm : Form
                     _map.Rows[row].DefaultCellStyle.BackColor = Color.FromArgb(225, 244, 226);
                 _weaponDetails.TryGetValue(role, out WeaponChange? weapon);
                 int weaponRow = _weapons.Rows.Add(ShuffleProfiles.GetName(_save.Game, role),
-                    ShuffleProfiles.GetName(_save.Game, rebuilt.Profile.Assignments[role]),
+                    ShuffleProfiles.GetName(_save.Game, rebuilt.Profile.Assignments.GetValueOrDefault(role, role)),
                     weapon is null ? "Unchanged" : "#" + weapon.OldWeaponId,
                     weapon is null ? "Unchanged" : "#" + weapon.NewWeaponId,
                     weapon?.WeaponLevel.ToString() ?? "", weapon?.Range ?? "");

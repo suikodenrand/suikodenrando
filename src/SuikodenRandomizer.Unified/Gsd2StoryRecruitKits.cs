@@ -10,6 +10,16 @@ namespace SuikodenRandomizer.Suikoden2Plugin;
 
 internal sealed partial class Gsd2Runtime
 {
+    partial void ReadHeroRules(ref StoryRandomizerRules rules);
+
+    partial void PrepareHeroStats(int role, int donor, ref (IReadOnlyList<int> Starts, int Growth)? plan)
+    {
+        var rules = StoryRandomizerRules.Original;
+        ReadHeroRules(ref rules);
+        if (HeroStatPlan.Create(rules, Profile.Seed, 2, role, donor, Gsd2CharacterCatalog.NormalCombatIds) is { } sources)
+            plan = (sources.Starts, sources.Growth);
+    }
+
     partial void PrepareStoryGrowth(ref IReadOnlyDictionary<int, int>? growth)
     {
         if (CampaignRules.ShuffleRecruitGrowth)

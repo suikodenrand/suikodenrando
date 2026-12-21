@@ -31,11 +31,22 @@ public sealed class RebuildPreset
 
     public bool PermanentDeath => bool.Parse(_values[$"s{Game}.story.{StoryRandomizerRules.PermanentLossesKey}"]);
 
+    public bool UseHeroBaseStats => bool.Parse(_values[$"s{Game}.story.UseHeroBaseStats"]);
+    public bool ShuffleHeroStats => bool.Parse(_values[$"s{Game}.story.ShuffleHeroStats"]);
+
+    public RebuildPreset WithHeroStats(bool useBase, bool shuffle) =>
+        new(Game, id => id == $"s{Game}.story.UseHeroBaseStats" ? useBase.ToString() :
+            id == $"s{Game}.story.ShuffleHeroStats" ? shuffle.ToString() : _values[id]);
+
     internal static RebuildPreset? Restore(BindingGame game, Dictionary<string, string>? snapshot)
     {
         if (snapshot is null) return null;
         int number = game == BindingGame.SuikodenI ? 1 : 2;
         string[] fields = Fields(number).Select(d => d.Id).ToArray();
+        string useBase = $"s{number}.story.UseHeroBaseStats", shuffle = $"s{number}.story.ShuffleHeroStats";
+        // Only accept the exact earlier schema. A partially missing choice is invalid.
+        if (snapshot.Count == fields.Length - 2 && !snapshot.ContainsKey(useBase) && !snapshot.ContainsKey(shuffle))
+            snapshot = new(snapshot, StringComparer.Ordinal) { [useBase] = "false", [shuffle] = "false" };
         if (snapshot.Count != fields.Length || fields.Any(key => !snapshot.TryGetValue(key, out string? value) ||
             string.IsNullOrEmpty(value) || value.Length > 128 || value.Any(char.IsControl)))
             throw new InvalidDataException("The backup has incomplete or unsupported Shuffle settings.");

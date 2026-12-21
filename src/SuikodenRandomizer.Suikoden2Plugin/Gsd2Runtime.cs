@@ -17,6 +17,16 @@ internal sealed partial class Gsd2Runtime
     partial void PrepareStoryRecruitRolls(GSD2.GAME_WORK game, GSD2.CHARA_DATA starts, ref Action<int, GSD2.C_VARIA_DAT>? initialize);
     partial void PrepareStoryGrowth(ref IReadOnlyDictionary<int, int>? growth);
     partial void BeginStoryRules();
+    partial void PrepareHeroStats(int role, int donor, ref (IReadOnlyList<int> Starts, int Growth)? plan);
+
+    private (IReadOnlyList<int> Starts, int Growth)? HeroStats(int role, int donor)
+    {
+        (IReadOnlyList<int> Starts, int Growth)? plan = null;
+        if (Profile.Mode == "Shuffle" && (role == 1 || donor == 1))
+            PrepareHeroStats(role, donor, ref plan);
+        return plan;
+    }
+
     partial void OpenRun(bool loading);
     partial void IdentifyRun();
     partial void CaptureRunSettings();
@@ -211,12 +221,15 @@ internal sealed partial class Gsd2Runtime
         var weaponInitializations = new List<(int Donor, string Log)>();
         if (Profile.Mode == "Shuffle")
         {
+            if (!Profile.IncludesProtagonist && HeroStats(1, 1) is { } solo)
+                ApplyHeroStart(next.c_varia_dat[1], 1, 1, solo);
             foreach (var assignment in Profile.Assignments)
-                if (IsHeroExchange(assignment.Key, assignment.Value))
+                if (IsHeroExchange(assignment.Key, assignment.Value) || assignment.Key == 1 && HeroStats(1, 1) != null)
                 {
                     // Only a fresh campaign receives base stat differences. Keep
                     // imported levels, story equipment, runes and progress local.
-                    ApplyHeroStart(next.c_varia_dat[assignment.Key], assignment.Key, assignment.Value);
+                    ApplyHeroStart(next.c_varia_dat[assignment.Key], assignment.Key, assignment.Value,
+                        HeroStats(assignment.Key, assignment.Value));
                 }
                 else if (!KeepCanonical(assignment.Key, assignment.Value))
                 {
@@ -301,16 +314,16 @@ internal sealed partial class Gsd2Runtime
     private bool IsHeroExchange(int role, int donor) => Profile.Mode == "Shuffle" &&
         role is >= 1 and < 80 && donor is >= 1 and < 80 && role != donor && (role == 1 || donor == 1);
 
-    private static void ApplyHeroStart(GSD2.C_VARIA_DAT fighter, int role, int donor)
+    private static void ApplyHeroStart(GSD2.C_VARIA_DAT fighter, int role, int donor, (IReadOnlyList<int> Starts, int Growth)? plan)
     {
         if (fighter.para.Count < 7 || fighter.mp.Count < 4)
             throw new InvalidDataException("Incomplete starting fighter state.");
         int missing = Math.Max(0, fighter.max_hp - fighter.now_hp);
-        fighter.max_hp = (ushort)Math.Clamp(fighter.max_hp + Gsd2CombatTemplates.HpChange(role, donor), 1, 999);
+        fighter.max_hp = (ushort)Math.Clamp(fighter.max_hp + Gsd2CombatTemplates.HpChange(role, plan?.Starts[0] ?? donor), 1, 999);
         if (fighter.now_hp != 0) fighter.now_hp = (ushort)Math.Max(1, fighter.max_hp - missing);
         byte previousMagic = fighter.para[1];
         for (int stat = 0; stat < 7; stat++)
-            fighter.para[stat] = (byte)Math.Clamp(fighter.para[stat] + Gsd2CombatTemplates.StatChange(role, donor, stat), 1, 255);
+            fighter.para[stat] = (byte)Math.Clamp(fighter.para[stat] + Gsd2CombatTemplates.StatChange(role, plan?.Starts[stat + 1] ?? donor, stat), 1, 255);
         if (fighter.level > 1 && previousMagic != fighter.para[1])
             for (int rank = 0; rank < 4; rank++)
                 fighter.mp[rank] = Gsd2CombatTemplates.UpdateCharges(fighter.mp[rank], rank, fighter.para[1]);
@@ -439,6 +452,12 @@ internal sealed partial class Gsd2Runtime
         var arms = Gsd2NativeData.Arms(_originalArms);
         IReadOnlyDictionary<int, int>? growth = null;
         PrepareStoryGrowth(ref growth);
+        if (!Profile.IncludesProtagonist && HeroStats(1, 1) is { Growth: not 1 } solo)
+        {
+            var hero = Gsd2NativeData.Fixed(_baseline.c_kotei_dat[1]);
+            hero.seicyo_type = Gsd2NativeData.Bytes(_baseline.c_kotei_dat[solo.Growth].seicyo_type);
+            Gsd2NativeData.Store(next.c_kotei_dat, 1, hero);
+        }
         foreach (var assignment in Assignments)
         {
             int role = assignment.Key, donor = assignment.Value;
@@ -469,6 +488,8 @@ internal sealed partial class Gsd2Runtime
             }
             else if (growth is not null && !KeepCanonical(role, donor) && growth.TryGetValue(donor, out int growthId))
                 definition.seicyo_type = Gsd2NativeData.Bytes(_baseline.c_kotei_dat[growthId].seicyo_type);
+            if (HeroStats(role, donor) is { } plan && plan.Growth != donor)
+                definition.seicyo_type = Gsd2NativeData.Bytes(_baseline.c_kotei_dat[plan.Growth].seicyo_type);
             Gsd2NativeData.Store(next.c_kotei_dat, role, definition);
             Gsd2NativeData.Store(arms, role, Gsd2NativeData.Arm(_originalArms[combat]));
         }

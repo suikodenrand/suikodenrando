@@ -36,7 +36,11 @@ internal static partial class Program
             workspace.SetBoolean(id + "chests", true);
             workspace.Set(id + "story.ExperienceMultiplier", "3");
             workspace.SetBoolean(id + "story.ShuffleBosses", true);
+            workspace.SetBoolean(id + "includeHero", true);
+            workspace.SetBoolean(id + "story.UseHeroBaseStats", true);
             new ShufflePresets(workspace).Save("Testing my preset");
+            workspace.SetBoolean(id + "includeHero", false);
+            workspace.SetBoolean(id + "story.UseHeroBaseStats", false);
             workspace.SetBoolean(id + "unites", false);
             workspace.SetBoolean(id + "chests", false);
             workspace.Set(id + "story.ExperienceMultiplier", "1");
@@ -92,6 +96,13 @@ internal static partial class Program
             Check(preview.Text.Contains("3× XP") && preview.Text.Contains("Launcher differences left unchanged") &&
                 !preview.Text.Contains("Chest rewards are paused") && preview.Text.Contains("Bosses   Shuffled"),
                 "Missing campaign or profile setting review.");
+            var bases = Field<CheckBox>(dialog, "_heroBase");
+            var rolls = Field<CheckBox>(dialog, "_heroShuffle");
+            Check(bases.Checked && !rolls.Checked, "Missing preset protagonist choices.");
+            rolls.Checked = true;
+            Check(!apply.Enabled, "Changing protagonist stats kept the old preview.");
+            if (number == 1) rolls.Checked = false;
+            Call(dialog, "PreviewPlan");
             also.Checked = number == 2;
             Check(also.Checked != apply.Enabled, "Changing the launcher option did not request a new review.");
             seedBox.Text = "review-" + number;
@@ -120,6 +131,8 @@ internal static partial class Program
             }
             Check(dialog.DialogResult == DialogResult.OK && Directory.Exists(backups), "Save export failed.");
             var saved = ShuffleSpoilerSource.ReadSaved(profile, plan.MainPath);
+            Check(saved.Rules.UseHeroBaseStats && saved.Rules.ShuffleHeroStats == (number == 2) &&
+                plan.Preview.Changes.Any(c => c.RoleId == (number == 1 ? 8 : 1)), "Missing protagonist roll in exported copy.");
             Check(saved.Rules.Options.ExperienceMultiplier == 3 && saved.Rules.Options.ShuffleBosses &&
                 saved.Profile.Seed == "review-" + number && saved.ShuffleChests == true,
                 "The chosen preset did not follow the native copy.");
@@ -128,6 +141,8 @@ internal static partial class Program
             Check(Field<string>(editor, "_lastBackup").StartsWith(backups + Path.DirectorySeparatorChar),
                 "The embedded editor lost the receipt.");
             editor.Close();
+            Check(workspace.GetBoolean(id + "story.ShuffleHeroStats") == (number == 2) &&
+                workspace.GetBoolean(id + "story.UseHeroBaseStats") == (number == 2), "Hero override was staged incorrectly.");
             Check(workspace.GetBoolean(id + "unites") == (number == 2) && workspace.Get(id + "seed") == "editor-review",
                 "Profile preferences changed without consent or the original profile seed was changed.");
             original.EnsureUnchanged();

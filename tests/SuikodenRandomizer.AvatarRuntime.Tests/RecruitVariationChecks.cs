@@ -40,6 +40,48 @@ internal static partial class Program
             Check(profiles.All(s => s.Count > 55), "An attribute did not vary enough across seeds.");
         });
 
+        foreach (bool include in new[] { false, true })
+            Case($"S1 seeded protagonist stats with Tir in cast={include} survive save and reload", () =>
+            {
+                var w = EquipmentWorld(includeTir: include);
+                var rules = new StoryRandomizerRules(OpenWorldFeatures.None, false, 1, 1, false,
+                    EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, SevenSealsDifficulty.Original,
+                    extras: extras, shuffleHeroStats: true);
+                w.Runtime.HeroRules = rules;
+                w.Runtime.CampaignRules = rules.Options;
+                var profile = w.Runtime.Profile;
+                var roles = include ? profile.RoleIds.Where(profile.KeepsCanonicalLoadout).ToArray() : new[] { 8 };
+                var before = roles.ToDictionary(id => id, id => AvatarNativeData.CloneBase(w.Base(id)));
+                GSD1.Default_c.Build = StartingTemplates;
+                try
+                {
+                    w.Ready();
+                    foreach (int id in roles)
+                    {
+                        var plan = HeroStatPlan.Create(rules, profile.Seed, 1, id, include ? profile.GetDonor(id) : id, ids)!;
+                        var previous = before[id];
+                        var actual = w.Base(id);
+                        Check(actual.buki_data.level == previous.buki_data.level && actual.item[0].data == previous.item[0].data &&
+                            actual.level == previous.level && actual.max_hp == Math.Max(1, previous.max_hp -
+                                SuikodenRandomizer.Core.Avatars.S1CombatTemplates.MaximumHp(id) +
+                                SuikodenRandomizer.Core.Avatars.S1CombatTemplates.MaximumHp(plan.Starts[0])) &&
+                            actual.seicho_type.SequenceEqual(w.Originals[plan.Growth].seicho_type) &&
+                            Enumerable.Range(0, 6).All(i => actual.noryoku[i] == Math.Clamp(previous.noryoku[i] -
+                                SuikodenRandomizer.Core.Avatars.S1CombatTemplates.Stat(id, i) +
+                                SuikodenRandomizer.Core.Avatars.S1CombatTemplates.Stat(plan.Starts[i + 1], i), 0, 255)),
+                            "Tir roll changed progression, gear or a stat source.");
+                    }
+                    w.Base(8).hp = 0;
+                    w.Base(8).noryoku[2] = 209;
+                    var save = VarianceSave(w, include ? 'b' : 'c');
+                    WriteEquipmentCampaign(w, save);
+                    w.Runtime.PrepareLoad(save);
+                    w.Ready();
+                    Check(w.Base(8).noryoku[2] == 209 && w.Base(8).hp == 0, "Loading rerolled Tir or revived him.");
+                }
+                finally { GSD1.Default_c.Build = null; }
+            });
+
         Case("S1 recruit rolls preserve the Tir exchange templates and both story inventories", () =>
         {
             var w = EquipmentWorld(includeTir: true);

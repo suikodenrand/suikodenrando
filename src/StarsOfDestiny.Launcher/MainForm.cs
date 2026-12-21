@@ -279,6 +279,7 @@ internal sealed partial class MainForm : Form
         var right = SettingsGrid(1, 2);
         var note = SettingsNote(_legacyNuzlocke
             ? "Existing Nuzlocke saves load with their own rules. For a new campaign, return to Shuffle and enable Permanent Death."
+            : Mode == PlayMode.Shuffle ? "Choose settings for new games and rebuilt copies. Loading a campaign restores its saved rules."
             : "These settings apply to new games. Loading a campaign restores its saved rules.", 790);
         page.Controls.Add(note, 0, 0);
         page.SetColumnSpan(note, 2);
@@ -287,13 +288,14 @@ internal sealed partial class MainForm : Form
         var modeGroup = SettingsGroup("Character randomization");
         var startChoice = Choice(GameId + ".start", "New game starts", GameId == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" });
         var startNote = SettingsNote(GameId == "s1" ? "BeforeViktor skips the opening to the Viktor checkpoint." : "ViktorCamp starts in the camp storage room before Pohl's chores.", 385);
-        var modes = SettingsGrid(1, Mode == PlayMode.Shuffle ? 5 : 2);
-        modes.Controls.Add(Check("shared.enabled", "Enable Stars of Destiny"));
-        modes.Controls.Add(SettingsNote("Controls the randomizer and its shared in-game interface.", 385));
+        var modes = SettingsGrid(1, Mode == PlayMode.Shuffle ? 6 : 2);
+        modes.Controls.Add(CompactCheck("shared.enabled", "Enable Stars of Destiny"));
+        if (Mode != PlayMode.Shuffle)
+            modes.Controls.Add(SettingsNote("Controls the randomizer and its shared in-game interface.", 385));
         if (Mode == PlayMode.Shuffle)
         {
-            var permanent = Check(GameId + ".story." + StoryRandomizerRules.PermanentLossesKey, "Permanent Death");
-            var hero = Check(GameId + ".includeHero", GameId == "s1" ? "Include Tir in character shuffle" : "Include Riou in character shuffle");
+            var permanent = CompactCheck(GameId + ".story." + StoryRandomizerRules.PermanentLossesKey, "Permanent Death");
+            var hero = CompactCheck(GameId + ".includeHero", GameId == "s1" ? "Include Tir in character shuffle" : "Include Riou in character shuffle");
             bool firstGame = GameId == "s1";
             void ShowStart()
             {
@@ -310,6 +312,8 @@ internal sealed partial class MainForm : Form
             permanent.CheckedChanged += (_, _) => ShowStart();
             modes.Controls.Add(permanent);
             modes.Controls.Add(hero);
+            modes.Controls.Add(CompactCheck(GameId + ".story.UseHeroBaseStats", "Use replacement base stats on rebuild"));
+            modes.Controls.Add(CompactCheck(GameId + ".story.ShuffleHeroStats", "Shuffle protagonist stats"));
             modes.Controls.Add(SettingsNote(GameId == "s1"
                 ? "Permanent Death uses separate saves and starts at Toran Castle. Tir keeps his role. F6 lists the Fallen."
                 : "Permanent Death uses separate saves. Riou keeps his role. F6 lists the Fallen outside the party and Convoy.", 385));

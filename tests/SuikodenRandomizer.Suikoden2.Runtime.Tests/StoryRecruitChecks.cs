@@ -13,6 +13,8 @@ namespace SuikodenRandomizer.Suikoden2Plugin
     internal sealed partial class Gsd2Runtime
     {
         internal OpenWorldOptions CampaignRules { get; set; } = StoryRandomizerRules.Original.Options;
+        internal StoryRandomizerRules HeroRules { get; set; } = StoryRandomizerRules.Original;
+        partial void ReadHeroRules(ref StoryRandomizerRules rules) => rules = HeroRules;
         internal string CampaignSeed => Profile.Seed;
     }
 }
@@ -46,6 +48,8 @@ internal static partial class Program
     private static IEnumerable<(string Name, Action Run)> StoryRecruitChecks()
     {
         yield return ("SOD-030 reference arrays preserve 85 rows and equipment across 30 bound Shuffle loads", ReferenceLoadChecks);
+        foreach (bool include in new[] { false, true })
+            yield return ($"S2 seeded protagonist stats with Riou in cast={include} survive save and reload", () => CheckRiouStats(include));
         yield return ("S2 independent stat, growth and expanded pocket planners across 256 seeds", VariationPlannerChecks);
         foreach (string policy in new[] { "Donor", "MatchRole" })
             foreach (bool includeHero in new[] { false, true })

@@ -17,6 +17,17 @@ internal sealed class RebuildRecruitRolls
     private readonly IReadOnlyDictionary<int, int>? _whole;
     private readonly IReadOnlyDictionary<int, int[]>? _independent;
     private readonly HashSet<int> _newRoles;
+    private readonly Dictionary<int, HeroStatPlan> _hero = new();
+    internal IReadOnlyDictionary<int, int> Assignments { get; }
+
+    internal static IReadOnlyDictionary<int, int> StatAssignments(ShuffleSpoilerInput input)
+    {
+        if (input.Profile.IncludesProtagonist || !input.Rules.ShuffleHeroStats) return input.Profile.Assignments;
+        int hero = HeroStatPlan.Hero(input.Game);
+        return new Dictionary<int, int>(input.Profile.Assignments) { [hero] = hero };
+    }
+
+    internal bool RebuildHero(int donor) => _hero.ContainsKey(donor);
 
     internal RebuildRecruitRolls(ShuffleSpoilerInput input, NativeSaveDocument save)
     {
@@ -24,6 +35,10 @@ internal sealed class RebuildRecruitRolls
         int game = input.Game;
         string seed = input.Profile.Seed;
         var ids = game == 1 ? CombatCatalog.NormalCombatIds : Gsd2CharacterCatalog.NormalCombatIds;
+        Assignments = StatAssignments(input);
+        foreach (var (role, donor) in Assignments)
+            if (HeroStatPlan.Create(input.Rules, seed, game, role, donor, ids) is { } plan)
+                _hero.Add(donor, plan);
         var rules = input.Rules.Options;
         if (rules.ShuffleRecruitGrowth) _growth = RecruitVariation.Growth(seed, game, ids);
         // Both supported stat resources store original level-one starts. Never
@@ -36,15 +51,16 @@ internal sealed class RebuildRecruitRolls
         _newRoles = RebuildProgress.UnusedRoles(save, input);
     }
 
-    internal int Growth(int donor) => _growth?[donor] ?? donor;
-    internal int Source(int donor, int column) => _independent?[donor][column] ?? _whole?[donor] ?? donor;
+    internal int Growth(int donor) => _hero.GetValueOrDefault(donor)?.Growth ?? _growth?[donor] ?? donor;
+    internal int Source(int donor, int column) => _hero.GetValueOrDefault(donor)?.Starts[column] ?? _independent?[donor][column] ?? _whole?[donor] ?? donor;
 
     internal string Detail(int donor)
     {
-        if (_whole == null && _independent == null && _growth == null) return "";
+        var hero = _hero.GetValueOrDefault(donor);
+        if (hero == null && _whole == null && _independent == null && _growth == null) return "";
         string Name(int id) => ShuffleProfiles.GetName(_input.Profile.Game, id);
-        string stats = _independent == null ? Name(Source(donor, 0)) :
-            string.Join(" / ", _independent[donor].Select(Name));
+        var columns = hero == null ? _independent?[donor] : hero.Independent ? hero.Starts : null;
+        string stats = columns == null ? Name(Source(donor, 0)) : string.Join(" / ", columns.Select(Name));
         return $" Starting HP and stats from {stats}. Growth from {Name(Growth(donor))}.";
     }
 

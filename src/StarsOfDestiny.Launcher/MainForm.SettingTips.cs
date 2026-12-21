@@ -52,7 +52,7 @@ internal sealed partial class MainForm
         return key switch
         {
             "ShuffleRecruitGrowth" => "Each fighter inherits another fighter's growth pattern. Starting stats stay separate.",
-            "IndependentRecruitStats" => "Roll HP and individual attributes separately within the compatible pool. Requires Starting stats.",
+            "IndependentRecruitStats" => "Roll HP and individual attributes separately within the compatible pool. Requires Starting stats or Shuffle protagonist stats.",
             "ExpandedRecruitItems" => "Add more items to eligible starting pockets. Requires Starting items. Protected equipment stays in place.",
             "MixedFormations" => "Allow different enemy groupings with the same total headcount. Requires Shuffle regular enemies.",
             "MoreBosses" => "Add compatible opponents to boss shuffling. Multi-phase fights and story checks stay protected.",
@@ -92,6 +92,8 @@ internal sealed partial class MainForm
             "ShuffleRecruitRunes" => "Give eligible recruits a seeded starting rune loadout instead of their usual runes.",
             "ShuffleRecruitEquipment" => "Give eligible recruits seeded starting gear they can equip.",
             "ShuffleRecruitItems" => "Shuffle eligible recruits' initial carried items. This does not reroll items you acquire later.",
+            "UseHeroBaseStats" => "Rebuild both sides of a protagonist swap from each fighter’s own HP, stats and growth at the saved level. New games already use replacement bases.",
+            "ShuffleHeroStats" => "Roll starting HP and stats from the seed, even if the protagonist stays in place. Covers both sides of a swap and overrides replacement bases. Roll each starting stat and growth options also apply.",
             "ShuffleRecruitStats" => "Vary recruits' starting stats instead of always using their usual starting values.",
             "ShuffleRecruitWeaponLevels" => id == "world.ShuffleRecruitWeaponLevels"
                 ? "Vary starting weapon levels. Seven Seals Challenge keeps this off. You can still sharpen weapons at a blacksmith."

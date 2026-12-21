@@ -149,7 +149,8 @@ public static class ShuffleSpoiler
         string[] headers = ["Fighter", "Weapon level", "Stats from", "Rune", "Equipment", "Supplies"];
         var section = new ShuffleSection("kits", "Starting rolls",
             "These are first-join rolls. The game applies story conditions, protected equipment, native level adjustments and rune restrictions. Stats show the sources before growth." +
-            (HeroChanged(input) ? " The hero and the replacement use their own growth rates and skip the optional starting rolls. Each role keeps its level, XP, runes and inventory." : "") +
+            (input.Rules.ShuffleHeroStats ? " Protagonist rolls include both sides of a swap and take priority over replacement bases." :
+                HeroChanged(input) ? " The hero and the replacement use their own growth rates. Each role keeps its level, XP, runes and inventory." : "") +
             (input.Game == 1 ? " The shuffle skips locked slots. The “Unlock character equipment and runes” option can allow compatible menu swaps." : "") +
             (growth is null ? "" : " Growth shows whose natural level-up rates the fighter uses.") +
             (match && rules.ShuffleRecruitItems ? " With matched gear, pocket space and the number of items rolled depend on the role at first join." : ""),
@@ -159,16 +160,20 @@ public static class ShuffleSpoiler
         var stats = input.Game == 1 ? OpenWorldRecruitStats.Assign(seed, rules.ShuffleRecruitStats)
             : data is not null && rules.ShuffleRecruitStats ? Gsd2RecruitRoll.StartingStats(seed, data.Level) : null;
         var fighters = Fighters.ToDictionary(f => f.Id);
-        foreach (var (role, donor) in input.Profile.Assignments.OrderBy(pair => pair.Value))
+        foreach (var (role, donor) in RebuildRecruitRolls.StatAssignments(input).OrderBy(pair => pair.Value))
         {
             string name = Fighter(input, donor);
             // Both sides of the exchange use the fighter's combat profile.
             // A binding alone cannot reconstruct a saved fighter's earned stats.
-            if (BindingDocument.KeepsCanonical(input.Profile, role))
+            var hero = HeroStatPlan.Create(input.Rules, seed, input.Game, role, donor, ids);
+            if (hero != null || BindingDocument.KeepsCanonical(input.Profile, role))
             {
                 string original = Fighter(input, role);
-                Add(role != donor, donor, name, HeroWeaponLevel(input, role, donor),
-                    input.IsPreview ? name : "Saved stats kept", original, original, original);
+                string starts = hero == null ? input.IsPreview ? name : "Saved stats kept" :
+                    hero.Independent ? OpenWorldSpoiler.AttributeSources(input.Game, hero.Starts.ToArray(), id => Fighter(input, id)) :
+                    Fighter(input, hero.Starts[0]);
+                Add(role != donor || hero != null, hero?.Growth ?? donor, name, HeroWeaponLevel(input, role, donor),
+                    starts, original, original, original);
                 continue;
             }
             int rates = growth?[donor] ?? donor;
@@ -339,6 +344,10 @@ public static class ShuffleSpoiler
         }
         table.Row(true, "Chest policy", policy);
         table.Row(true, "Hero in recruit pool", input.Profile.IncludesProtagonist ? "Yes" : "No");
+        table.Row(input.Rules.UseHeroBaseStats || input.Rules.ShuffleHeroStats, "Protagonist stats",
+            input.Rules.ShuffleHeroStats ? "Seeded rolls, including both sides of a swap" :
+            input.Rules.UseHeroBaseStats && HeroChanged(input) ? "Use each replacement’s own stats on rebuild" :
+            "Keep saved stats on rebuild");
         table.Row(input.Rules.PermanentLosses, "Permanent death", !input.Rules.PermanentLosses ? "Off" :
             input.Game == 1 ? "On · Permanent losses count from Toran Castle. Fallen fighters can appear in required scenes. Losses can affect the ending."
                 : "On · Fallen fighters can appear in required scenes. F6 lists them separately from active fighters and Convoy.");

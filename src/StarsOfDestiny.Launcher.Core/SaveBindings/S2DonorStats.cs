@@ -22,10 +22,10 @@ internal static class S2DonorStats
         JsonArray variables = characters["c_varia_dat"] as JsonArray ?? throw new InvalidDataException("Missing S2 saved character rows.");
         if (variables.Count < 84) throw new InvalidDataException("The S2 save has incomplete character rows.");
         var changes = new List<StatChange>();
-        foreach (var pair in profile.Assignments.OrderBy(p => p.Key))
+        foreach (var pair in (rolls?.Assignments ?? profile.Assignments).OrderBy(p => p.Key))
         {
             int role = pair.Key, donor = pair.Value;
-            if (role == 1 || donor == 1 || role >= 80) continue;
+            if (role >= 80 || (role == 1 || donor == 1) && rolls?.RebuildHero(donor) != true) continue;
             if (role < 1 || donor < 1 || donor >= 80 || Data.Characters[donor].Id != donor)
                 throw new InvalidDataException("The S2 profile contains an unsupported donor role.");
             JsonObject row = variables[role] as JsonObject ?? throw new InvalidDataException("Missing S2 saved character row " + role);

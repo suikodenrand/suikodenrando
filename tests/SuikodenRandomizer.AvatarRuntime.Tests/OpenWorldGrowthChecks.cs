@@ -17,6 +17,8 @@ namespace SuikodenRandomizer.AvatarPlugin
 
     internal sealed partial class AvatarRuntime
     {
+        internal StoryRandomizerRules HeroRules { get; set; } = StoryRandomizerRules.Original;
+        partial void ReadHeroRules(ref StoryRandomizerRules rules) => rules = HeroRules;
         internal ToranCampaign? Discovery { get; set; }
         internal OpenWorldOptions CampaignRules { get; set; } = new(OpenWorldFeatures.None, experienceMultiplier: 1);
         internal string CampaignSeed => JoiningWeaponSeed;

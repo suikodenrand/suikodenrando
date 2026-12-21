@@ -44,7 +44,9 @@ public sealed class StatRebuildPreview
             "Rebuilt stats use the new seed. Previous growth rolls and stat-stone bonuses may be lost.",
             algorithm == DonorStatConversion.LegacyAlgorithm ? "Legacy backups keep original weapons and sharpening."
                 : "Earned sharpening stays with each role. Only unused level-one recruits get starting weapon rolls. Natural weapons in Suikoden II use level 0.",
-            profile.IncludesProtagonist ? "The hero and the fighter taking the hero’s place keep their saved stats and gear. The game applies their weapon templates and growth rates on load."
+            preset?.ShuffleHeroStats == true ? "The seed sets protagonist stats, including both sides of a swap. This overrides replacement base stats."
+                : preset?.UseHeroBaseStats == true && profile.IncludesProtagonist ? "When the protagonist swaps, both fighters use their own base stats and growth at the saved levels."
+                : profile.IncludesProtagonist ? "The hero and the fighter taking the hero’s place keep their saved stats and gear. The game applies their weapon templates and growth rates on load."
                 : "The protagonist keeps the original role.",
             campaign?.ShuffleChests == true ? "Only unopened chests use the new seed." : "Chests keep their original rewards."
         };

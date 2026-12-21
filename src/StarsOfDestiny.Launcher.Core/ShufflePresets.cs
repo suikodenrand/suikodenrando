@@ -155,6 +155,14 @@ public sealed class ShufflePresets
 
     public void Stage(ShufflePreset preset) => _workspace.StagePreset(ImportJson(preset));
 
+    public void Stage(ShufflePreset preset, SaveBindingEditor.Core.RebuildPreset copy)
+    {
+        if (copy.Game != Game) throw new ArgumentException("Choose settings for the same game.");
+        Stage(preset);
+        _workspace.SetBoolean(_prefix + "story.UseHeroBaseStats", copy.UseHeroBaseStats);
+        _workspace.SetBoolean(_prefix + "story.ShuffleHeroStats", copy.ShuffleHeroStats);
+    }
+
     private string ImportJson(ShufflePreset preset)
     {
         Require(preset);

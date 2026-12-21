@@ -52,7 +52,7 @@ public static class RecruitVariation
 
     // In the supported S2 table, large allies start at 50/70 HP, Wakaba and
     // Long Chan-Chan at 200/240. Keep each of those ranges in its own pool.
-    private static int HpGroup(int id) => id switch
+    internal static int HpGroup(int id) => id switch
     {
         49 or 50 or 72 or 74 => 1,
         68 or 69 => 2,

@@ -33,7 +33,9 @@ internal static class StoryRandomizerConfiguration
             config.Bind(section, key, false, "Optional variation for new Shuffle campaigns.").Value);
         bool scale = config.Bind(section, "EndgameBossScaling", false,
             "Scale supported bosses above living party median level 60 on Original, Hard or Expert. New games only.").Value;
-        return new(features, roster, xp, potch, shuffleChests, enemies, bosses, profile, graduated, extras, scale);
+        return new(features, roster, xp, potch, shuffleChests, enemies, bosses, profile, graduated, extras, scale,
+            config.Bind(section, "UseHeroBaseStats", false, "Use each replacement's base stats when rebuilding a hero swap. New games already use those bases.").Value,
+            config.Bind(section, "ShuffleHeroStats", false, "Roll the protagonist's stats from the seed, including both sides of a swap. Takes priority over replacement bases.").Value);
 
         EncounterDifficulty Difficulty(bool boss)
         {

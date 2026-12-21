@@ -81,6 +81,48 @@ internal static class RebuildPresetChecks
         var currentPreview = DonorStatConversion.Preview(original, seed, settings);
         Safeguards(profile, currentPreview, backup);
         RoundTrip(profile, currentPreview, ShuffleSpoilerSource.Read(workspace));
+        workspace.SetBoolean(id + "includeHero", true);
+        workspace.SetBoolean(story + "UseHeroBaseStats", true);
+        string heroSeed = number == 1 ? "179" : "210286ce6";
+        workspace.Set(id + "seed", heroSeed);
+        int hero = HeroStatPlan.Hero(number);
+        var natural = DonorStatConversion.Preview(original, heroSeed, library.ForRebuild());
+        var lead = natural.Changes.Single(row => row.RoleId == hero);
+        Check(lead.DonorId != hero && natural.Changes.Any(row => row.DonorId == hero) &&
+            lead.Level == (number == 1 ? 20 : 99) && lead.Experience == (number == 1 ? 370 : 0),
+            "Replacement stats missed one side of a swap or changed level or XP.");
+        if (number == 2)
+            Check(lead.DonorId == 79 && lead.NewMaxHp == 999 && lead.NewStats.SequenceEqual(new[] { 48, 117, 171, 121, 168, 134, 182 }),
+                "The level 99 replacement did not use its own original base stats and growth.");
+        RoundTrip(profile, natural, ShuffleSpoilerSource.Read(workspace));
+        var keep = DonorStatConversion.Preview(original, heroSeed, library.ForRebuild().WithHeroStats(false, false));
+        Check(!keep.Changes.Any(c => c.DonorId == hero || c.RoleId == hero) && keep.Weapons.SequenceEqual(natural.Weapons),
+            "Hero opt-out or sharpening changed.");
+        workspace.SetBoolean(story + "ShuffleHeroStats", true);
+        workspace.SetBoolean(story + "IndependentRecruitStats", true);
+        workspace.SetBoolean(story + "ShuffleRecruitGrowth", true);
+        var both = library.Save("Hero choices");
+        var rolled = DonorStatConversion.Preview(original, heroSeed, library.ForRebuild(both));
+        var single = DonorStatConversion.Preview(original, heroSeed, library.ForRebuild().WithHeroStats(false, true));
+        var baseline = DonorStatConversion.Preview(original, heroSeed, library.ForRebuild().WithHeroStats(false, false));
+        foreach (var change in rolled.Changes)
+        {
+            var expectedRow = (change.RoleId == hero || change.DonorId == hero ? single : baseline).Changes.Single(c => c.RoleId == change.RoleId);
+            Check(change.NewStats.SequenceEqual(expectedRow.NewStats) && change.NewMaxHp == expectedRow.NewMaxHp &&
+                change.Detail == expectedRow.Detail, "Hero option affected another roll or used the wrong precedence.");
+        }
+        Check(!rolled.Changes.Single(c => c.RoleId == hero).NewStats.SequenceEqual(lead.NewStats) &&
+            rolled.Profile.Fingerprint == natural.Profile.Fingerprint, "The hero failed to roll or changed the cast.");
+        RoundTrip(profile, rolled, ShuffleSpoilerSource.Read(workspace));
+        library.Delete(both);
+        workspace.SetBoolean(id + "includeHero", false);
+        var solo = DonorStatConversion.Preview(original, heroSeed, library.ForRebuild());
+        Check(!solo.Profile.Assignments.ContainsKey(hero) && solo.Changes.Single(c => c.RoleId == hero).DonorId == hero,
+            "Rolling a fixed protagonist must leave the cast alone.");
+        RoundTrip(profile, solo, ShuffleSpoilerSource.Read(workspace));
+        workspace.Set(id + "seed", seed);
+        library.Stage(library.Entries[0]);
+        Check(!library.ForRebuild().ShuffleHeroStats && !library.ForRebuild().UseHeroBaseStats, "Hero choices leaked through a preset.");
         var isolated = profile.PermanentDeathProfile();
         isolated.Initialize();
         workspace.SetBoolean(story + StoryRandomizerRules.PermanentLossesKey, true);
@@ -92,6 +134,7 @@ internal static class RebuildPresetChecks
 
         void RoundTrip(CampaignProfile target, StatRebuildPreview preview, ShuffleSpoilerInput normal, bool replace = false)
         {
+            string seed = normal.Profile.Seed;
             string output = RebuildFixture.Slot(target, 2);
             string oldOverride = output + ".json";
             if (replace)

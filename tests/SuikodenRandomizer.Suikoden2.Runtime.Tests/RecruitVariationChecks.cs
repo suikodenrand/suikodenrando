@@ -10,6 +10,54 @@ using SuikodenRandomizer.Suikoden2Plugin;
 
 internal static partial class Program
 {
+    private static void CheckRiouStats(bool include)
+    {
+        Gsd2Plugin.JoiningEquipment = "Donor";
+        Gsd2Plugin.JoiningWeaponLevel = "MatchRole";
+        Gsd2Plugin.Mode = "Shuffle";
+        Gsd2Plugin.Seed = "210286ce6";
+        Gsd2Plugin.IncludeProtagonist = include;
+        Gsd2Plugin.StartPoint = "Opening";
+        var rules = new StoryRandomizerRules(OpenWorldFeatures.None, false, 1, 1, false,
+            EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, SevenSealsDifficulty.Original,
+            extras: CampaignExtras.IndependentRecruitStats | CampaignExtras.ShuffleRecruitGrowth, shuffleHeroStats: true);
+        var game = OldSrcBase.game_work = RecruitFixture();
+        var native = Gsd2NativeData.Characters(game.chara_data);
+        var run = Gsd2Runtime.Current = new Gsd2Runtime { CampaignRules = rules.Options, HeroRules = rules };
+        run.BeginNewGame();
+        run.ObserveNativeDataset();
+        run.CompleteNativeNewGame();
+        foreach (int role in include ? new[] { 1, 44 } : new[] { 1 })
+        {
+            int donor = run.Profile.GetDonor(role);
+            var plan = HeroStatPlan.Create(rules, run.Profile.Seed, 2, role, donor, Gsd2CharacterCatalog.NormalCombatIds)!;
+            var member = game.chara_data.c_varia_dat[role];
+            var before = native.c_varia_dat[role];
+            Check(member.level == before.level && member.exp == before.exp && member.buki_lv == before.buki_lv &&
+                member.bogu_eqp.SequenceEqual(before.bogu_eqp) && member.mon_eqp.SequenceEqual(before.mon_eqp) &&
+                member.max_hp == Math.Clamp(before.max_hp + Gsd2CombatTemplates.HpChange(role, plan.Starts[0]), 1, 999) &&
+                game.chara_data.c_kotei_dat[role].seicyo_type.SequenceEqual(native.c_kotei_dat[plan.Growth].seicyo_type) &&
+                Enumerable.Range(0, 7).All(i => member.para[i] == Math.Clamp(before.para[i] +
+                    Gsd2CombatTemplates.StatChange(role, plan.Starts[i + 1], i), 1, 255)), "Incorrect Riou stats or equipment.");
+        }
+        game.chara_data.c_varia_dat[1].para[0] = 211;
+        game.chara_data.c_varia_dat[1].now_hp = 0;
+        string stats = Variables(game.chara_data), projected = Statics(game.chara_data), key = "riou-stats-" + include;
+        run.BeginSave();
+        Check(Statics(game.chara_data) == Statics(native), "A hero template was baked into the save.");
+        run.BindSnapshot(key);
+        var saved = Gsd2NativeData.Characters(game.chara_data);
+        run.EndSave();
+        var restored = OldSrcBase.game_work = RecruitFixture();
+        restored.chara_data = saved;
+        var loaded = Gsd2Runtime.Current = new Gsd2Runtime { CampaignRules = rules.Options, HeroRules = rules };
+        loaded.PrepareLoad(key);
+        loaded.CompleteLoad(true);
+        loaded.Tick();
+        Check(loaded.FaultReason == null && Variables(restored.chara_data) == stats && Statics(restored.chara_data) == projected,
+            "Loading lost Riou growth or rerolled saved stats.");
+    }
+
     private static void VariationPlannerChecks()
     {
         var ids = Gsd2CharacterCatalog.NormalCombatIds;

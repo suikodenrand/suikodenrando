@@ -373,6 +373,9 @@ public sealed class SettingsWorkspace
             foreach (var key in Enum.GetNames<CampaignExtras>().Skip(1))
                 if (!Imported(key) && (!world || key != nameof(CampaignExtras.MoreBosses)))
                     target.Set(section, key, "false");
+            if (!world)
+                foreach (string key in new[] { "UseHeroBaseStats", "ShuffleHeroStats" })
+                    if (!Imported(key)) target.Set(section, key, "false");
             if (!world && !Imported("EndgameBossScaling")) target.Set(section, "EndgameBossScaling", "false");
             if (!world && !Imported("GraduatedExperience")) target.Set(section, "GraduatedExperience", "false");
         }

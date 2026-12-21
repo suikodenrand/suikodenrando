@@ -231,6 +231,8 @@ public static class SettingsCatalog
             string story = game.Prefix + ".story.";
             yield return new(story + "Difficulty", game.File, StoryRandomizerRules.Section, "Difficulty",
                 nameof(SevenSealsDifficulty.Original), SettingKind.Choice, Enum.GetNames<SevenSealsDifficulty>());
+            foreach (string key in new[] { "UseHeroBaseStats", "ShuffleHeroStats" })
+                yield return new(story + key, game.File, StoryRandomizerRules.Section, key, "false", SettingKind.Boolean);
             yield return new(story + "EndgameBossScaling", game.File, StoryRandomizerRules.Section, "EndgameBossScaling", "false", SettingKind.Boolean);
             yield return new(story + "GraduatedExperience", game.File, StoryRandomizerRules.Section, "GraduatedExperience", "false", SettingKind.Boolean);
             foreach (string key in Enum.GetNames<CampaignExtras>().Skip(1))

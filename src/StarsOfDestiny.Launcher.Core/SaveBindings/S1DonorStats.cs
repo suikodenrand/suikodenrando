@@ -27,16 +27,16 @@ internal static class S1DonorStats
             int id = Number(row, "chara_no", 0, 109);
             if (!rows.TryAdd(id, row)) throw new InvalidDataException("S1 character table contains duplicate role IDs.");
         }
-        foreach (int id in profile.RoleIds)
-            if (!rows.ContainsKey(id) || !Data.Characters.ContainsKey(profile.Assignments[id]))
+        var assignments = rolls?.Assignments ?? profile.Assignments;
+        foreach (int id in assignments.Keys)
+            if (!rows.ContainsKey(id) || !Data.Characters.ContainsKey(assignments[id]))
                 throw new InvalidDataException("S1 save or donor initialization table is incomplete.");
 
         var changes = new List<StatChange>();
-        foreach (int role in profile.RoleIds)
+        foreach (var (role, donor) in assignments.OrderBy(pair => pair.Key))
         {
-            if (BindingDocument.KeepsCanonical(profile, role)) continue;
+            if (rolls?.RebuildHero(donor) != true && BindingDocument.KeepsCanonical(profile, role)) continue;
             JsonObject row = rows[role];
-            int donor = profile.Assignments[role];
             Start initial = Data.Characters[rolls?.Source(donor, 0) ?? donor];
             int[] growth = Data.Characters[rolls?.Growth(donor) ?? donor].Growth;
             int level = Number(row, "level", 1, 99), experience = Number(row, "exp", 0, 65535);

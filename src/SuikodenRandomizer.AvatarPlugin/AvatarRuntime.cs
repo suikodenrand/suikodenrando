@@ -3,6 +3,7 @@ extern alias GSD1;
 using BepInEx;
 using SuikodenRandomizer.Core;
 using SuikodenRandomizer.Core.Avatars;
+using SuikodenRandomizer.Core.Discovery;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -131,6 +132,7 @@ internal sealed partial class AvatarRuntime
     partial void CheckUnboundSurveyLoad();
     partial void ConfigureDiscoveryShuffle(ref AvatarShuffleProfile? profile);
     partial void BeginStoryRules();
+    partial void ReadHeroRules(ref StoryRandomizerRules rules);
     partial void RestoreStoryRules(string identity);
     partial void SaveStoryRules(string identity);
     static partial void RequireNoOrphanedStoryRules(string identity);
@@ -381,10 +383,17 @@ internal sealed partial class AvatarRuntime
         catch (InvalidOperationException exception) { return WaitFor("active party layout pending: " + exception.Message, required); }
         var codes = game.party_data.chara_code;
         var residents = game.player_data;
-        var neededBases = new HashSet<int>(Profile.RoleIds);
+        var heroRules = StoryRandomizerRules.Original;
+        if (!Profile.IsOpenWorld) ReadHeroRules(ref heroRules);
+        bool separateTir = !Profile.IncludesTir && heroRules.ShuffleHeroStats && !State.IsInitialized;
+        // An unshuffled Tir needs only a base snapshot. Never add a proxy, a
+        // joining record or a new role to the saved character permutation.
+        IReadOnlyList<int> transactionIds = separateTir ? Profile.RoleIds.Append(CombatCatalog.TirId).ToArray() : Profile.RoleIds;
+        var neededBases = new HashSet<int>(transactionIds);
         foreach (int slot in activeSlots) neededBases.Add(codes[slot]);
         var bases = ReadyBaseIndex(neededBases);
         var missing = new List<int>();
+        if (separateTir && !bases.ContainsKey(CombatCatalog.TirId)) missing.Add(CombatCatalog.TirId);
         foreach (int id in Profile.RoleIds)
         {
             if (!cache.TryGetValue(id, out var asset) || asset is null
@@ -438,17 +447,25 @@ internal sealed partial class AvatarRuntime
             var exchanged = new Dictionary<int, string>();
             bool Apply()
             {
-                var result = AvatarShuffleTransaction.Execute<GSD1.PLAYER_BASE>(Profile.RoleIds,
+                var result = AvatarShuffleTransaction.Execute<GSD1.PLAYER_BASE>(transactionIds,
                     id => AvatarNativeData.CloneBase(bases[id]),
                     (id, snapshots) =>
                     {
-                        int donor = Profile.GetDonor(id);
-                        if (prepareOpenWorldFighter is not null)
-                            prepareOpenWorldFighter(originals[donor], snapshots[donor], prepared[id]);
-                        else if (id != donor && Profile.KeepsCanonicalLoadout(id))
+                        bool baseOnly = separateTir && id == CombatCatalog.TirId;
+                        int donor = baseOnly ? id : Profile.GetDonor(id);
+                        var plan = HeroStatPlan.Create(heroRules, Profile.Seed, 1, id, donor, CombatCatalog.NormalCombatIds);
+                        if (baseOnly)
                         {
                             exchanged.Add(id, ApplyTirExchange(id, donor, snapshots[id], bases[id],
-                                originals[donor], prepared[id], initialize));
+                                plan!.Growth == id ? null : originals[plan.Growth], null, true, plan));
+                            return;
+                        }
+                        if (prepareOpenWorldFighter is not null)
+                            prepareOpenWorldFighter(originals[donor], snapshots[donor], prepared[id]);
+                        else if ((id != donor || plan != null) && Profile.KeepsCanonicalLoadout(id))
+                        {
+                            exchanged.Add(id, ApplyTirExchange(id, donor, snapshots[id], bases[id],
+                                originals[plan?.Growth ?? donor], prepared[id], initialize, plan));
                             weaponLogs.Add("TIR EXCHANGE S1 role=" + id + "; donor=" + donor
                                 + "; weapon=" + bases[id].buki_data.buki_id + "; level=" + bases[id].buki_data.level
                                 + "; fresh=" + initialize);
@@ -473,6 +490,8 @@ internal sealed partial class AvatarRuntime
                     },
                     (id, before, after) =>
                     {
+                        if (separateTir && id == CombatCatalog.TirId)
+                            return exchanged[id] == AvatarNativeData.Fingerprint(after);
                         if (after.chara_no != id || prepared[id].chara_id != id
                             || prepared[id].player_base?.Pointer != bases[id].Pointer
                             || prepared[id].chara_name != originals[id == CombatCatalog.TirId ? id : Profile.GetDonor(id)].chara_name
@@ -488,6 +507,7 @@ internal sealed partial class AvatarRuntime
                     (id, before) =>
                     {
                         AvatarNativeData.CopyBase(before, bases[id]);
+                        if (separateTir && id == CombatCatalog.TirId) return;
                         cache[id] = originals[id];
                         if (!cache.TryGetValue(id, out var restored) || restored?.Pointer != originals[id].Pointer)
                             throw new InvalidOperationException("Native cache rollback failed for role " + id + ".");
@@ -534,11 +554,11 @@ internal sealed partial class AvatarRuntime
     // cache rebuild. Take the weapon from the supported build's ID table,
     // and growth from the original PLAYER_DATA, never the live donor base.
     private static string ApplyTirExchange(int role, int donor, GSD1.PLAYER_BASE before,
-        GSD1.PLAYER_BASE live, GSD1.PLAYER_DATA originalDonor, GSD1.PLAYER_DATA proxy, bool initialize)
+        GSD1.PLAYER_BASE live, GSD1.PLAYER_DATA? growth, GSD1.PLAYER_DATA? proxy, bool initialize, HeroStatPlan? plan)
     {
         var expected = AvatarNativeData.CloneBase(before);
-        expected.buki_data.buki_id = S1CombatTemplates.WeaponId(donor);
-        expected.seicho_type = AvatarNativeData.CloneBytes(originalDonor.seicho_type);
+        if (role != donor) expected.buki_data.buki_id = S1CombatTemplates.WeaponId(donor);
+        if (growth != null) expected.seicho_type = AvatarNativeData.CloneBytes(growth.seicho_type);
         if (initialize)
         {
             // The native role can already have levels (e.g. Viktor start).
@@ -546,11 +566,11 @@ internal sealed partial class AvatarRuntime
             // missing HP, story rune, status, equipment and sharpening.
             int damage = Math.Max(0, before.max_hp - before.hp);
             expected.max_hp = (ushort)Math.Clamp(before.max_hp - S1CombatTemplates.MaximumHp(role)
-                + S1CombatTemplates.MaximumHp(donor), 1, ushort.MaxValue);
+                + S1CombatTemplates.MaximumHp(plan?.Starts[0] ?? donor), 1, ushort.MaxValue);
             expected.hp = before.hp == 0 ? (ushort)0 : (ushort)Math.Max(1, expected.max_hp - damage);
             for (int i = 0; i < 6; i++)
                 expected.noryoku[i] = (byte)Math.Clamp(before.noryoku[i] - S1CombatTemplates.Stat(role, i)
-                    + S1CombatTemplates.Stat(donor, i), 0, byte.MaxValue);
+                    + S1CombatTemplates.Stat(plan?.Starts[i + 1] ?? donor, i), 0, byte.MaxValue);
             GSD1.G_monsyo_h.calc_magic_point(expected);
         }
         string signature = AvatarNativeData.Fingerprint(expected);
@@ -558,7 +578,7 @@ internal sealed partial class AvatarRuntime
         // save may contain earned levels, stat boosts and spent magic.
         live.buki_data.buki_id = expected.buki_data.buki_id;
         live.seicho_type = expected.seicho_type;
-        proxy.seicho_type = AvatarNativeData.CloneBytes(originalDonor.seicho_type);
+        if (proxy != null) proxy.seicho_type = AvatarNativeData.CloneBytes(expected.seicho_type);
         if (initialize)
         {
             live.max_hp = expected.max_hp;

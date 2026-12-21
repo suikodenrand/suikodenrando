@@ -46,6 +46,7 @@ internal sealed partial class MainForm
                     box.Enabled = needs switch
                     {
                         null => true,
+                        "ShuffleRecruitStats" when prefix != "world." && bool.TryParse(Get(prefix + "ShuffleHeroStats"), out bool hero) && hero => true,
                         "Difficulty" => !Get(prefix + needs).Equals("Custom", StringComparison.OrdinalIgnoreCase),
                         _ => bool.TryParse(Get(prefix + needs), out bool on) && on
                     };
@@ -58,7 +59,7 @@ internal sealed partial class MainForm
                 fields.Controls.Add(SettingsNote(key switch
                 {
                     "ShuffleRecruitGrowth" => "Shuffle stat gains when leveling up.",
-                    "IndependentRecruitStats" => "Enable Starting stats to roll attributes separately.",
+                    "IndependentRecruitStats" => prefix == "world." ? "Enable Starting stats to roll attributes separately." : "Use with Starting stats or Shuffle protagonist stats.",
                     "ExpandedRecruitItems" => "Enable Starting items to add more supplies.",
                     "MixedFormations" => "Shuffle regular enemies in groups of the same size.",
                     "MoreBosses" => GameId == "s2" ? "Golden Wolf swaps only with Harpy or Pest Rat." : "Add Shell Venus and Sonya to Shuffle bosses.",

@@ -35,6 +35,10 @@ public sealed class StoryRandomizerRules
     public static StoryRandomizerRules Original { get; } = new(OpenWorldFeatures.None, false, 1, 1, false);
     public OpenWorldOptions Options { get; }
     public bool ShuffleChests { get; }
+    public bool UseHeroBaseStats { get; }
+    public bool ShuffleHeroStats { get; }
+    private const string HeroVersion = "story-rules-v5";
+    private bool HasHeroRules => UseHeroBaseStats || ShuffleHeroStats;
     public bool PermanentLosses => Options.RecruitmentMode == OpenWorldRecruitmentMode.Nuzlocke;
 
     public bool IncludeHeroInNewShuffle(bool requested) => requested && !PermanentLosses;
@@ -48,7 +52,8 @@ public sealed class StoryRandomizerRules
 
     public StoryRandomizerRules(OpenWorldFeatures features, bool permanentLosses, int experience, int potch, bool shuffleChests,
         EncounterDifficulty? enemies, EncounterDifficulty? bosses, SevenSealsDifficulty? profile = null,
-        bool graduatedExperience = false, CampaignExtras extras = CampaignExtras.None, bool endgameBossScaling = false)
+        bool graduatedExperience = false, CampaignExtras extras = CampaignExtras.None, bool endgameBossScaling = false,
+        bool useHeroBaseStats = false, bool shuffleHeroStats = false)
     {
         if ((features & (OpenWorldFeatures.Recruits | OpenWorldFeatures.GasparInKaku)) != 0)
             throw new ArgumentOutOfRangeException(nameof(features));
@@ -57,6 +62,10 @@ public sealed class StoryRandomizerRules
         Options = OpenWorldOptions.ForStory(features, permanentLosses, experience, potch, enemies, bosses,
             profile, graduatedExperience, extras, endgameBossScaling);
         ShuffleChests = shuffleChests;
+        UseHeroBaseStats = useHeroBaseStats;
+        ShuffleHeroStats = shuffleHeroStats;
+        if (HasHeroRules && !Options.StoryProfiles)
+            throw new ArgumentException("Protagonist stats require a Shuffle profile.");
     }
 
     public StoryRandomizerRules ForParty(bool allowPermanentLosses) => ForParty(allowPermanentLosses, allowDifficulty: true);
@@ -67,9 +76,9 @@ public sealed class StoryRandomizerRules
                 allowDifficulty ? Options.EnemyDifficulty : null, allowDifficulty ? Options.BossDifficulty : null,
                 allowDifficulty && Options.StoryProfiles ? Options.Difficulty : null,
                 allowDifficulty && Options.GraduatedExperience, allowDifficulty ? Options.Extras : CampaignExtras.None,
-                allowDifficulty && Options.EndgameBossScaling) : this;
+                allowDifficulty && Options.EndgameBossScaling, allowDifficulty && UseHeroBaseStats, allowDifficulty && ShuffleHeroStats) : this;
 
-    private string Version => Options.StoryProfiles ? ProfileVersion : Options.EnemyDifficulty is null ? LegacyVersion : DifficultyVersion;
+    private string Version => HasHeroRules ? HeroVersion : Options.StoryProfiles ? ProfileVersion : Options.EnemyDifficulty is null ? LegacyVersion : DifficultyVersion;
 
     private string Values => string.Join("|", ((int)Options.Features).ToString(CultureInfo.InvariantCulture),
         PermanentLosses ? "1" : "0",
@@ -77,7 +86,8 @@ public sealed class StoryRandomizerRules
         ShuffleChests ? "1" : "0") + (Options.EnemyDifficulty is { } enemies && Options.BossDifficulty is { } bosses
             ? "|" + enemies.Serialize() + "|" + bosses.Serialize() : "") +
         (Options.StoryProfiles ? "|" + Options.Difficulty + "|" + (Options.GraduatedExperience ? "1" : "0")
-            + "|" + ((int)Options.Extras).ToString(CultureInfo.InvariantCulture) + "|" + (Options.EndgameBossScaling ? "1" : "0") : "");
+            + "|" + ((int)Options.Extras).ToString(CultureInfo.InvariantCulture) + "|" + (Options.EndgameBossScaling ? "1" : "0") : "") +
+        (HasHeroRules ? "|" + (UseHeroBaseStats ? "1" : "0") + "|" + (ShuffleHeroStats ? "1" : "0") : "");
 
     // A native snapshot and its saved mapping identify the rules. Older story
     // snapshots without this record always retain their previous behavior.
@@ -100,17 +110,19 @@ public sealed class StoryRandomizerRules
         }
         catch (FileNotFoundException) { return Original; }
         catch (DirectoryNotFoundException) { return Original; }
-        if (record.Length == 5 && record[0] is LegacyVersion or DifficultyVersion or PreviousProfile or ProfileVersion && record[1] == identity && record[2] == fingerprint
+        if (record.Length == 5 && record[0] is LegacyVersion or DifficultyVersion or PreviousProfile or ProfileVersion or HeroVersion && record[1] == identity && record[2] == fingerprint
             && record[3] == Convert.ToBase64String(Encoding.UTF8.GetBytes(seed)))
         {
             var fields = record[4].Split('|');
             // v3 always scaled supported bosses on preset difficulties. Preserve those campaigns.
-            bool current = record[0] == ProfileVersion;
+            bool hero = record[0] == HeroVersion;
+            bool current = hero || record[0] == ProfileVersion;
             bool profile = current || record[0] == PreviousProfile;
             bool expanded = record[0] != LegacyVersion;
             SevenSealsDifficulty selection = default;
             byte extras = 0;
-            if (fields.Length == (current ? 11 : profile ? 10 : expanded ? 7 : 5)
+            if (fields.Length == (hero ? 13 : current ? 11 : profile ? 10 : expanded ? 7 : 5)
+                && (!hero || (fields[11] is "0" or "1" && fields[12] is "0" or "1" && (fields[11] == "1" || fields[12] == "1")))
                 && (!current || fields[10] is "0" or "1")
                 && (!profile || (Enum.TryParse(fields[7], out selection) && selection.ToString() == fields[7]
                     && fields[8] is "0" or "1" && byte.TryParse(fields[9], NumberStyles.None, CultureInfo.InvariantCulture, out extras)))
@@ -125,7 +137,8 @@ public sealed class StoryRandomizerRules
                     return new((OpenWorldFeatures)flags, fields[1] == "1", xp, potch, fields[4] == "1",
                         expanded ? EncounterDifficulty.Parse(fields[5]) : null, expanded ? EncounterDifficulty.Parse(fields[6]) : null,
                         profile ? selection : null, profile && fields[8] == "1", (CampaignExtras)extras,
-                        current ? fields[10] == "1" : profile && selection != SevenSealsDifficulty.Custom);
+                        current ? fields[10] == "1" : profile && selection != SevenSealsDifficulty.Custom,
+                        hero && fields[11] == "1", hero && fields[12] == "1");
                 }
                 catch (Exception error) when (error is FormatException or ArgumentException)
                 { throw new InvalidDataException("The story randomizer settings do not match this saved campaign.", error); }

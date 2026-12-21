@@ -10,6 +10,8 @@ namespace SaveBindingEditor.App;
 
 internal sealed partial class ConvertedSaveForm
 {
+    private readonly CheckBox _heroBase = new() { Name = "UseHeroBaseStats", AutoSize = true, Text = "Use replacement base stats" };
+    private readonly CheckBox _heroShuffle = new() { Name = "ShuffleHeroStats", AutoSize = true, Text = "Shuffle protagonist stats (takes priority)" };
     private readonly ComboBox _presets = new()
     {
         Name = "ShufflePreset",
@@ -51,6 +53,13 @@ internal sealed partial class ConvertedSaveForm
         foreach (var entry in _library!.Entries) _presets.Items.Add(entry);
         _presets.SelectedIndexChanged += (_, _) => SelectPreset();
         _stagePreset.CheckedChanged += (_, _) => InvalidatePlan();
+        void ChangeStats(object? sender, EventArgs args)
+        {
+            _preset = _preset?.WithHeroStats(_heroBase.Checked, _heroShuffle.Checked);
+            InvalidatePlan();
+        }
+        _heroBase.CheckedChanged += ChangeStats;
+        _heroShuffle.CheckedChanged += ChangeStats;
         _presets.SelectedIndex = 0;
     }
 
@@ -65,6 +74,10 @@ internal sealed partial class ConvertedSaveForm
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or FormatException or InvalidOperationException)
         { _presetError = ex.Message; }
 
+        var selected = _preset;
+        _heroBase.Checked = selected?.UseHeroBaseStats == true;
+        _heroShuffle.Checked = selected?.ShuffleHeroStats == true;
+        _heroBase.Enabled = _heroShuffle.Enabled = selected != null;
         var ordinary = _profile!;
         string isolated = ordinary.PermanentDeathProfile().Root;
         if (_preset?.PermanentDeath == true)
@@ -126,7 +139,7 @@ internal sealed partial class ConvertedSaveForm
         if (!_stagePreset.Checked || _presets.SelectedItem is not ShufflePreset selected) return;
         try
         {
-            _library!.Stage(selected);
+            _library!.Stage(selected, _preset!);
             PresetStaged = true;
         }
         catch (Exception error)
