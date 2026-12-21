@@ -46,10 +46,10 @@ body:
   - type: input
     id: seed
     attributes:
-      label: Campaign seed
-      description: Enter the seed for the affected campaign if you know it. Otherwise, enter Unknown or N/A.
+      label: Campaign seed (optional)
+      description: The seed can help us reproduce a problem. Leave this blank if you prefer to keep it private.
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: what
@@ -73,7 +73,9 @@ body:
     attributes:
       label: Diagnostic ZIP (optional)
       description: |
-        To share logs, choose **Report a Bug** in the launcher. Drag the ZIP from the **Bug Reports** folder into this box. Check the date and time to make sure it’s from the session when the problem happened. It can include logs, your campaign seed and settings.
+        If your launcher offers **Exclude campaign seed from ZIPs**, leave it checked to keep your seed private. To include the seed, uncheck it before clicking **Report a Bug**. The launcher keeps your original logs on your computer and uploads nothing automatically.
+
+        In **Bug Reports**, look for a ZIP marked **Sanitized** with the date and time of the affected session. Read **Privacy.txt** inside and review the files before dragging the ZIP here. Automatic filtering can miss personal details. Keep older ZIPs and raw logs private.
       placeholder: "Drop a ZIP here or leave this field blank."
     validations:
       required: false

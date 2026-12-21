@@ -14,6 +14,12 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        CheckDiagnosticSanitizer();
+        Console.WriteLine("PASS Diagnostic sanitizer and seed controls");
+        CheckDiagnosticArchives();
+        Console.WriteLine("PASS Synthetic saved and fallback ZIPs, privacy, exclusions and source integrity");
+        if (args.Contains("--diagnostic-privacy")) return 0;
+
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.EnableVisualStyles();
         string game = Path.Combine(Path.GetTempPath(), "stars-launcher-ui-tests-" + Guid.NewGuid().ToString("N"));
@@ -138,7 +144,7 @@ internal static partial class Program
             using (var reporter = (Form)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
                 binder: null, args: new object?[] { game, (Action<ProcessStartInfo>)shellRequests.Add, null, false, appearance }, culture: null)!)
                 CheckReporter(reporter, game, shellRequests);
-            Passed("Bug reports archive original session logs and open the folder/form; Feature requests opens Discussions");
+            Passed("Bug reports filter session logs and open the form and folder. Feature requests opens Discussions");
             using (var tooltipForm = TestForm())
             {
                 Call(tooltipForm, "LoadInstallation", game);

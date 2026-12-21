@@ -81,9 +81,9 @@ keeps legacy behavior. Weapon-level settings are independent.
 Saved campaigns keep their policy, acquired items and first-join history.
 Campaigns predating this feature keep Donor; they are not retrofitted. Do not
 delete sidecars to force a new policy, or repeatedly recruit to reset items.
-Report unexpected gear with game, seed/mode, original role, replacement and
-log lines. This feature requires the combined 1.1.0 plugin. Launcher 1.1.0
-manages the option; manual CFG editing also works.
+For unexpected gear, tell us the game, mode, original role, replacement and
+items you saw. This feature requires the combined 1.1.0 plugin. Launcher
+1.1.0 manages the option. You can also edit the CFG by hand.
 
 SHUFFLED UNITES ARE MISSING
 Check the Battle tab for the chosen profile. Enable shuffled-character
@@ -95,8 +95,8 @@ chests and Apply before starting a new game. Existing saves keep their
 stored policy. On Apply, the launcher lifts the older S1 global pause so
 saved shuffles can resume. Protected and special rewards stay original.
 Only supported English dialogue messages are rewritten. Ambiguous names,
-unsupported messages and other languages retain original text. Report the
-role/replacement, scene and screenshot for incorrect or badly wrapped lines.
+unsupported messages and other languages retain original text. For incorrect
+or badly wrapped lines, tell us the original role, replacement and scene.
 
 UNDO OR RESTORE
 Use the manual backup and added-file record made before installation; the
@@ -116,8 +116,19 @@ requires matching plugins. If signature or file checks fail, stop and
 review the release on GitHub. Keep the previous version and your backups.
 
 REPORT A PROBLEM
-Include S1/S2, mod version, seed/mode, scene and actions.
-Supply BepInEx/LogOutput.log and a screenshot where useful. Review shared
-logs/configs for personal local paths. The verification report records
-package checks and their limits. Local scanning does not establish Nexus
-acceptance or replace review of a specific antivirus detection.
+Include the game, randomizer version, mode, scene and steps to reproduce
+the issue. The campaign seed and any attachments are optional.
+
+"Exclude campaign seed from ZIPs" is checked by default. To include the
+seed, uncheck it before clicking "Report a Bug". This opens the GitHub form
+and selects a local ZIP marked "Sanitized" in the Bug Reports folder.
+Your original logs stay on your computer. The launcher uploads nothing.
+
+GitHub issues and attachments are public. Check the session date and time,
+read Privacy.txt inside the ZIP and review the files before sharing them.
+Automatic filtering can miss personal details. Keep older ZIPs and raw
+logs private.
+
+The verification report records package checks and their limits.
+Local scanning does not establish Nexus acceptance or replace review of a
+specific antivirus detection.

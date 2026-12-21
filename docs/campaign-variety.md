@@ -63,8 +63,12 @@ Check **Permanent Death** in Shuffle to use that game's separate **Permanent Dea
 
 Choose **Generate spoiler** to preview a new seed or select a saved Shuffle binding. A saved report uses that binding's decisions. In II, matching local game files provide the detailed tables. Missing data, unconfirmed shops and possible rare finds are labeled. In a shared shop list, story events can select different prices. A saved binding with campaign rules supports read-only cast searches. Rebuilding its checkpoint with a different cast could discard campaign history and is blocked.
 
-Click **Report a Bug** in the launcher to open the GitHub form. Describe what happened and how to reproduce it. You can submit the form without attachments.
+## Reporting a bug
 
-The launcher also opens the **Bug Reports** folder in File Explorer and highlights a ZIP with the available logs and session details. Attaching the archive is optional. If you want to share it, check the date and time to find the affected session. You can find the seed and settings in Report.txt inside the ZIP. GitHub issues and attachments are public, so review the files for personal information before sharing them.
+You can report a problem without sharing your campaign seed or attaching files. **Exclude campaign seed from ZIPs** is checked by default. To include the seed, uncheck it before clicking **Report a Bug**.
+
+**Report a Bug** opens the GitHub form and selects a local ZIP marked **Sanitized** in the **Bug Reports** folder. Your original logs stay on your computer. The launcher uploads nothing automatically.
+
+Describe what happened and how to reproduce it. If you want to attach a ZIP, check the session date and time, read **Privacy.txt** inside and review the filtered logs and **Report.txt**. GitHub issues and attachments are public. Automatic filtering can miss personal details. Keep older ZIPs and raw logs private.
 
 Choose **Feature requests** to suggest an idea on GitHub.

@@ -113,6 +113,9 @@ internal static partial class Program
         parent.Show();
         Application.DoEvents();
         var action = Descendants<Button>(parent).Single(button => button.Text == "Report a Bug");
+        var exclude = Descendants<CheckBox>(parent).Single(box => box.Text == "Exclude campaign seed from ZIPs");
+        Check(exclude.Visible && exclude.Checked && exclude.TabStop, "Seed exclusion must be visible, accessible and on by default.");
+        CheckVisibleInPage(exclude, parent, exclude.Text);
         var features = Descendants<Button>(parent).Single(button => button.Text == "Feature requests");
         foreach (var button in new[] { action, features })
         {
@@ -127,7 +130,7 @@ internal static partial class Program
         void CheckSelectedArchive(string path)
         {
             var wait = Stopwatch.StartNew();
-            while (shell.Count == 1 && wait.ElapsedMilliseconds < 7000)
+            while (shell.Count == 1 && wait.ElapsedMilliseconds < 15000)
             {
                 Application.DoEvents();
                 System.Threading.Thread.Sleep(10);
@@ -145,29 +148,48 @@ internal static partial class Program
         string reports = Path.Combine(game, "StarsOfDestiny", "Bug Reports");
         Check(Application.OpenForms.Cast<Form>().All(f => f.GetType().Name != "ReportDialog"),
             "The launcher showed an internal report instead of the issue form.");
-        string oldZip = Directory.GetFiles(reports, "*.zip").Single(file => file.EndsWith(run.Id[..8] + ".zip", StringComparison.Ordinal));
-        string newZip = Directory.GetFiles(reports, "*.zip").Single(file => file.EndsWith(later.Id[..8] + ".zip", StringComparison.Ordinal));
+        string oldZip = Path.Combine(reports, BugReport.Name(run, true));
+        string newZip = Path.Combine(reports, BugReport.Name(later, true));
         CheckSelectedArchive(newZip);
         using (var zip = ZipFile.OpenRead(oldZip))
         {
-            Check(zip.Entries.Count == 6 && Read(zip, "Report.txt").Contains(exact) &&
+            Check(zip.Entries.Count == 6 && Read(zip, "Report.txt").Contains("Affected seed  Excluded") &&
+                Read(zip, "Privacy.txt").Contains("Older ZIPs") &&
                 Read(zip, "Report.txt").Contains("9 occurrences") &&
-                Read(zip, "LogOutput.log") == rawLoader && Read(zip, "ErrorLog.log") == rawError &&
+                Read(zip, "LogOutput.log") == rawLoader.Replace("fixture@example.invalid", "[email]") &&
+                Read(zip, "ErrorLog.log") == rawError &&
                 Read(zip, "avatar-shuffle.log") == rawShuffler &&
                 Read(zip, "Player.log") == "Unity native stack details\nEngine initialized" &&
-                Read(zip, "WindowsEvent.xml").Contains("Matched synthetic application error"),
-                "The archived affected session omitted a raw log or attached the wrong seed.");
+                zip.GetEntry("WindowsEvent.xml") == null,
+                "The affected session lost useful diagnostics or retained private data.");
         }
         using (var zip = ZipFile.OpenRead(newZip))
-            Check(Read(zip, "Report.txt").Contains("later seed") && Read(zip, "LogOutput.log") == latestLog,
+            Check(!Read(zip, "Report.txt").Contains("later seed") && Read(zip, "LogOutput.log") == latestLog,
                 "The latest run and previous affected archive were not kept separately.");
 
         shell.Clear();
+        exclude.Checked = false;
         Call(parent, "OpenBugReport", original);
         CheckBrowserFirst();
-        CheckSelectedArchive(oldZip);
-        Check(Directory.GetFiles(reports, "*.zip").Length == 2,
-            "Automatic incident action failed to open the exact dated report and issue form.");
+        string withSeed = Path.Combine(reports, BugReport.Name(run, false));
+        CheckSelectedArchive(withSeed);
+        using (var zip = ZipFile.OpenRead(withSeed))
+            Check(!Read(zip, "Report.txt").Contains("example.invalid"), "Seed opt-in bypassed sensitive URL filtering.");
+        using (var zip = ZipFile.OpenRead(Path.Combine(reports, BugReport.Name(later, false))))
+            Check(Read(zip, "Report.txt").Contains("later seed") && Directory.GetFiles(reports, "*.zip").Length == 4,
+                "Seed choice was ignored or replaced another session's filtered ZIP.");
+        shell.Clear();
+        original.Data.Settings = "Invalid\0metadata";
+        Call(parent, "OpenBugReport", original);
+        CheckBrowserFirst();
+        var timeout = Stopwatch.StartNew();
+        while (!exclude.Enabled && timeout.ElapsedMilliseconds < 15000)
+        {
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(10);
+        }
+        Check(exclude.Enabled && shell.Count == 1 && Field<Label>(parent, "_status").Text.Contains("without one"),
+            "A filtering failure must leave the form open without selecting an old archive.");
         shell.Clear();
         features.PerformClick();
         Check(shell.Count == 1 && shell[0].FileName == BugReport.FeatureRequestsUrl &&
@@ -183,14 +205,15 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(unbound, "private-save.sav"), "save marker");
         string fallback = BugReport.ExportLatest(reports, new RunEvidence { Game = 2, Mode = "Shuffle" }, unbound, null);
         using (var zip = ZipFile.OpenRead(fallback))
-            Check(zip.Entries.Count == 4 && Read(zip, "Report.txt").Contains("Affected seed  Unknown") &&
+            Check(zip.Entries.Count == 5 && Read(zip, "Report.txt").Contains("Affected seed  Excluded") &&
+                Read(zip, "Privacy.txt").Contains("filtering is on") &&
                 Read(zip, "Profile/LogOutput.log") == "Unbound startup failure" &&
                 Read(zip, "Profile/LogOutput.2.log") == "Numbered fallback log" &&
                 Read(zip, "Profile/ErrorLog.2.log") == "Numbered exception log",
                 "An older or unbound run could not report available logs.");
 
         if (Environment.GetEnvironmentVariable("STARS_REPORT_PREVIEW") is { Length: > 0 } output)
-            File.Copy(oldZip, Path.Combine(output, "synthetic-raw-diagnostic.zip"), true);
+            File.Copy(oldZip, Path.Combine(output, "synthetic-sanitized-diagnostic.zip"), true);
 
         static string Read(ZipArchive zip, string name)
         {

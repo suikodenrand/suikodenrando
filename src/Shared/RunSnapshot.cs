@@ -103,12 +103,15 @@ internal static class RunSnapshot
         catch { } // An unavailable diagnostic log cannot prevent loading.
     }
 
+    internal static bool IsPlayerLog(string? path) =>
+        string.Equals(Path.GetFileName(path), "Player.log", StringComparison.OrdinalIgnoreCase);
+
     internal static void MarkUnity(RunEvidence run, string? path)
     {
         try
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || !Local(path) ||
-                !Path.GetExtension(path).Equals(".log", StringComparison.OrdinalIgnoreCase)) return;
+                !IsPlayerLog(path)) return;
             run.UnityLogPath = path;
             run.UnityLogCreatedUtcTicks = File.GetCreationTimeUtc(path).Ticks;
         }
@@ -138,7 +141,7 @@ internal static class RunSnapshot
                 legacy: matched && run.LoaderOffset == 0)) Trim(folder, ShufflerSuffix);
             if (matched && (!run.Closed || !File.Exists(prefix + UnitySuffix)) &&
                 run.UnityLogPath is { Length: > 0 } unity && run.UnityLogCreatedUtcTicks > 0 &&
-                File.Exists(unity) && Local(unity) && Path.GetExtension(unity).Equals(".log", StringComparison.OrdinalIgnoreCase) &&
+                IsPlayerLog(unity) && File.Exists(unity) && Local(unity) &&
                 File.GetCreationTimeUtc(unity).Ticks == run.UnityLogCreatedUtcTicks)
             {
                 using var input = OpenLog(unity);

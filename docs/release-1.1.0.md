@@ -29,7 +29,9 @@ Movement changes address a loss of control after diagonal dashing with a shuffle
 
 In Suikoden I Shuffle, the local `s1-combat.log` records opening party stats, equipment and runes alongside enemy HP, hits and healing. Match fighters by name and role when the party order changes. The log rotates at the start of a battle after it exceeds 2 MiB.
 
-**Report a Bug** opens the issue form and selects a diagnostic archive in Explorer. Attaching the archive is optional. Review any files you choose to share because GitHub issues are public. Use **Feature requests** for suggestions.
+**Report a Bug** opens the GitHub form and selects a local ZIP marked **Sanitized** in File Explorer. The launcher filters copies of the logs and leaves the originals on your computer. Attachments and the campaign seed are optional. To include the seed, uncheck **Exclude campaign seed from ZIPs** before clicking **Report a Bug**.
+
+GitHub issues and attachments are public. Read **Privacy.txt** and review the ZIP before sharing it. Automatic filtering can miss personal details. Keep older ZIPs and raw logs private. Use **Feature requests** for suggestions.
 
 ## Testing limits
 

@@ -50,7 +50,13 @@ Report the exact filename, SHA-256 and security report URL so a specific
 detection can be investigated. Packaging checks do not guarantee host approval.
 
 REPORTING A BUG
-Include game (S1/S2), randomizer version, seed, relevant settings, encounter
-or story location and relevant BepInEx/LogOutput.log lines. Keep matching saves
-and config sidecars backed up. Inspect logs for personal paths before sharing.
+Include the game, randomizer version, relevant settings, location and steps
+to reproduce the issue. Your seed and all attachments are optional. Keep
+matching saves and config sidecars backed up.
+
+GitHub issues and attachments are public. Keep raw logs and older ZIPs
+private. If your launcher creates a ZIP marked "Sanitized", read Privacy.txt
+inside and review the files before sharing. Automatic filtering can miss
+personal details.
+
 Source/build instructions: https://github.com/suikodenrand/suikodenrando

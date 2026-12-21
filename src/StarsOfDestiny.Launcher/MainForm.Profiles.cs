@@ -199,8 +199,13 @@ internal sealed partial class MainForm
         footer.Controls.Add(_running, 0, 0);
         footer.Controls.Add(Buttons(_profileButton, _legacySaves, _profileFolder, _saves, _config, _log, ReportButton(), FeatureRequestsButton(), reload,
             Tip(browse, "Choose a different Suikoden I & II HD Remaster installation.")), 1, 0);
-        footer.Controls.Add(_installation, 0, 1);
-        footer.SetColumnSpan(_installation, 2);
+        var location = Grid(2, 1);
+        location.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        location.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        location.Controls.Add(_installation, 0, 0);
+        location.Controls.Add(Tip(_excludeReportSeed, "Applies to all ZIPs created by Report a Bug. Older ZIPs may contain unfiltered logs and seeds."), 1, 0);
+        footer.Controls.Add(location, 0, 1);
+        footer.SetColumnSpan(location, 2);
         footer.Controls.Add(_status, 0, 2);
         footer.SetColumnSpan(_status, 2);
         return footer;
