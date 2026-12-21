@@ -101,8 +101,10 @@ internal static class S2FieldStoryRune
         return work;
     }
 
-    private static bool HasSpells(Command.COMCON work, byte id) =>
-        work.ovit_data?.embl_data is { } catalog && id < catalog.Count &&
+    // G2_data_get resolves the current GAME_WORK catalog. The command's
+    // copy can be missing or stale when the field menu is reopened.
+    private static bool HasSpells(byte id) =>
+        GSD2.OldSrcBase.game_work?.ovit_data?.embl_data is { } catalog && id < catalog.Count &&
         catalog[id]?.magic_no is { Count: >= 4 } spells && spells[0] != 0;
 
     [HarmonyPrefix]
@@ -124,7 +126,7 @@ internal static class S2FieldStoryRune
                 (input.pad_trg3 & Vertical) == 0;
             if (_selected == null && !horizontal) return;
             if (StoryRuneSlots.Field(2) is not { Equipped: > 0 } slot || Caster(__0) is not { } work ||
-                !OrbInventory.HasStoryRune(2) || !HasSpells(work, slot.Equipped) ||
+                !OrbInventory.HasStoryRune(2) || !HasSpells(slot.Equipped) ||
                 GSD2.OldSrcBase.game_work?.chara_data?.c_varia_dat is not { Count: > Hero } roster ||
                 roster[Hero] is not { mon_eqp: { Count: 3 } runes } hero || runes[Hand] != Shield ||
                 hero.Pointer == IntPtr.Zero)
@@ -195,8 +197,8 @@ internal static class S2FieldStoryRune
         {
             try
             {
-                if (StoryRuneSlots.Field(2) is not { Equipped: > 0 } slot || Caster(__0) is not { } work ||
-                    !HasSpells(work, slot.Equipped) ||
+                if (StoryRuneSlots.Field(2) is not { Equipped: > 0 } slot || Caster(__0) == null ||
+                    !HasSpells(slot.Equipped) ||
                     (_active == null && !OrbInventory.HasStoryRune(2)) ||
                     GSD2.WindowManager.Instance?.menuWindow?.menuEmblem?.m_emblemList?.cellList is not { Count: > Hand } rows ||
                     rows[Hand]?.rightText is not { } cell || string.IsNullOrWhiteSpace(cell.text) ||

@@ -191,9 +191,14 @@ internal static class FieldMenuChecks
         StoryRuneSlots.Current = new(1, 3);
         Phase("01", right, 13);
         Setup();
-        work.ovit_data.embl_data[3].magic_no.Clear();
+        OldSrcBase.game_work.ovit_data.embl_data[3].magic_no.Clear();
         Phase("10", right, 13, () => fcommand.FCSetAllMonsyo(map));
         Require(cells[1].rightText.text == "Bright Shield", "Invalid spell data advertised a page.");
+        OldSrcBase.game_work.ovit_data = new();
+        work.ovit_data = null!;
+        Phase("10", right, 3);
+        Require(cells[1].rightText.text == "< Water >", "The live catalog was ignored.");
+        Phase("10", left, 13);
         work.ovit_data = new();
         Phase("10", left, 3, () =>
         {

@@ -57,6 +57,7 @@ public sealed class PARTY_DATA
 public sealed class CHARA_DATA { public List<C_VARIA_DAT> c_varia_dat = [new(), new()]; }
 public sealed class GAME_WORK
 {
+    public OVIT_DATA ovit_data = new();
     public CHARA_DATA chara_data = new();
     public PARTY_DATA party_data = new();
 }
