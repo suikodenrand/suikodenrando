@@ -218,6 +218,15 @@ Require("S1 runtime calls the compiled inventory adapter and saved binding store
     && calls.Any(call => call.Owner == s1Namespace + ".JoiningEquipmentBindingStore" && call.Name == "Write"));
 Require("S2 recruitment transaction calls the compiled compatible-equipment planner", calls.Any(call => call.Caller == s2Namespace + ".Gsd2Runtime.ObserveJoinedEquipment"
     && call.Owner == s2Namespace + ".Gsd2EquipmentBalance" && call.Name == "Plan"));
+const string registration = s2Namespace + ".Gsd2ArmorRegistration";
+Require("S2 first join registers transferred armor for native Optimize and preview without granting a second item",
+    Calls(s2Namespace + ".Gsd2Runtime.ObserveJoinedEquipment", registration, "Plan") &&
+    Calls(s2Namespace + ".Gsd2Runtime.ApplyJoiningEquipment", registration, "Register") &&
+    Calls(s2Namespace + ".Gsd2Runtime.ApplyJoiningEquipment", registration, "Rollback") &&
+    Calls(registration + ".Register", "G2_SYS", "G2_have_data_put") &&
+    Calls(registration + ".Register", "G2_SYS", "G2_item_search") &&
+    !calls.Any(c => c.Caller.StartsWith(registration + ".", StringComparison.Ordinal) &&
+        c.Name is "G2_min_item_move" or "G2_item_move" or "set_item_no"));
 const string fieldDraw = s1Namespace + ".ToranDiscoveryFieldDraw";
 Require("Toran parked hull uses the native field draw bridge for the nullable offset",
     calls.Any(c => c.Caller == s1Namespace + ".ToranDiscoveryAirship.DrawParked" && c.Owner == fieldDraw && c.Name == "Draw")

@@ -42,7 +42,7 @@ public sealed class PARTY_ITEM : NativeObject
     public static Action<PARTY_ITEM, byte> BeforeUseWrite;
     public byte use_cnt { get => _uses; set { BeforeUseWrite?.Invoke(this, value); _uses = value; } }
 }
-public sealed class BOGU_DATA : NativeObject
+public sealed class BOGU_DATA : UNI_DATA
 {
     public int name { get; set; }
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> info { get; set; } = null!;
@@ -60,9 +60,8 @@ public sealed class OVIT_DATA : NativeObject
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<EMBL_DATA> embl_data { get; set; } = null!;
 }
 public sealed class DOGU_DATA : NativeObject { public byte cnt { get; set; } }
-public class UNI_DATA : NativeObject { }
 public sealed class EMBL_DATA : UNI_DATA { }
-public static class G2_SYS
+public static partial class G2_SYS
 {
     public static Func<UNI_DATA, int, int, int, int> RuneCheck = (record, donor, rune, place) => 0;
     public static int G2_embl_seigen(UNI_DATA record, int donor, int rune, int place) => RuneCheck(record, donor, rune, place);
@@ -120,7 +119,7 @@ public sealed class ARMS_DATA : NativeObject
 }
 public sealed class PARTY_DATA { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> party_cha_no { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<PARTY_ITEM> party_item { get; set; } = null!; }
 public sealed class C_TEG_DAT { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> name { get; set; } = null!; }
-public sealed class GAME_WORK : NativeObject
+public sealed partial class GAME_WORK : NativeObject
 {
     public CHARA_DATA chara_data { get; set; } = null!;
     public OVIT_DATA ovit_data { get; set; } = null!;

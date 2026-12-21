@@ -9,10 +9,16 @@ using SuikodenRandomizer.Suikoden2Plugin;
 
 internal static partial class Program
 {
-    private static BOGU_DATA ArmorData(int classes, int category, int defense, int price) => new() {
+    private static BOGU_DATA ArmorData(int classes, int category, int defense, int price) => new()
+    {
         info = new Il2CppStructArray<byte>(2) { [0] = (byte)classes, [1] = (byte)category },
-        def_val = (sbyte)defense, botch = (ushort)price, bonus = new Il2CppStructArray<sbyte>(7),
-        atrb = new Il2CppStructArray<byte>(4), set_status = new Il2CppStructArray<byte>(3), blk_status = new Il2CppStructArray<byte>(3) };
+        def_val = (sbyte)defense,
+        botch = (ushort)price,
+        bonus = new Il2CppStructArray<sbyte>(7),
+        atrb = new Il2CppStructArray<byte>(4),
+        set_status = new Il2CppStructArray<byte>(3),
+        blk_status = new Il2CppStructArray<byte>(3)
+    };
 
     private static GAME_WORK NativeEquipmentFixture()
     {
@@ -48,6 +54,7 @@ internal static partial class Program
 
     private static IEnumerable<(string Name, Action Run)> EquipmentNativeChecks()
     {
+        foreach (var check in ArmorRegistrationChecks()) yield return check;
         yield return ("S2 native mask planner substitutes legal head/body gear and preserves raw item flags", () =>
         {
             var game = NativeEquipmentFixture(); game.chara_data.c_kotei_dat[2].soubi_kanou = 10; game.chara_data.ckd_info[2][1] = 0;
@@ -61,7 +68,8 @@ internal static partial class Program
             game.ovit_data.bogu_data[9].set_status[0] = 16;
             plan = Gsd2EquipmentBalance.Plan(game, game.chara_data, 7, 2, original);
             Check(plan.Armor[0] == 9, "A legal original special item lost its effect through unnecessary replacement");
-        });
+        }
+        );
 
         foreach (byte first in new byte[] { 45, 50 })
         {
@@ -73,7 +81,8 @@ internal static partial class Program
                 var plan = Gsd2EquipmentBalance.Plan(game, game.chara_data, 7, 2, original);
                 Check(plan.Items.SequenceEqual(new byte[] { category, (byte)(category + 1), 0 }) && plan.ItemUses.SequenceEqual(new byte[] { 0x90, 16, 0 })
                     && plan.TransferToBag.SequenceEqual(new byte[] { (byte)(category + 2) }), "Accessory cap, locked armor kind or lossless transfer differs from native rules");
-            });
+            }
+            );
         }
 
         foreach (string mode in new[] { "Shuffle", "FixedChosen", "FixedRandom" })
@@ -89,9 +98,11 @@ internal static partial class Program
                 Check(game.party_data.party_item.Skip(1).Take(3).Select(item => item.item_no).SequenceEqual(new byte[] { 10, 11, 12 })
                     && game.party_data.party_item.Skip(1).Take(3).All(item => item.use_cnt == 0x10), "Unwearable armor was lost or encoded as a consumable");
                 Check(game.party_data.party_item[0].item_no == 33 && game.party_data.party_item[0].use_cnt == 2, "Existing shared bag items changed");
+                Check(game.party_data.party_item.Skip(1).Take(3).All(item => PreviewFindsArmor(game, item)), "Native preview cannot find the new gear");
                 runtime.Tick(); runtime.BeginSave(); runtime.BindSnapshot("unwearable-" + selected); runtime.EndSave();
                 Check(game.party_data.party_item.Count(item => item.item_no == 10 && item.use_cnt == 16) == 1, "A repeated observation/save duplicated unwearable armor");
-            });
+            }
+            );
         }
 
         yield return ("S2 full shared bag defers first-join gear without loss and retries once space exists", () =>
@@ -109,7 +120,8 @@ internal static partial class Program
             runtime.Tick(); runtime.Tick();
             Check(game.chara_data.c_varia_dat[setup.Role].bogu_eqp.All(item => item == 0)
                 && game.party_data.party_item.Take(3).Select(item => item.item_no).SequenceEqual(new byte[] { 10, 11, 12 }), "Deferred normalization did not resume safely when shared inventory space became available");
-        });
+        }
+        );
 
         yield return ("S2 bag contention delays only recruits who need more room", () =>
         {
@@ -148,7 +160,8 @@ internal static partial class Program
             Check(runtime.FaultReason is null && fighter.item_eqp[2].item_no == 44
                 && game.party_data.party_item.Take(3).Select(item => item.item_no).SequenceEqual(new byte[] { 10, 11, 12 }),
                 "Deferred recruit transfer failed to preserve previously initialized equipment");
-        });
+        }
+        );
 
         yield return ("S2 deferred first-join equipment never erases items earned while the shared bag is full", () =>
         {
@@ -159,7 +172,8 @@ internal static partial class Program
             var changed = Gsd2EquipmentSnapshot.Capture(fighter); runtime.Tick(); runtime.Tick();
             Check(changed.Same(Gsd2EquipmentSnapshot.Capture(fighter)) && game.party_data.party_item.Take(3).All(item => item.item_no == 0), "A delayed normalization erased an earned item or copied armor after cancellation");
             Check(Gsd2Plugin.PluginLog.Lines.Any(line => line.Contains("skipped role=" + setup.Role + "; donor=" + setup.Donor) && line.Contains("inventory changed")), "Deferred inventory change had no preservation trace");
-        });
+        }
+        );
 
         yield return ("S2 fixed pending gear survives load and donor movement using its first original role", () =>
         {
@@ -178,7 +192,8 @@ internal static partial class Program
             node["PendingJoiningEquipment"]![setup.Donor.ToString()]!["ObservedLoadout"] = null;
             File.WriteAllText(BindingFile("fixed-pending-gear"), node.ToJsonString());
             Reject<InvalidDataException>(() => new Gsd2Runtime().PrepareLoad("fixed-pending-gear"));
-        });
+        }
+        );
 
         yield return ("S2 partial shared-bag setter failure rolls back both armor and bag before history commit", () =>
         {
@@ -186,14 +201,17 @@ internal static partial class Program
             var fighter = game.chara_data.c_varia_dat[setup.Role]; var armor = fighter.bogu_eqp; var item = fighter.item_eqp[0];
             string before = JsonSerializer.Serialize(Gsd2FighterRecord.Capture(fighter)); bool injected = false;
             int logs = Gsd2Plugin.PluginLog.Lines.Count;
-            PARTY_ITEM.BeforeUseWrite = (target, value) => {
+            PARTY_ITEM.BeforeUseWrite = (target, value) =>
+            {
                 if (ReferenceEquals(target, game.party_data.party_item[1]) && value == 16 && !injected) { injected = true; throw new InvalidOperationException("Injected shared bag failure"); }
             };
             SetParty(game, 1, (byte)setup.Role); runtime.Tick();
             Check(injected && runtime.FaultReason is not null && JsonSerializer.Serialize(Gsd2FighterRecord.Capture(fighter)) == before
                 && ReferenceEquals(fighter.bogu_eqp, armor) && ReferenceEquals(fighter.item_eqp[0], item), "Bag failure left character gear or native aliases changed");
             Check(game.party_data.party_item.All(entry => entry.item_no == 0 && entry.use_cnt == 0), "Bag failure left duplicated or partially granted armor");
+            Check(game.have_data.All(entry => entry.no == 0 && entry.union_data is null), "Failed bag write left registered gear behind");
             Check(!Gsd2Plugin.PluginLog.Lines.Skip(logs).Any(line => line.StartsWith("JOIN EQUIPMENT S2 role=" + setup.Role + "; donor=" + setup.Donor, StringComparison.Ordinal)), "Failed bag transaction committed first-join history/log");
-        });
+        }
+        );
     }
 }

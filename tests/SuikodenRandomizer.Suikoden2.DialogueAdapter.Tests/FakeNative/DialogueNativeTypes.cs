@@ -8,7 +8,7 @@ public sealed class WindowManager
 {
     public string ConvertTagToStringFromLogData(string jsonData) => throw new NotSupportedException();
 }
-public static class G2_SYS
+public static partial class G2_SYS
 {
     public static int NameCalls, LastCanonical;
     public static Func<int, string> NameReader;

@@ -2,5 +2,6 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>S2DialogueFakeNative</AssemblyName><Nullable>disable</Nullable></PropertyGroup>
   <ItemGroup>
     <Compile Include="../../SuikodenRandomizer.Suikoden2.Runtime.Tests/FakeGsd2/ReferenceBarrier.cs" Link="ReferenceBarrier.cs" />
+    <Compile Include="../../SuikodenRandomizer.Suikoden2.Runtime.Tests/FakeGsd2/ItemLookup.cs" Link="ItemLookup.cs" />
   </ItemGroup>
 </Project>

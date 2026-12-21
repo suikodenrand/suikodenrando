@@ -24,6 +24,7 @@ internal sealed partial class Gsd2Runtime
     private Dictionary<int, Gsd2EquipmentSnapshot> _originalRoleEquipment = new();
     private Dictionary<int, Gsd2PendingEquipment> _pendingJoiningEquipment = new();
     private readonly Dictionary<int, int> _equipmentSlotsNeeded = new();
+    private readonly Dictionary<int, byte[]> _waitingForArmorLookup = new();
 
     private static string ReadJoiningEquipmentPolicy(string? value, bool saved)
     {
@@ -36,7 +37,7 @@ internal sealed partial class Gsd2Runtime
     {
         ActiveJoiningEquipment = "Donor";
         _joiningEquipmentInitializedDonors.Clear(); _originalRoleEquipment.Clear();
-        _pendingJoiningEquipment.Clear(); _equipmentSlotsNeeded.Clear();
+        _pendingJoiningEquipment.Clear(); _equipmentSlotsNeeded.Clear(); _waitingForArmorLookup.Clear();
     }
 
     private void CaptureOriginalRoleEquipment(GSD2.CHARA_DATA starts)
@@ -105,6 +106,10 @@ internal sealed partial class Gsd2Runtime
                 continue;
             }
             if (_equipmentSlotsNeeded.TryGetValue(donor, out int needed) && needed > empty.Count) continue;
+            // Avoid rebuilding the complete equipment catalog on each pending
+            // tick. Only keep the requested IDs, never native lookup rows.
+            if (_waitingForArmorLookup.TryGetValue(donor, out var waiting) &&
+                Gsd2ArmorRegistration.Plan(game, waiting) == null) continue;
             Func<int, int>? equipmentRoll = null;
             PrepareFirstEquipmentRoll(donor, ref equipmentRoll);
             var planned = Gsd2EquipmentBalance.Plan(game, baseline, pending.OriginalRole, donor, pending.Loadout, equipmentRoll);
@@ -117,9 +122,18 @@ internal sealed partial class Gsd2Runtime
                 continue;
             }
 
+            var registration = Gsd2ArmorRegistration.Plan(game, planned.TransferToBag);
+            if (registration == null)
+            {
+                if (!_waitingForArmorLookup.ContainsKey(donor))
+                    Trace("JOIN EQUIPMENT S2 pending role=" + role + "; donor=" + donor
+                        + "; armor lookup unavailable. No equipment moved. Will retry.");
+                _waitingForArmorLookup[donor] = planned.TransferToBag;
+                continue;
+            }
             var targets = new int[planned.TransferToBag.Length];
             for (int index = 0; index < targets.Length; index++) targets[index] = empty.Dequeue();
-            ApplyJoiningEquipment(game, current, party, role, planned, targets);
+            ApplyJoiningEquipment(game, current, party, role, planned, targets, registration);
             FinishJoiningEquipment(donor);
             Trace("JOIN EQUIPMENT S2 role=" + role + "; donor=" + donor + "; policy=" + ActiveJoiningEquipment
                 + "; armor=" + string.Join(",", planned.Armor) + "; items=" + string.Join(",", planned.Items)
@@ -133,10 +147,11 @@ internal sealed partial class Gsd2Runtime
         _joiningEquipmentInitializedDonors.Add(donor);
         _pendingJoiningEquipment.Remove(donor);
         _equipmentSlotsNeeded.Remove(donor);
+        _waitingForArmorLookup.Remove(donor);
     }
 
     private void ApplyJoiningEquipment(GSD2.GAME_WORK game, GSD2.CHARA_DATA current, string party, int role,
-        Gsd2EquipmentSnapshot planned, int[] targets)
+        Gsd2EquipmentSnapshot planned, int[] targets, Gsd2ArmorRegistration registration)
     {
         var row = current.c_varia_dat[role];
         var before = Gsd2NativeData.Variable(row);
@@ -163,6 +178,7 @@ internal sealed partial class Gsd2Runtime
         }
         try
         {
+            registration.Register(game);
             planned.Apply(row);
             for (int index = 0; index < targets.Length; index++)
             {
@@ -197,6 +213,7 @@ internal sealed partial class Gsd2Runtime
                 VerifyBag(bagBefore);
             }
             catch (Exception error) { rollback.Add(error); }
+            registration.Rollback(rollback);
             if (rollback.Count != 0)
             {
                 rollback.Insert(0, failure);

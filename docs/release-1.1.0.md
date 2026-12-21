@@ -25,6 +25,8 @@ Your current save keeps its campaign choices. Choose a new game to try a differe
 
 In Shuffle, once Riou has Bright Shield, equip a spell rune at a Rune Master. Open **Runes** outside battle, highlight Riou or his right-hand row, and press **Left** or **Right** to switch between the two runes. Confirm the rune to choose a spell. Field spells such as Drops of Kindness use the usual charges.
 
+When a new recruit sends equipment to the shared inventory, you can preview it and use **Optimize** right away without saving and reloading.
+
 Movement changes address a loss of control after diagonal dashing with a shuffled protagonist. The North Swallow Pass chest fix and the save-loading safeguards from 1.0.4 remain in place.
 
 ## Comparing battles and getting help
