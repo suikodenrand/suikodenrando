@@ -240,7 +240,8 @@ Require("engine and feature installers share the one dispatcher", calls.Where(c 
     .Select(c => c.Caller).OrderBy(name => name, StringComparer.Ordinal)
     .SequenceEqual(new[] { unifiedNamespace + ".CharacterEquipmentLocks.InstallIfEnabled", unifiedNamespace + ".DialogueNative.Install",
         unifiedNamespace + ".S1ShopEquipment.InstallIfEnabled", unifiedNamespace + ".SaveSeedMenu.Install",
-        unifiedNamespace + ".StoryRuneSlots.InstallGame", bootstrap + ".InstallEnemyDisplay", bootstrap + ".Load", bootstrap + ".LoadEngine" }));
+        unifiedNamespace + ".StoryRuneSlots.InstallGame", bootstrap + ".InstallEnemyDisplay", bootstrap + ".Load", bootstrap + ".LoadEngine",
+        unifiedNamespace + ".UnrestrictedEquipment.Install" }));
 Require("one BepInEx component registration in the unified bootstrap",
     calls.Where(c => c.Owner == "BepInEx.Unity.IL2CPP.BasePlugin" && c.Name == "AddComponent")
         .Select(c => c.Caller).SequenceEqual(new[] { bootstrap + ".Load" }));
@@ -330,6 +331,16 @@ Require("equipment lock adapters target both native menus through the optional i
     && Hooks(unifiedNamespace, "GSD1", "S1RuneMenuLocks", "h_monsyo_c", "make_monsyo_window")
     && Hooks(unifiedNamespace, "GSD1", "S1RuneRemovalLock", "h_monsyo_c", "monsyo_hazusu02")
     && Hooks(unifiedNamespace, "GSD2", "S2EquipmentMenuLocks", "G2_SYS", "G2_eqp_chk"));
+Require("Shuffle can opt into expanded equipment and ordinary rune eligibility through the lock installer",
+    Calls(unifiedNamespace + ".CharacterEquipmentLocks.InstallIfEnabled", unifiedNamespace + ".UnrestrictedEquipment", "Install")
+    && Calls(unifiedNamespace + ".CharacterEquipmentLocks.InstallIfEnabled", s1Namespace + ".ProfileSaveDirectory", "get_ShuffleGame")
+    && new[] { "command_soubi00", "command_soubi01", "command_soubi02", "command_soubi03" }
+        .All(method => methodLiterals.Contains((unifiedNamespace + ".S1ShieldSlots.Targets", method)))
+    && Hooks(unifiedNamespace, "GSD1", "S1Wearability", "h_omise_c", "soubi_kanou_check")
+    && Hooks(unifiedNamespace, "GSD1", "S1OrbEligibility", "h_monsyo_c", "monsyo_tsukeru03")
+    && Hooks(unifiedNamespace, "GSD2", "S2ArmorSlots", "G2_SYS", "G2_CharaEquip_seigen")
+    && Hooks(unifiedNamespace, "GSD2", "S2Wearability", "G2_SYS", "G2_bogu_seigen")
+    && Hooks(unifiedNamespace, "GSD2", "S2OrbEligibility", "G2_SYS", "G2_embl_seigen"));
 bool HooksDiscoveryField(string patch, string method) => HooksDiscovery(patch, "Fmain_c", method);
 foreach (var (facade, runtime) in new[] {
     (s1Namespace + ".AvatarPlugin", s1Namespace + ".AvatarRuntime"),
@@ -665,6 +676,7 @@ var expectedDialoguePatches = dialogueGroups.Values.SelectMany(names => names)
     .Select(name => unifiedNamespace + "." + name).ToHashSet(StringComparer.Ordinal);
 var expectedSaveMenuPatches = new[] { unifiedNamespace + ".SaveSeedMenuInitPatch", unifiedNamespace + ".SaveSeedMenuRowPatch" };
 var expectedEquipmentPatches = new[] { "S1EquipmentMenuLocks", "S1RuneMenuLocks", "S1RuneRemovalLock", "S2EquipmentMenuLocks",
+    "S1Wearability", "S1ShieldSlots", "S1OrbEligibility", "S2ArmorSlots", "S2Wearability", "S2OrbEligibility",
     "S1ShopEquipmentPicker", "S1ShopEquipmentReset" }
     .Select(name => unifiedNamespace + "." + name);
 var expectedRunePatches = new[] { "S1BattleStoryMenu", "S1BattleStoryMagic", "S1BattleStoryReset",

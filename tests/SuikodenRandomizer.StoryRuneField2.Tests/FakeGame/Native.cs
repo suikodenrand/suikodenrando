@@ -34,6 +34,7 @@ public sealed class C_VARIA_DAT
 {
     public IntPtr Pointer = 12;
     public Il2CppStructArray<byte> mon_eqp = new([5, 13, 7]);
+    public List<PARTY_ITEM> item_eqp = [new(), new(), new()];
 }
 
 public sealed class SP_PARTY { public byte cno; }
@@ -54,7 +55,14 @@ public sealed class PARTY_DATA
     public uint gold;
     public IntPtr Pointer = 53;
 }
-public sealed class CHARA_DATA { public List<C_VARIA_DAT> c_varia_dat = [new(), new()]; }
+public sealed class C_KOTEI_DAT { public byte soubi_henkou; }
+public sealed class CHARA_DATA
+{
+    public List<C_VARIA_DAT> c_varia_dat = [new(), new()];
+    public List<C_KOTEI_DAT> c_kotei_dat = [new(), new()];
+}
+public sealed class BOGU_DATA { public List<byte> info = [0, 0]; }
+public sealed class UNI_DATA { public BOGU_DATA? bogu_data; public EMBL_DATA? embl_data; }
 public sealed class GAME_WORK
 {
     public OVIT_DATA ovit_data = new();
@@ -74,7 +82,10 @@ public static class G2_SYS
     public static int Available = 1;
     public static int G2_cha_flag(int mode, int hero) => mode == 2 && hero == 1 ? Available : 0;
     public static int G2_embl_seigen(object data, int role, int rune, int place) => 0;
-    public static int G2_eqp_chk(int role, int place) => -1;
+    public static Func<int, int, int>? SlotCheck;
+    public static int G2_eqp_chk(int role, int place) => SlotCheck?.Invoke(role, place) ?? -1;
+    public static int G2_CharaEquip_seigen(int role, int place) => -1;
+    public static int G2_bogu_seigen(OVIT_DATA catalog, UNI_DATA item, int role, int place) => -1;
 }
 
 #pragma warning disable CS8981 // Match generated interop class names.

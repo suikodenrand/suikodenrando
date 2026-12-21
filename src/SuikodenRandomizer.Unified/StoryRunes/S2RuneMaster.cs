@@ -22,6 +22,9 @@ internal static partial class S2RuneMaster
 
     [ThreadStatic] private static View? _current;
 
+    internal static bool AllowsExchange(int role, int id, int place) =>
+        role != Hero || _current == null || _current.Allows(id, place);
+
     internal static void Reset()
     {
         _current?.Close();
@@ -62,7 +65,7 @@ internal static partial class S2RuneMaster
         internal bool Allows(int id, int place)
         {
             if (id <= 0) return true; // Native availability probe, including empty rows.
-            if (id is 13 or 14) return false;
+            if (Gsd2EquipmentRules.IsStoryRune(id)) return false;
             if (Body[RightHand] == id) return false;
             // Leave the hero's original head and left-hand rules to the game.
             return place != 8 || (StoryRuneSelection.Supports(2, id) && Body[0] != id && Body[2] != id);
@@ -151,12 +154,11 @@ internal static partial class S2RuneMaster
     internal static class Compatibility
     {
         // Unlike G2_eqp_chk the eligibility path uses 1-based positions.
-        // Keep the native type, affinity, level and restriction result.
+        // Apply the separate hand's spell and duplicate rules in either mode.
         [HarmonyPostfix]
         internal static void Postfix(int __1, int __2, int __3, ref int __result)
         {
-            if (_current is { } view && __1 == Hero && __3 is >= 7 and <= 9 && __result >= 0 &&
-                !view.Allows(__2, __3)) __result = -1;
+            if (__3 is >= 7 and <= 9 && __result >= 0 && !AllowsExchange(__1, __2, __3)) __result = -1;
         }
     }
 }

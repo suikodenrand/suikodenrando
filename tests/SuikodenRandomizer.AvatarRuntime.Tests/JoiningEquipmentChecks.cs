@@ -119,6 +119,14 @@ internal static partial class Program
             var result = JoiningEquipmentPlan.Create(source, entries, 8, 0);
             Check(result.Inventory.Items[0].Id == 2 && result.Inventory.Items[0].Equipped == 0
                 && result.Inventory.Count == source.Count && result.Changes.Single().Contains("retained unequipped"), "Impossible shield forced into another slot or removed");
+            JoiningEquipmentPlan.Unrestricted = true;
+            try
+            {
+                var unlocked = JoiningEquipmentPlan.Create(source, entries, 8, 0);
+                Check(unlocked.Inventory.Same(source) && unlocked.Changes.Length == 0,
+                    "An unlocked recruit lost the original shield or medicine.");
+            }
+            finally { JoiningEquipmentPlan.Unrestricted = false; }
         });
         Case("A no-shop-price role item uses closest bounded native stats before price and records its exceptional tier", () =>
         {

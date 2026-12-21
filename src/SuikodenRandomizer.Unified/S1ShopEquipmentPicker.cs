@@ -101,7 +101,7 @@ internal static class S1ShopEquipmentPicker
     {
         var choices = new List<Choice> { new(0, null) };
         inventoryOnlyReason = "Cannot wear this gear";
-        if (!JoiningEquipmentCatalogEntry.Compatible(offer.Item.soubi_type, offer.Item.type,
+        if (!JoiningEquipmentPlan.Unrestricted && !JoiningEquipmentCatalogEntry.Compatible(offer.Item.soubi_type, offer.Item.type,
                 offer.Player.soubi_type, offer.Player.sex)) return choices;
 
         inventoryOnlyReason = "Equipment data invalid";

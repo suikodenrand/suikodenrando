@@ -1,6 +1,7 @@
 extern alias GSD2;
 
 using HarmonyLib;
+using SuikodenRandomizer.Suikoden2Plugin;
 
 namespace SuikodenRandomizer.Unified;
 
@@ -29,9 +30,20 @@ internal static class S2EquipmentMenuLocks
         if (roster is null || (uint)__0 >= (uint)roster.Count || roster[__0] is not { } definition) return;
         byte locks = definition.soubi_henkou;
         byte mask = RemovableMask(__0, __1, locks);
-        if ((locks & mask) == 0) return;
+        byte temporary = (byte)(locks & ~mask);
+        if (__1 is >= 6 and <= 8)
+        {
+            var actors = GSD2.OldSrcBase.game_work?.chara_data?.c_varia_dat;
+            if (actors == null || __0 >= actors.Count || actors[__0]?.mon_eqp is not { Count: 3 } slots) return;
+            // The Rune Sage's separate Riou hand contains the ordinary ID
+            // here. Never remove a story rune's fixed flag in either mode.
+            int bit = 8 << (__1 - 6);
+            if (Gsd2EquipmentRules.IsStoryRune(slots[__1 - 6])) temporary = (byte)(locks | bit);
+            else if (Gsd2EquipmentRules.Unrestricted) temporary = (byte)(locks & ~bit);
+        }
+        if (temporary == locks) return;
         __state = (definition, locks);
-        definition.soubi_henkou = (byte)(locks & ~mask);
+        definition.soubi_henkou = temporary;
     }
 
     [HarmonyFinalizer]

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using SuikodenRandomizer.Suikoden2Plugin;
 using SuikodenRandomizer.Unified;
 
 int count = 0;
@@ -142,6 +143,23 @@ Check(!OrbInventory.IsAvailable(2, rage), "Riou isn't in party");
 two.party_data.party_cha_no[2] = 1;
 limits.mon_zoku_aisyo[0] = 0;
 Check(!OrbInventory.IsAvailable(2, rage), "Native rune restriction");
+limits.mon_zoku_aisyo[0] = 0x04;
+limits.mon_kosu_type[1] = 100;
+Gsd2EquipmentRules.Unrestricted = true;
+try
+{
+    Check(OrbInventory.IsAvailable(2, rage), "Rage denied despite the opt-in level and affinity override.");
+    riou.mon_eqp[2] = 2;
+    Check(!OrbInventory.IsAvailable(2, rage), "Duplicate Rage offered to the separate right hand.");
+    riou.mon_eqp[2] = 0;
+    catalog[2].info[0] = 0x80;
+    Check(!OrbInventory.IsAvailable(2, rage), "A weapon-only orb was offered to the separate right hand.");
+    catalog[2].info[0] = 0x70;
+    Check(limits.mon_kosu_type[1] == 100 && limits.mon_zoku_aisyo[0] == 4 && limits.soubi_henkou == 0x10,
+        "The override rewrote progression, affinity or fixed flags.");
+}
+finally { Gsd2EquipmentRules.Unrestricted = false; }
+Check(!OrbInventory.IsAvailable(2, rage), "Turning off the override did not restore normal requirements.");
 Check(riou.mon_eqp[1] == 13 && bag[29].use_cnt == 0x20 && bag[29].item_no == 2, "S2 inventory or story mutation");
 
 // Optional read-only check against the owner's local export. No game data in CI.
@@ -182,6 +200,28 @@ if (args is [string file])
         Check(OrbInventory.IsAvailable(2, new(0, slot, rune, rune, "")), "Exported stock spell eligibility " + rune);
     }
     Console.WriteLine($"S2 exported definitions, level {riou.level}, bag slot {slot}, 13 supported orbs passed.");
+
+    // Reproduce Riou with Chuchura's projected affinities and Riou's slot levels.
+    // Match the observed level and compare both spell elements against the table.
+    riou.level = 99;
+    limits.mon_zoku_aisyo = ReadField(rows.GetProperty("c_kotei_dat")[79], "mon_zoku_aisyo");
+    bool Available(byte id)
+    {
+        two.party_data.party_item[slot] = new() { item_no = id, use_cnt = 0x20 };
+        return OrbInventory.IsAvailable(2, new(0, slot, id, id, ""));
+    }
+    Check(!Available(2) && Available(3), "Expected Fire 0 to refuse Rage and Water 4 to accept Water.");
+    Gsd2EquipmentRules.Unrestricted = true;
+    try
+    {
+        Check(Available(2) && Available(3) && !Available(11) && !Available(13) && !Available(14),
+            "The override did not distinguish ordinary spells from story runes.");
+        Check(limits.mon_zoku_aisyo.SequenceEqual(new byte[] { 4, 0, 0, 0 }) && riou.mon_eqp[1] == 13,
+            "The override changed projected affinities or Bright Shield.");
+    }
+    finally { Gsd2EquipmentRules.Unrestricted = false; }
+    Check(!Available(2) && Available(3), "The projected refusal was lost on opt-out.");
+    Console.WriteLine("Riou / Chuchura level 99: Rage denied, accepted, denied. Water accepted throughout. Bright Shield intact.");
 
     static System.Collections.Generic.List<byte> ReadField(JsonElement data, string key) =>
         data.GetProperty(key).EnumerateArray().Select(v => v.GetByte()).ToList();

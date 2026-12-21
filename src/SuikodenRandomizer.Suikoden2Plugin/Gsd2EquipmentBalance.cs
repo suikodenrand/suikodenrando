@@ -114,10 +114,10 @@ internal static class Gsd2EquipmentBalance
                 if (!accessory)
                 {
                     int kind = place == 1 ? mask & 3 : place == 2 ? mask >> 2 & 7 : mask >> 5 & 1;
-                    return kind != 0 && (candidate.SlotMask & 1 << (place - 1)) != 0
-                        && (candidate.Classes & 1 << (kind - 1)) != 0;
+                    return (candidate.SlotMask & 1 << (place - 1)) != 0 &&
+                        (Gsd2EquipmentRules.Unrestricted || kind != 0 && (candidate.Classes & 1 << (kind - 1)) != 0);
                 }
-                return (candidate.SlotMask & 8) != 0 && (candidate.Classes & accessoryClass) != 0
+                return (candidate.SlotMask & 8) != 0 && (Gsd2EquipmentRules.Unrestricted || (candidate.Classes & accessoryClass) != 0)
                     && ((candidate.SlotMask & 0x10) == 0 || boots < 2)
                     && ((candidate.SlotMask & 0x20) == 0 || gloves < 2);
             }

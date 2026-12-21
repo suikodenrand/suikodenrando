@@ -5,6 +5,7 @@ internal static class EquipmentLockChecks
 {
     internal static void Run(Action<bool, string> check)
     {
+        UnrestrictedChecks.Run(check);
         var fighter = new PLAYER_DATA();
         var armor = new PLAYER_ITEM { item_id = 49, soubi = 0x84 };
         var extra = new PLAYER_ITEM { item_id = 72, soubi = 0x83 };

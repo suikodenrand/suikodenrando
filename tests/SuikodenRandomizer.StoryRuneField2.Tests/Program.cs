@@ -202,5 +202,104 @@ StoryRuneSlots.Current = null;
 Choose();
 Check(Begin(out var inactive) && inactive is null, "Non-shuffle shop changed.");
 CheckOriginal();
+
+// Replay the low affinity refusal with the same native merchant callbacks
+// that own the detached right hand, including confirmation and delayed payment.
+var catalog = OldSrcBase.game_work.ovit_data;
+var data = OldSrcBase.game_work.chara_data;
+data.c_varia_dat.Add(new() { Pointer = 14, mon_eqp = new([0, 0, 0]) });
+data.c_kotei_dat.Add(new());
+G2_SYS.SlotCheck = (role, place) => role == 1 && place == 7 ? CheckLock(role, place) : 0;
+int Admit(int role, int rune, int place, bool unlocked, bool reverse = false)
+{
+    int result = -1;
+    var item = rune > 0 && rune < catalog.embl_data.Count ? new UNI_DATA { embl_data = catalog.embl_data[rune] } : null;
+    if (reverse) Compatibility.Postfix(role, rune, place, ref result);
+    if (unlocked) S2OrbEligibility.Postfix(item, role, rune, place, ref result);
+    if (!reverse) Compatibility.Postfix(role, rune, place, ref result);
+    return result;
+}
+foreach (bool castle in new[] { false, true })
+{
+    Setup();
+    bag[0].item_no = 2;
+    command.ddat.kin = 100;
+    var owner = castle ? typeof(EventOverlayClass.hmonsyo) : typeof(monsyo);
+    Shop.Prefix(command, Callback(owner, "SMSouchk2"), out var hand);
+    foreach (bool reverse in new[] { false, true })
+    {
+        Check(Admit(1, 2, 8, false, reverse) == -1 && Admit(1, 2, 8, true, reverse) == 0,
+            "Rage should only bypass the native Fire refusal when unlocked.");
+        Check(Admit(1, 5, 8, true, reverse) == -1 && Admit(1, 7, 8, true, reverse) == -1 &&
+            Admit(1, 13, 8, true, reverse) == -1 && Admit(1, 14, 8, true, reverse) == -1,
+            "Duplicate or story orb reached the ordinary hand.");
+    }
+    G2_SYS.Available = 0;
+    Check(Admit(1, 2, 8, true) < 0, "Unavailable hero was accidentally admitted.");
+    G2_SYS.Available = 1;
+    Shop.Finalizer(hand);
+    Check(Admit(1, 2, 8, true) < 0, "Physical Bright Shield was unlocked outside the shop.");
+    Choose(false, castle);
+    Check(Begin(out var receipt, false, castle) && receipt != null, "Rage checkout rejected.");
+    Move(false);
+    Payment.Finalizer(receipt, null);
+    CheckOriginal();
+    Check(StoryRuneSlots.Current?.Equipped == 2 && party.gold == 1900 && !bag.Any(i => i.use_cnt == 32 && i.item_no == 2),
+        "Rage did not cost exactly one orb and one fee.");
+    Choose(true, castle);
+    Check(Begin(out receipt, true, castle) && receipt != null, "Rage removal rejected.");
+    Move(true);
+    Payment.Finalizer(receipt, null);
+    CheckOriginal();
+    Check(StoryRuneSlots.Current?.Equipped == 0 && party.gold == 1800 && bag.Count(i => i.use_cnt == 32 && i.item_no == 2) == 1,
+        "Rage removal did not return exactly one orb.");
+}
+var ordinary = data.c_varia_dat[2];
+foreach (int place in new[] { 7, 8, 9 })
+{
+    Check(Admit(2, 0, place, true) == 0 && Admit(2, 2, place, true) == 0, "Ordinary body slot stayed locked.");
+    foreach (byte story in new byte[] { 11, 13, 14 })
+    {
+        Check(Admit(2, story, place, true) < 0, "A story orb could be transferred.");
+        ordinary.mon_eqp[place - 7] = story;
+        Check(Admit(2, 2, place, true) < 0, "A story rune could be overwritten.");
+        int accepted = 0;
+        S2OrbEligibility.Postfix(null, 2, story, place, ref accepted);
+        Check(accepted == 0, "A successful story grant was vetoed.");
+        ordinary.mon_eqp[place - 7] = 0;
+    }
+}
+catalog.embl_data[2].info[0] = 0x80;
+Check(Admit(2, 2, 7, true) < 0, "Weapon-only orb reached the head.");
+catalog.embl_data[2].info[0] = 0x70;
+Check(Admit(2, 2, 10, true) < 0 && Admit(2, 2, 6, true) < 0 && Admit(2, 256, 8, true) < 0 &&
+    Admit(-1, 2, 8, true) < 0 && Admit(3, 2, 7, true) < 0, "Invalid slot, role or orb was accepted.");
+int Wear(int role, int place, byte mask, bool nullCatalog = false)
+{
+    int result = -1;
+    S2Wearability.Postfix(nullCatalog ? null : catalog, new UNI_DATA { bogu_data = new() { info = [0, mask] } }, role, place, ref result);
+    return result;
+}
+for (int place = 0; place <= 7; place++)
+{
+    int result = -1;
+    S2ArmorSlots.Postfix(2, place, ref result);
+    Check((result == 0) == (place is >= 1 and <= 6), "Armor slot bounds.");
+    foreach (byte flags in new byte[] { 0, 1, 2, 4, 8 })
+        Check((Wear(2, place, flags) == 0) == (place is >= 1 and <= 6 && flags == (1 << Math.Min(place - 1, 3))),
+            "Armor type mismatch.");
+}
+catalog.bogu_data[1].info = [0, 0x18];
+ordinary.item_eqp[0] = new() { item_no = 1, use_cnt = 0x10 };
+ordinary.item_eqp[1] = new() { item_no = 1, use_cnt = 0x90 };
+Check(Wear(2, 6, 0x18) == -1 && Wear(2, 4, 0x18) == 0 && Wear(2, 6, 0x28) == 0, "Accessory replacement limits.");
+Check(Wear(2, 6, 0x18, true) == -1 && Wear(2, 4, 0x18, true) == 0 && Wear(2, 6, 0x28, true) == 0,
+    "Optimize must use the active armor table when no catalog argument is supplied.");
+ordinary.item_eqp[1].use_cnt = 1;
+Check(Wear(2, 6, 0x18) == 0 && Wear(0, 1, 1) == -1, "A supply counted as armor or an empty actor was admitted.");
+G2_SYS.SlotCheck = null;
+data.c_varia_dat.RemoveAt(2);
+data.c_kotei_dat.RemoveAt(2);
 Console.WriteLine($"Suikoden II native Rune Master checks passed ({checks} assertions).");
 FieldMenuChecks.Run();
+if (args is [string table]) GearCatalogChecks.Run(table);

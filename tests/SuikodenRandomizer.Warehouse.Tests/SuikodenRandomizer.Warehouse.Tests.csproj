@@ -10,11 +10,14 @@
     <Compile Include="EquipmentMenuChecks.cs" />
     <Compile Include="EquipmentLockChecks.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/S1EquipmentMenuLocks.cs" Link="S1EquipmentMenuLocks.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/S1UnrestrictedEquipment.cs" Link="S1UnrestrictedEquipment.cs" />
+    <Compile Include="UnrestrictedChecks.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/S1RuneMenuLocks.cs" Link="S1RuneMenuLocks.cs" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/ViktorCheckpointData.cs" Link="ViktorCheckpointData.cs" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/EquipmentOptimizeMenu.cs" Link="EquipmentOptimizeMenu.cs" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/WarehouseMenu.cs" Link="WarehouseMenu.cs" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/EquipmentWarehouse.cs" Link="EquipmentWarehouse.cs" />
     <ProjectReference Include="FakeGame/FakeGame.csproj" Aliases="global,GSD1" />
+    <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
   </ItemGroup>
 </Project>

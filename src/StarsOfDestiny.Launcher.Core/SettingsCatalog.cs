@@ -292,6 +292,8 @@ public static class SettingsCatalog
         yield return new("shared.enabled", SharedFile, "General", "Enabled", "true", SettingKind.Boolean);
         yield return new(EquipmentLockOptions.SettingId, EquipmentLockOptions.FileName, EquipmentLockOptions.Section,
             EquipmentLockOptions.Key, EquipmentLockOptions.DefaultEnabled ? "true" : "false", SettingKind.Boolean);
+        yield return new(EquipmentLockOptions.UnrestrictedId, EquipmentLockOptions.FileName, EquipmentLockOptions.Section,
+            EquipmentLockOptions.UnrestrictedKey, EquipmentLockOptions.UnrestrictedDefault ? "true" : "false", SettingKind.Boolean);
         yield return new(S1ShopEquipmentOptions.SettingId, EquipmentLockOptions.FileName, EquipmentLockOptions.Section,
             S1ShopEquipmentOptions.Key, S1ShopEquipmentOptions.DefaultEnabled ? "true" : "false", SettingKind.Boolean);
         yield return new("shared.dialogue", SharedFile, "Dialogue", "ReplaceCharacterMentions", "true", SettingKind.Boolean);

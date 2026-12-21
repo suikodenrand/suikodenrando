@@ -80,6 +80,7 @@ internal sealed partial class MainForm
             "shared.dialogue" => "Use the campaign's shuffled character names in supported English dialogue.",
             "shared.view" => "Choose the status panel shown at launch. F6 cycles Full, Compact and Hidden during play.",
             EquipmentLockOptions.SettingId => "Remove character-specific equipment and rune locks without bypassing gear compatibility, rune slots or story locks.",
+            EquipmentLockOptions.UnrestrictedId => "Unlock fixed starting gear and runes for every hero. Ignore class, level and affinity requirements for ordinary rune slots and matching gear. Story runes stay protected.",
             S1ShopEquipmentOptions.SettingId => "In Suikoden I, equip eligible purchases immediately or bag them. Replaced gear goes to the selected character's inventory.",
             "ProgressiveTravel" => "New Seven Seals games begin on foot. Turn this off to start with access to the boat and airship.",
             "AirshipMap" => "Continuous world streams sharper terrain in HD and lets you fly across the ocean to the opposite coast. Original overworld uses the game's regional maps.",

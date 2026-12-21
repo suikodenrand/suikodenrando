@@ -58,6 +58,12 @@ internal static class ProfileSaveDirectory
     internal static readonly bool PluginsOnly = File.Exists(ProfileMarker) && File.ReadAllText(ProfileMarker) is "s1/PluginsOnly" or "s2/PluginsOnly";
     internal static readonly bool Active = File.Exists(ProfileMarker) && !PluginsOnly;
     internal static readonly bool ToranStart = Active && File.ReadAllText(ProfileMarker) == "s1/PermanentDeath";
+    internal static int ShuffleGame => Active ? File.ReadAllText(ProfileMarker) switch
+    {
+        "s1/Shuffle" or "s1/PermanentDeath" => 1,
+        "s2/Shuffle" or "s2/PermanentDeath" => 2,
+        _ => 0
+    } : 0;
     [ThreadStatic] internal static int Depth;
     private static string _root = "";
 

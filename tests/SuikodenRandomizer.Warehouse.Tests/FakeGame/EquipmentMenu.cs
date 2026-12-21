@@ -3,9 +3,15 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-public sealed class PLAYER_DATA { public PLAYER_BASE player_base = new(); }
+public sealed class PLAYER_DATA
+{
+    public PLAYER_BASE player_base = new();
+    public byte soubi_type, chara_id;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> monsyu_type = new(new byte[8]);
+}
 public sealed class PLAYER_BASE
 {
+    public byte chara_no;
     public byte item_kazu;
     public List<PLAYER_ITEM> item = new();
     public PLAYER_MONSYO monsyo_data = new();
@@ -15,6 +21,9 @@ public sealed class PLAYER_MONSYO { public byte monsyo_id, monsyo_level; }
 public static class h_monsyo_c
 {
     public static MONSYO_WORK monsyo_work = new();
+    public static int monsyo_tsukeru03(int d) => 0;
+    public sealed class MONSYO_FUUIN { public int monsyo_id, item_id; }
+    public static List<MONSYO_FUUIN> monsyo_fuuin_table = [new(), new() { monsyo_id = 10, item_id = 137 }];
     public static int GetMonsyoItemId(int rune) => rune == 10 ? 137 : 0;
     public static int make_monsyo_window(int player)
     {
@@ -34,7 +43,7 @@ public static class h_monsyo_c
     public sealed class MONSYO_WORK
     {
         public readonly List<PLAYER_DATA> player_data = new();
-        public int selected_player;
+        public int selected_player, index, step, player_kazu, fuuin_no;
     }
 }
 

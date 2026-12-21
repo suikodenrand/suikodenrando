@@ -49,7 +49,8 @@ public sealed class ShufflePresets
             setting.Id.StartsWith(_prefix, StringComparison.Ordinal) &&
             setting.Key is not ("Seed" or "Mode" or "Companions") && setting.Id != "s1.treasureEnabled" ||
             setting.FileName == SettingsCatalog.SharedFile && setting.Key != "Enabled" ||
-            setting.Id == EquipmentLockOptions.SettingId || Game == 1 && setting.Id == S1ShopEquipmentOptions.SettingId ||
+            setting.Id is EquipmentLockOptions.SettingId or EquipmentLockOptions.UnrestrictedId ||
+            Game == 1 && setting.Id == S1ShopEquipmentOptions.SettingId ||
             setting.FileName == SettingsCatalog.FixFile && setting.Section == "Cheat")
             .ToDictionary(setting => setting.Id, StringComparer.Ordinal);
         Add("Characters only", "Shuffle the cast. Keep native encounters, enemy stats, rewards and treasure.", "Original");

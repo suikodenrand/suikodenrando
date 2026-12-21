@@ -53,8 +53,10 @@ internal sealed class EquipmentPlan
         var choices = new Choice[Slots + 1][];
         var selected = new Choice[Slots + 1];
         var upper = new Rank[Slots + 2];
+        bool Locked(JoiningEquipmentItem item) => (item.Equipped & 0x80) != 0 &&
+            (!JoiningEquipmentPlan.Unrestricted || (item.Equipped & 0x7f) is < 1 or > Slots);
         var movableArmor = original.Items.Take(original.Count).Where(item =>
-            (item.Equipped & 0x80) == 0 && (item.Equipped & 0x7f) <= Slots
+            !Locked(item) && (item.Equipped & 0x7f) <= Slots
             && catalog.TryGetValue(item.Id, out var row) && row.IsArmor).ToArray();
         int capacity = Pockets - original.Count + movableArmor.Length;
         int storageCapacity = Pockets - original.Count + movableArmor.Count(item => canStore(item.Id, item.Data));
@@ -73,7 +75,7 @@ internal sealed class EquipmentPlan
                 best += rank;
                 options.Add(new Choice(target, current, item.Id, rank));
                 // The native unequip command refuses negative (high-bit) soubi flags.
-                if ((item.Equipped & 0x80) != 0 || row?.Bonuses == null)
+                if (Locked(item) || row?.Bonuses == null)
                 {
                     choices[slot] = options.ToArray();
                     upper[slot] = upper[slot + 1] + rank;
@@ -119,7 +121,7 @@ internal sealed class EquipmentPlan
                 Rank next = score + choice.Rank;
                 if ((next + upper[slot + 1]).CompareTo(best) <= 0) break;
                 bool needsPocket = choice.Owner != Empty && (choice.Owner != target
-                    || (original.Items[choice.Pocket].Equipped & 0x80) == 0
+                    || !Locked(original.Items[choice.Pocket])
                     && catalog.TryGetValue(choice.Id, out var existing) && existing.IsArmor);
                 int used = needed + (needsPocket ? 1 : 0);
                 if (used > capacity) continue;

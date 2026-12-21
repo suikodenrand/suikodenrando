@@ -110,6 +110,19 @@ internal static class S1ShopEquipmentChecks
             "Unlock allowed a non-armor record to be replaced");
         CharacterEquipmentLocks.Active = false;
 
+        JoiningEquipmentPlan.Unrestricted = true;
+        try
+        {
+            shop = new Counter(occupied: true);
+            shop.Armor.type |= 0x200;
+            shop.Start();
+            shop.Frame(repeat: Down);
+            shop.Frame(Confirm);
+            Require(shop.Purchases == 1 && shop.Old.soubi == 0 && shop.Bag.item[1].soubi == 4,
+                "Unrestricted shop could not equip an otherwise incompatible accessory.");
+        }
+        finally { JoiningEquipmentPlan.Unrestricted = false; }
+
         shop = new Counter(occupied: true);
         shop.Armor.type |= 0x200; // Recipient has sex 0.
         shop.Start();

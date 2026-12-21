@@ -1,12 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/SuikodenRandomizer.Suikoden2Plugin/Gsd2EquipmentRules.cs" Link="Production/Gsd2EquipmentRules.cs" />
     <Compile Remove="FakeGame/**/*.cs" />
     <ProjectReference Include="FakeGame/Field2Doubles.csproj" Aliases="global,GSD2" />
     <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
     <ProjectReference Include="../../src/SuikodenRandomizer.Suikoden2.Core/SuikodenRandomizer.Suikoden2.Core.csproj" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRunes/S2RuneMaster*.cs" Link="Production/%(Filename)%(Extension)" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRunes/S2FieldStoryRune.cs" Link="Production/S2FieldStoryRune.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/S2UnrestrictedEquipment.cs" Link="Production/S2UnrestrictedEquipment.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/S2EquipmentMenuLocks.cs" Link="Production/S2EquipmentMenuLocks.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRunes/StoryRuneSelection.cs" Link="Production/StoryRuneSelection.cs" />
   </ItemGroup>
 </Project>

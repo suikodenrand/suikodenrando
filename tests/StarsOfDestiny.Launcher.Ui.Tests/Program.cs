@@ -39,6 +39,12 @@ internal static partial class Program
         try
         {
             var type = Assembly.Load("StarsOfDestiny.Launcher").GetType("StarsOfDestiny.Launcher.MainForm", true)!;
+            if (args.Contains("--equipment-unlocks"))
+            {
+                CheckUnlockProfiles(type, game);
+                Passed("Existing Shuffle profiles can opt into unrestricted gear independently, save presets and switch back.");
+                return 0;
+            }
             bool bindingOnly = args.FirstOrDefault() == "--binding-presets-only";
             CheckRebuildEditor(type, game, bindingOnly ? args.Skip(1).FirstOrDefault() : null);
             Passed("Save bindings imports a native checkpoint with a built-in or personal Shuffle preset in both games");
@@ -235,6 +241,7 @@ internal static partial class Program
                 var games = Field<ComboBox>(settings, "_game");
                 var qualityTabs = Field<TabControl>(settings, "_tabs");
                 const string label = "Unlock character equipment and runes";
+                const string fullLabel = "Unlock all gear and rune slots";
                 const string shopLabel = "Buy and equip gear directly in shops";
                 CheckBox Unlock() => Descendants<CheckBox>(settings).Single(box => box.Text == label);
                 foreach (var (gameIndex, mode) in new[]
@@ -244,6 +251,9 @@ internal static partial class Program
                     modes.SelectedIndex = modes.FindStringExact(mode);
                     var current = Field<SettingsWorkspace>(settings, "_workspace");
                     Check(Unlock().Enabled && Unlock().Checked, mode + " should enable equipment and rune unlocking by default.");
+                    var full = Descendants<CheckBox>(settings).SingleOrDefault(box => box.Text == fullLabel);
+                    Check(mode == "Shuffle" ? full is { Enabled: true, Checked: false } : full == null,
+                        "The optional unlock should be off by default and confined to Shuffle.");
                     CheckSettingsLayout(settings, qualityTabs, $"S{gameIndex + 1} {mode}");
                     if (mode is "Shuffle" or "Open World · Seven Seals")
                     {
@@ -262,6 +272,8 @@ internal static partial class Program
                         ChooseProfile("Original (Default)");
                         if (mode == "Shuffle")
                         {
+                            Descendants<CheckBox>(settings).Single(box => box.Text == fullLabel).Checked = true;
+                            Check(current.GetBoolean(EquipmentLockOptions.UnrestrictedId), "Full unlock did not update the selected profile.");
                             Check(Scaling().Enabled && !Scaling().Checked, "Original did not start with boss scaling off.");
                             Scaling().Checked = true;
                             string key = $"s{gameIndex + 1}.story.EndgameBossScaling";
@@ -315,6 +327,8 @@ internal static partial class Program
                     Unlock().Checked = true;
                     Call(settings, "ApplySettings", false);
                     var reloaded = SettingsWorkspace.LoadProfile(current.Campaign!, () => false);
+                    if (mode == "Shuffle")
+                        Check(reloaded.GetBoolean(EquipmentLockOptions.UnrestrictedId), "The optional unlock did not persist.");
                     Check(reloaded.GetBoolean(EquipmentLockOptions.SettingId) && Unlock().Checked,
                         mode + " lost the option after Apply and reload.");
                     if (shop is not null)

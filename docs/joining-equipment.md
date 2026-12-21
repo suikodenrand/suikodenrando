@@ -82,7 +82,16 @@ decompiled game body is distributed here.
 
 ## Character equipment and rune locks at runtime
 
-The launcher option applies during play. Joining equipment and rune rolls still use the original recruitment rules. Save bindings and recruitment settings require no migration.
+In **Quality of Life → Equipment and runes**, **Unlock character equipment and runes** lets you remove fixed starting items and ordinary runes. The usual restrictions on who can use them still apply.
+
+For Shuffle in either game, **Unlock all gear and rune slots** also removes class, level and affinity requirements. It starts off and includes the first option even if that box is clear. Enable it for the game you want and choose **Apply settings**. It works with existing saves and personal presets, including Permanent Death. It does not change your seed or reroll heroes you have already recruited.
+
+- Heroes can equip armor in matching slots, including shields. Suikoden II keeps its limits on boots and gloves. Your recruit can keep matching gear that their shuffled class would normally reject.
+- Ordinary rune slots can accept runes regardless of a hero's level or elemental affinity. This changes who can equip a rune. Spell strength, charges, shop prices and inventory space follow the usual rules. Weapon-only runes still belong on weapons.
+- Soul Eater, Bright Shield and Black Sword remain protected. Riou's extra slot alongside Bright Shield still supports spell runes. His ordinary head and left-hand slots are available for other body runes.
+- Switching the option off restores the usual eligibility checks the next time you launch the game. It does not undo equipment changes you have saved.
+
+### How the standard lock option works
 
 - Suikoden I stores the equipment lock in bit `0x80` of `PLAYER_ITEM.soubi`. The field Equipment menu reads this bit during draw, validation and commit. `command_soubi03` checks the signed byte at `0x181211447` before clearing an unequipped item. The adapter masks only that bit on equipped armor during the field menu routines and restores it on items still in their original state. Native category and character checks in `soubi_change_check` and `soubi_kanou_check` still run. The optional Optimize planner keeps its existing rules.
 - The Suikoden I rune shop checks whether an attached rune has a matching orb and whether `PLAYER_MONSYO.monsyo_level` permits removal in `make_monsyo_window` at `0x18123e300`. `monsyo_hazusu01` checks the destination inventory against the nine-pocket limit. The adapter keeps the native orb table, protects Soul Eater, and lets the native confirmation return the orb. It clears the fixed flag only when the attached rune was removed.

@@ -47,6 +47,15 @@ public sealed class ProfilePlugins
             .Get(EquipmentLockOptions.Section, S1ShopEquipmentOptions.Key, S1ShopEquipmentOptions.DefaultEnabled ? "true" : "false"));
     }
 
+    private bool UnrestrictedEquipmentEnabled()
+    {
+        if (Profile.Mode != PlayMode.Shuffle) return false;
+        string path = Path.Combine(Profile.Config, EquipmentLockOptions.FileName);
+        CampaignProfile.Plain(path);
+        return File.Exists(path) && bool.Parse(IniDocument.Parse(File.ReadAllText(path))
+            .Get(EquipmentLockOptions.Section, EquipmentLockOptions.UnrestrictedKey, "false"));
+    }
+
     public ProfilePlugins(CampaignProfile profile)
     {
         Profile = profile;
@@ -173,6 +182,10 @@ public sealed class ProfilePlugins
                         "SuikodenRandomizer.AvatarPlugin", "ToranStoryStart"))
                     throw new InvalidDataException("This game plugin lacks the Toran Castle start. Update the launcher and game plugin together.");
                 if (unlockEquipment) RequireEquipmentLockSupport(payload);
+                if (UnrestrictedEquipmentEnabled() &&
+                    !OpenWorldProfile.HasType(Path.Combine(payload, "SuikodenRandomizer.dll"),
+                        "SuikodenRandomizer.Unified", "UnrestrictedEquipment"))
+                    throw new InvalidDataException("Update the game plugin to use Unlock all gear and rune slots.");
                 foreach (string name in OpenWorldProfile.Payload)
                 {
                     string source = Path.Combine(payload, name);

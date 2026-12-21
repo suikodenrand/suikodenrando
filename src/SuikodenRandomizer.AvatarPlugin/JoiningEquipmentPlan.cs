@@ -64,6 +64,9 @@ internal sealed class JoiningEquipmentCatalogEntry
 
 internal sealed class JoiningEquipmentPlan
 {
+    // Set once at startup in a Shuffle profile. A recipient who can wear the
+    // original piece needs no replacement on joining.
+    internal static bool Unrestricted { get; set; }
     internal JoiningEquipmentInventory Inventory { get; }
     internal string[] Changes { get; }
     private JoiningEquipmentPlan(JoiningEquipmentInventory inventory, IEnumerable<string> changes)
@@ -83,7 +86,7 @@ internal sealed class JoiningEquipmentPlan
             if (item.Id == 0) continue;
             if (!catalog.TryGetValue(item.Id, out var original))
                 throw new InvalidDataException("Original role inventory contains unknown item " + item.Id + ".");
-            if (!original.IsArmor || original.Compatible(allowedMask, sex)) continue;
+            if (!original.IsArmor || Unrestricted || original.Compatible(allowedMask, sex)) continue;
             // Never convert a shield into an occupied body/accessory slot. The
             // same-category pool also preserves native duplicate-slot handling.
             var compatible = catalog.Values.Where(value => value.IsArmor && value.Category != 0

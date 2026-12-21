@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using StarsOfDestiny.Launcher.Core;
+using SuikodenRandomizer.Core;
 
 namespace StarsOfDestiny.Launcher;
 
@@ -58,6 +59,7 @@ internal sealed partial class MainForm
         {
             if (_workspace.Campaign is { } campaign && document.Key == (campaign.Game == 1 ? SettingsCatalog.S2File : SettingsCatalog.S1File)) continue;
             bool Visible(string section, string key) => !SettingsCatalog.IsRetiredSetting(document.Key, section, key) && !string.IsNullOrWhiteSpace(section) && !string.IsNullOrWhiteSpace(key) &&
+                (Mode == PlayMode.Shuffle || !key.Equals(EquipmentLockOptions.UnrestrictedKey, StringComparison.OrdinalIgnoreCase)) &&
                 section.IndexOfAny(['[', ']', '=']) < 0 && key.IndexOfAny(['[', ']', '=']) < 0 && !((section.Equals("Shuffle", StringComparison.OrdinalIgnoreCase)
                     && (key.Equals("Mode", StringComparison.OrdinalIgnoreCase) || key.Equals("Companions", StringComparison.OrdinalIgnoreCase))) ||
                 (section == "StoryRandomizer" && key == "PermanentRosterLosses") ||

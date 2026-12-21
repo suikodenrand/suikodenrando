@@ -18,6 +18,32 @@ internal static partial class Program
 
     private static IEnumerable<(string Name, Action Run)> ArmorRegistrationChecks()
     {
+        yield return ("S2 unrestricted recruit can keep a shield and accessories on a class 6 donor", () =>
+        {
+            var game = Fixture(1, 2);
+            game.chara_data.c_kotei_dat[2].soubi_kanou = 0;
+            game.chara_data.ckd_info[2][1] = 6;
+            game.ovit_data.bogu_data[38] = ArmorData(1, 4, 2, 30);
+            game.ovit_data.bogu_data[55] = ArmorData(127, 8, 2, 30);
+            var original = new Gsd2EquipmentSnapshot
+            {
+                Armor = [0, 0, 38],
+                Items = [55, 55, 0],
+                ItemUses = [0x10, 1, 0]
+            };
+            Gsd2EquipmentSnapshot Plan() => Gsd2EquipmentBalance.Plan(game, game.chara_data, 1, 2, original);
+            Check(Plan().TransferToBag.Length == 2, "The ordinary class restrictions were lost.");
+            Gsd2EquipmentRules.Unrestricted = true;
+            try
+            {
+                var result = Plan();
+                Check(result.TransferToBag.Length == 0 && result.Armor.SequenceEqual(original.Armor) &&
+                    result.Items.SequenceEqual(original.Items) && result.ItemUses.SequenceEqual(original.ItemUses),
+                    "Unlocked gear was replaced, transferred or confused with a same-ID supply.");
+            }
+            finally { Gsd2EquipmentRules.Unrestricted = false; }
+        }
+        );
         yield return ("S2 Optimize and preview can look up the shield, robe and cape immediately after two joins", () =>
         {
             Gsd2Plugin.Mode = "Shuffle";

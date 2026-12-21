@@ -55,7 +55,7 @@ internal sealed partial class MainForm
         var saves = SettingsGroup("Saving and controls");
         var b = SettingsGrid(1, 7);
         b.Controls.Add(Number("fix.SaveAnywhere", "Save Anywhere slot", -1, 99));
-        b.Controls.Add(SettingsNote("F1 / Select: −1 off, 0 last slot, 1–99 slot number."));
+        b.Controls.Add(SettingsNote("F1 / Select · −1 off, 0 last, 1–99 fixed slot"));
         b.Controls.Add(Number("fix.SaveSlots", "Save slots", -1, 99));
         b.Controls.Add(SettingsNote("−1: game default. Custom: 16–99."));
         b.Controls.Add(CompactCheck("fix.ExitApplication", "Enable exit shortcut"));
@@ -108,11 +108,16 @@ internal sealed partial class MainForm
     private Control BuildEquipmentLocks()
     {
         var group = SettingsGroup("Equipment and runes");
-        var settings = SettingsGrid(1, GameId == "s1" ? 3 : 2);
+        bool shuffle = Mode == PlayMode.Shuffle;
+        var settings = SettingsGrid(1, (GameId == "s1" ? 3 : 2) + (shuffle ? 1 : 0));
         settings.Controls.Add(CompactCheck(EquipmentLockOptions.SettingId, "Unlock character equipment and runes"));
+        if (shuffle)
+            settings.Controls.Add(CompactCheck(EquipmentLockOptions.UnrestrictedId, "Unlock all gear and rune slots"));
         if (GameId == "s1")
             settings.Controls.Add(CompactCheck(S1ShopEquipmentOptions.SettingId, "Buy and equip gear directly in shops"));
-        settings.Controls.Add(SettingsNote("Equipment compatibility, rune slot rules and story locks still apply."));
+        settings.Controls.Add(SettingsNote(shuffle
+            ? "Story runes stay protected."
+            : "Equipment compatibility, rune slot rules and story locks still apply."));
         group.Controls.Add(settings);
         return group;
     }

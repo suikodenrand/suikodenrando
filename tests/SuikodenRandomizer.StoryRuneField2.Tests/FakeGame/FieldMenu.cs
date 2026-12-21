@@ -22,11 +22,14 @@ public class COMCON_BASE
 
 public sealed class EMBL_DATA
 {
+    public int name = 2537;
+    public List<byte> info = [0x70, 5];
     public List<byte> magic_no = [1, 2, 3, 4];
 }
 
 public sealed class OVIT_DATA
 {
+    public List<BOGU_DATA> bogu_data = [new(), new(), new()];
     public List<EMBL_DATA> embl_data = Enumerable.Range(0, 17).Select(_ => new EMBL_DATA()).ToList();
 }
 

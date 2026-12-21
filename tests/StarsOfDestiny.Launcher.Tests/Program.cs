@@ -95,13 +95,16 @@ try
             string prefix = id + "story.";
             Check(!ShuffleSpoilerSource.Read(workspace).Rules.Options.ScalesEndgameBosses, "Shuffle should start without scaling.");
             var presets = new ShufflePresets(workspace);
+            Check(!workspace.GetBoolean(EquipmentLockOptions.UnrestrictedId), "An old profile opted into unrestricted gear.");
             Check(presets.Entries.Count == 5 && presets.Entries.All(e => e.BuiltIn), "Missing built-in Shuffle presets.");
             foreach (var preset in presets.Entries) presets.Stage(preset);
             Check(ShuffleSpoilerSource.Read(workspace).Rules.Options.ScalesEndgameBosses, "Expert challenge did not request scaling.");
             workspace.Set("fix.MonsterHealthMultiplier", "2");
             workspace.Set("fix.MonsterDamageMultiplier", "3");
             workspace.Set(prefix + "ExperienceMultiplier", "4");
+            workspace.SetBoolean(EquipmentLockOptions.UnrestrictedId, true);
             var mine = presets.Save("My party");
+            workspace.SetBoolean(EquipmentLockOptions.UnrestrictedId, false);
             try { presets.Save("my PARTY"); throw new Exception("Duplicate names accepted."); }
             catch (InvalidDataException) { }
             try { presets.Delete(presets.Entries.First()); throw new Exception("Built-in removed."); }
@@ -118,6 +121,7 @@ try
                 workspace.Get("fix.MonsterHealthMultiplier") == "1" && workspace.Get("fix.MonsterDamageMultiplier") == "1" &&
                 workspace.Get(id + "seed") == "matched-416", "Characters only leaked combat changes or changed the seed.");
             presets.Stage(presets.Entries.Last());
+            Check(workspace.GetBoolean(EquipmentLockOptions.UnrestrictedId), "Personal preset lost the all-gear option.");
             Check(workspace.Get("fix.MonsterHealthMultiplier") == "2" && workspace.Get("fix.SaveSlots") == "40" &&
                 workspace.Get(id + "seed") == "matched-416" && workspace.GetBoolean(prefix + "EndgameBossScaling"),
                 "Using a personal preset lost the scaling switch or overwrote unrelated settings.");

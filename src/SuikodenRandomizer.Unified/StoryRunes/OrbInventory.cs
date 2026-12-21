@@ -8,6 +8,7 @@ using SuikodenRandomizer.AvatarPlugin;
 using SuikodenRandomizer.Core;
 using SuikodenRandomizer.Core.Avatars;
 using SuikodenRandomizer.Core.Suikoden2;
+using SuikodenRandomizer.Suikoden2Plugin;
 
 namespace SuikodenRandomizer.Unified;
 
@@ -167,12 +168,12 @@ internal static class OrbInventory
             game.ovit_data?.embl_data is not { } catalog ||
             game.chara_data.c_kotei_dat is not { Count: > Riou } definitions ||
             definitions[Riou] is not { mon_kosu_type: { Count: >= 3 } levels } role ||
-            hero.level < levels[RightHand]) yield break;
+            (!Gsd2EquipmentRules.Unrestricted && hero.level < levels[RightHand])) yield break;
         for (int slot = 0; slot < bag.Count; slot++)
         {
             if (address is { } saved && slot != saved.Slot) continue;
             // 0x20 is the orb inventory kind. Armor and supplies can have exactly
-            // the same item number. Exclude unique, story and head-only magic.
+            // the same item number. Keep the separate hand's supported spells.
             if (bag[slot] is not { use_cnt: 0x20 } item) continue;
             byte rune = item.item_no;
             if (!Gsd2CharacterCatalog.SupportsRune(rune) || hero.mon_eqp.Contains(rune) ||
@@ -189,10 +190,12 @@ internal static class OrbInventory
     private static bool AllowsRightHandSpell(GSD2.GAME_WORK game, GSD2.C_KOTEI_DAT role,
         GSD2.EMBL_DATA orb, byte rune)
     {
-        if (orb.info is not { Count: > 0 } flags || (flags[0] & 0x20) == 0 ||
+        bool unlocked = Gsd2EquipmentRules.Unrestricted;
+        if (orb.info is not { Count: > 0 } flags || (flags[0] & (unlocked ? 0x70 : 0x20)) == 0 ||
             orb.magic_no is not { Count: > 0 } spells || spells[0] == 0 ||
             game.magi_data is not { } magic || spells[0] >= magic.Count || magic[spells[0]] is not { } first ||
             game.table_data?.ms_table is not { Count: >= 32 } restricted) return false;
+        if (unlocked) return true;
         // The ordinary magic orbs are outside the stock restricted list.
         for (int i = 0; i < 32; i++)
         {

@@ -55,6 +55,20 @@ internal static partial class Program
         Check(CheckSlot(role, 3) == 0 && CheckSlot(role, 4) == 0 && CheckSlot(role, 5) == 0
             && CheckSlot(1, 7) == -1 && CheckSlot(80, 7) == -1,
             "Fixed accessories stayed locked or the Bright Shield or Black Sword slot was opened.");
+        Gsd2EquipmentRules.Unrestricted = true;
+        try
+        {
+            byte before = fixedData.soubi_henkou;
+            fighter.mon_eqp[1] = 13;
+            Check(CheckSlot(role, 7) == -1, "Bright Shield was removable.");
+            fighter.mon_eqp[1] = 11;
+            Check(CheckSlot(role, 7) == -1, "McDohl's Soul Eater was removable.");
+            fighter.mon_eqp[1] = 14;
+            Check(CheckSlot(role, 7) == -1, "Black Sword was removable.");
+            fighter.mon_eqp[1] = 5;
+            Check(CheckSlot(role, 7) == 0 && fixedData.soubi_henkou == before, "Ordinary rune stayed locked or flag leaked.");
+        }
+        finally { Gsd2EquipmentRules.Unrestricted = false; }
         Check(!Replace(0, 17, compatible: false, canceled: false, full: false)
             && !Replace(7, 3, compatible: true, canceled: true, full: false)
             && !Replace(7, 0, compatible: true, canceled: false, full: true)
