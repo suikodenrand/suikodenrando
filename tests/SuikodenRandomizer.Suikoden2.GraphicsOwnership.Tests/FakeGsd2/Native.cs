@@ -62,13 +62,20 @@ namespace UnityEngine
     public class Object : Il2CppSystem.Object
     {
         public static readonly HashSet<IntPtr> Destroyed = new();
+        public static implicit operator bool(Object? value) =>
+            NativeAccess.Read("Unity.IsAlive", value is not null && !Destroyed.Contains(value.Pointer));
         public static Object Instantiate(Object original)
         {
             NativeAccess.Write("Unity.Instantiate");
             if (original is not P_GRAPH_DATA graph) throw new InvalidOperationException("Only graph allocation is modeled.");
-            P_GRAPH_DATA copy = graph is SHU_GRAPH_DATA hero ? new SHU_GRAPH_DATA {
-                opd_data1 = hero.opd_data1, opd_data2 = hero.opd_data2, opd_data3 = hero.opd_data3,
-                opd_data4 = hero.opd_data4, opd_data4_hd = hero.opd_data4_hd } : new P_GRAPH_DATA();
+            P_GRAPH_DATA copy = graph is SHU_GRAPH_DATA hero ? new SHU_GRAPH_DATA
+            {
+                opd_data1 = hero.opd_data1,
+                opd_data2 = hero.opd_data2,
+                opd_data3 = hero.opd_data3,
+                opd_data4 = hero.opd_data4,
+                opd_data4_hd = hero.opd_data4_hd
+            } : new P_GRAPH_DATA();
             copy.chara_id = graph.chara_id; copy.battle_data = graph.battle_data; copy.field_data = graph.field_data;
             return copy;
         }
@@ -129,6 +136,16 @@ public sealed class ACTION_TABLE_DATA : Il2CppSystem.Object
 {
     public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<short> action = null!;
     public int action_num, overlay_func_index;
+}
+public sealed class MACHICON
+{
+    public OPD_DATA?[] syuopd = new OPD_DATA?[5];
+    public void ESyuOpdAdrSet()
+    {
+        foreach (var graph in OldSrcBase.game_work!.party_data._cha_gra_adrs_graphdata)
+            if (graph is SHU_GRAPH_DATA hero && hero && hero.chara_id == 1)
+                syuopd = new[] { hero.field_data.opd_data, hero.opd_data1, hero.opd_data2, hero.opd_data3, hero.opd_data4_hd };
+    }
 }
 public sealed class PARTY_DATA : Il2CppSystem.Object
 {

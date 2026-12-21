@@ -15,6 +15,7 @@ internal static class Program
             ("steady frames reuse the roster snapshot and changed assignments invalidate readiness immediately", StableRoster),
             ("replacing either native source refreshes the projected and resident graphs", SourceReplacement),
             ("reloading identical native sources reuses the proxy and its leases", RepeatLoads),
+            ("reload replaces destroyed lead clones before native field bank setup", ReloadLead),
             ("Suspend retires references and clears publication without any native/Unity read", SuspendManagedOnly),
             ("foreign Reset performs only managed suspension and leaves residents untouched", ForeignReset),
             ("owned Reset restores canonical resident resources", OwnedReset),
@@ -149,6 +150,81 @@ internal static class Program
             Eq(first.Pointer, Ready().Pointer);
         }
         Eq(leases, Count("LeasedGraphs")); Eq(projections, Count("CachedProxies"));
+    }
+    private static void ReloadLead()
+    {
+        var x = Setup();
+        x.Runtime.Map = new() { [1] = 79 };
+        x.Runtime.Profile = ("Shuffle", true);
+        var donor = PlayerDataLoader.Assets[79] = Graph(79);
+        var hero = new SHU_GRAPH_DATA
+        {
+            chara_id = 1,
+            field_data = x.Canonical.field_data,
+            battle_data = x.Canonical.battle_data,
+            opd_data1 = new(),
+            opd_data2 = new(),
+            opd_data3 = new(),
+            opd_data4 = new(),
+            opd_data4_hd = new()
+        };
+        PlayerDataLoader.Assets[1] = hero;
+        var slots = x.Party._cha_gra_adrs_graphdata;
+        slots[0] = hero;
+        var first = Ready();
+        int initial = Count("CachedProxies");
+        void CheckBanks()
+        {
+            var map = new MACHICON();
+            Gsd2HeroBankSetupPatch.Prefix(out bool report);
+            map.ESyuOpdAdrSet();
+            Gsd2HeroBankSetupPatch.Postfix(map, report);
+            if (map.syuopd.Any(bank => !bank)) throw new Exception("Native setup skipped the lead. Missing field banks.");
+            Eq(donor.field_data.opd_data.Pointer, map.syuopd[0]!.Pointer);
+            Eq(hero.opd_data4_hd.Pointer, map.syuopd[4]!.Pointer);
+        }
+        CheckBanks();
+        Gsd2Graphics.Suspend();
+        UnityEngine.Object.Destroy(first);
+        slots[0] = hero;
+        var next = Ready();
+        CheckBanks();
+        True(first.Pointer != next.Pointer);
+        Eq(initial, Count("CachedProxies"));
+        Eq(next.Pointer, Gsd2Graphics.Project(1, false, hero)!.Pointer);
+        UnityEngine.Object.Destroy(next);
+        True(Ready().Pointer != next.Pointer);
+        CheckBanks();
+        UnityEngine.Object.Destroy(slots[0]);
+        CheckBanks();
+        var retired = slots[0];
+        UnityEngine.Object.Destroy(retired);
+        var callback = Gsd2Graphics.Project(1, false, hero)!;
+        True(callback && callback.Pointer != retired.Pointer && callback.Pointer != hero.Pointer);
+        Eq(callback.Pointer, slots[0].Pointer);
+        CheckBanks();
+        UnityEngine.Object.Destroy(donor.field_data.opd_data);
+        donor = PlayerDataLoader.Assets[79] = Graph(79);
+        Ready();
+        CheckBanks();
+        x.Runtime.Map = new() { [1] = 22 };
+        donor = x.Donor;
+        Ready();
+        CheckBanks();
+        x.Runtime.Map = new() { [1] = 1 };
+        Eq(hero.Pointer, Ready().Pointer);
+        Gsd2HeroBankSetupPatch.Prefix(out bool unchanged);
+        True(!unchanged);
+        Eq(2, x.Runtime.Traces.Count(line => line.Contains("live banks=5/5, projected walk=True", StringComparison.Ordinal)));
+        x.Runtime.Allowed = false;
+        NativeAccess.Clear(); NativeAccess.Block = true;
+        Gsd2HeroBankSetupPatch.Prefix(out bool foreign);
+        True(!foreign);
+        Eq(0, NativeAccess.Calls.Count);
+        NativeAccess.Clear(); x.Runtime.Allowed = true;
+        Eq(0, x.Runtime.Failures.Count);
+        Gsd2Graphics.Reset();
+        Eq(hero.Pointer, slots[0].Pointer);
     }
     private static void SuspendManagedOnly()
     {

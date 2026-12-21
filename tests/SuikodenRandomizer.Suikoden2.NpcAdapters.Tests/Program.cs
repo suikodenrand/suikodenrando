@@ -15,6 +15,7 @@ internal static class Program
         var tests = new (string, Action)[] {
             ("four directional pairs, release, held axis and dash preservation", CardinalMovement),
             ("expanded lead banks support both strides, diagonals, stops and scoped dash", EightWay),
+            ("destroyed player banks are rebuilt for the same source", ExpiredPlayerBanks),
             ("saved Shuffle profile, scoped animation, nested calls and Toggle Dash errors", ShuffleMovement),
             ("dash copies walking frames at twice the cadence without source edits", DashAnimation),
             ("ordinary 12- and 16-pattern lead banks preserve every object, collision list and timer", OrdinaryLeadBanks),
@@ -65,6 +66,20 @@ internal static class Program
                     Eq(buttons | x, Gsd2CardinalInput.Filter(buttons | x, ref state));
                     Eq(buttons, Gsd2CardinalInput.Filter(buttons | 0xF000, ref state));
                 }
+    }
+    private static void ExpiredPlayerBanks()
+    {
+        var source = Source(79);
+        var walk = Gsd2NpcDirectionAdapters.PlayerWalk(source)!;
+        var dash = Gsd2NpcDirectionAdapters.Dash(walk)!;
+        UnityEngine.Object.Destroy(dash);
+        True(!Gsd2NpcDirectionAdapters.EightWay(walk));
+        var fresh = Gsd2NpcDirectionAdapters.PlayerWalk(source)!;
+        True(fresh.Pointer != walk.Pointer && Gsd2NpcDirectionAdapters.EightWay(fresh));
+        UnityEngine.Object.Destroy(fresh);
+        var again = Gsd2NpcDirectionAdapters.PlayerWalk(source)!;
+        True(again.Pointer != fresh.Pointer && Gsd2NpcDirectionAdapters.EightWay(again));
+        Ptr(again, Gsd2NpcDirectionAdapters.PlayerWalk(source));
     }
     private static void EightWay()
     {

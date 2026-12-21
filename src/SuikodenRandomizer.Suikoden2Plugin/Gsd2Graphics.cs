@@ -36,6 +36,15 @@ internal static partial class Gsd2Graphics
     // Retain each source and each detached projection once across campaign loads.
     private static readonly Dictionary<IntPtr, GSD2.P_GRAPH_DATA> LeasedGraphs = new();
     private static readonly Dictionary<(IntPtr Canonical, IntPtr Donor, IntPtr Walk), GSD2.P_GRAPH_DATA> CachedProxies = new();
+    private static bool _reportedHeroBanks;
+
+    // IL2CPP wrappers and their Pointer survive a Unity scene unload. Use
+    // Unity's native lifetime test, the same gate as ESyuOpdAdrSet.
+    private static bool Live(UnityEngine.Object? asset) =>
+        asset is not null && asset.Pointer != IntPtr.Zero && asset;
+
+    private static bool LiveField(GSD2.P_GRAPH_DATA? graph) =>
+        Live(graph) && Live(graph!.field_data?.opd_data);
 
     internal static bool IsReady => _ready && ReferenceEquals(_session, Gsd2Runtime.Current)
         && _session?.TablesReady == true && ReferenceEquals(_preparedMap, _session.Assignments);
@@ -74,7 +83,11 @@ internal static partial class Gsd2Graphics
             if (!ReferenceEquals(_session, runtime)) { Reset(); _session = runtime; _started = Time.realtimeSinceStartup; }
             // Both roster implementations publish a new immutable dictionary when assignments change.
             var map = runtime.Assignments;
-            if (_ready && ReferenceEquals(map, _preparedMap)) { PrepareNpcAdapters(); RefreshResidents(); return; }
+            if (_ready && ReferenceEquals(map, _preparedMap)
+                && (!Proxies.TryGetValue(1, out var lead) || LiveField(lead)))
+            {
+                PrepareNpcAdapters(); RefreshResidents(); return;
+            }
             var assignments = map.Where(pair => pair.Key != pair.Value).ToArray();
             if (!ReferenceEquals(map, _requestedMap))
             {
@@ -90,7 +103,13 @@ internal static partial class Gsd2Graphics
             IncludeStoryGraphs(required);
             foreach (int id in required.OrderBy(id => id))
             {
-                if (Originals.ContainsKey(id) || Loading.ContainsKey(id)) continue;
+                if (Originals.TryGetValue(id, out var original))
+                {
+                    if (LiveField(original)) continue;
+                    Originals.Remove(id);
+                    _started = Time.realtimeSinceStartup;
+                }
+                if (Loading.ContainsKey(id)) continue;
                 if (Loading.Count >= 4) break;
                 StartLoad(id, runtime);
             }
@@ -103,6 +122,7 @@ internal static partial class Gsd2Graphics
             PrepareNpcAdapters();
             // Validate and allocate the complete next projection before publishing it.
             var next = new Dictionary<int, GSD2.P_GRAPH_DATA>();
+            int expired = 0;
             foreach (var assignment in assignments)
             {
                 var canonical = Originals[assignment.Key];
@@ -111,10 +131,15 @@ internal static partial class Gsd2Graphics
                 if (assignment.Key == 1 && runtime.Profile is { Mode: "Shuffle", IncludesProtagonist: true })
                     walk = Gsd2NpcDirectionAdapters.PlayerWalk(walk) ?? walk;
                 var sources = (canonical.Pointer, donor.Pointer, walk.Pointer);
-                if (!CachedProxies.TryGetValue(sources, out var proxy))
+                if (!CachedProxies.TryGetValue(sources, out var proxy) || !LiveField(proxy))
                 {
+                    if (proxy is not null)
+                    {
+                        expired++;
+                        if (!Live(proxy)) ProxyOriginals.Remove(proxy.Pointer);
+                    }
                     proxy = CreateProxy(canonical, donor, walk);
-                    CachedProxies.Add(sources, proxy);
+                    CachedProxies[sources] = proxy;
                 }
                 next.Add(assignment.Key, proxy);
             }
@@ -123,7 +148,7 @@ internal static partial class Gsd2Graphics
             _preparedMap = map;
             RefreshResidents();
             _ready = true;
-            runtime.Trace("GSD2 graphics ready: " + Proxies.Count + " detached canonical graph proxies; original loader caches preserved.");
+            runtime.Trace("GSD2 graphics ready: " + Proxies.Count + " detached canonical graph proxies; original loader caches preserved. Rebuilt expired=" + expired);
         }
         catch (Exception error) { _ready = false; runtime.Fail("Suikoden II avatar graphics preparation failed: " + error.Message); }
     }
@@ -157,7 +182,7 @@ internal static partial class Gsd2Graphics
 
     private static void Remember(int id, GSD2.P_GRAPH_DATA asset)
     {
-        if (asset is null || asset.Pointer == IntPtr.Zero || asset.chara_id != id || ProxyOriginals.ContainsKey(asset.Pointer))
+        if (!LiveField(asset) || asset.chara_id != id || ProxyOriginals.ContainsKey(asset.Pointer))
             throw new InvalidOperationException("Loader returned an incorrect or projected character identity " + id + ".");
         if (Originals.TryGetValue(id, out var previous) && previous.Pointer == asset.Pointer) return;
         if (asset.battle_data?.opd_data is null || asset.field_data?.opd_data is null
@@ -210,6 +235,13 @@ internal static partial class Gsd2Graphics
         if (!isRole || !IsReady || runtime.MapDisplayId(canonical) == canonical) return original;
         if (!Proxies.TryGetValue(canonical, out var proxy))
             throw new InvalidOperationException("An admitted avatar has no prepared canonical graph proxy.");
+        if (!LiveField(proxy))
+        {
+            // A native loader callback can arrive before the next frame tick.
+            _ready = false;
+            Tick();
+            if (!IsReady || !Proxies.TryGetValue(canonical, out proxy) || !LiveField(proxy)) return original;
+        }
         if (proxy.chara_id != canonical) throw new InvalidOperationException("Avatar graph lost its canonical character ID.");
         return proxy;
     }
@@ -238,7 +270,28 @@ internal static partial class Gsd2Graphics
             })) ?? throw new InvalidOperationException("Could not bridge the native graphics callback.");
     }
 
-    private static void RefreshResidents()
+    // A scene can retire the clone between the ready tick and the native
+    // bank copy. Repair the resident before native code samples it.
+    internal static bool PrepareHeroBanks()
+    {
+        if (!IsReady || LoadingRaw || _session?.Profile is not { Mode: "Shuffle", IncludesProtagonist: true }
+            || !Proxies.TryGetValue(1, out var lead)) return false;
+        if (!LiveField(lead)) Tick();
+        if (!IsReady || !Proxies.TryGetValue(1, out lead) || !LiveField(lead)) return false;
+        RefreshResidents(heroOnly: true);
+        return !_reportedHeroBanks;
+    }
+
+    internal static void ReportHeroBanks(GSD2.MACHICON map)
+    {
+        if (_reportedHeroBanks || !IsReady || map.syuopd is not { Length: >= 5 } banks) return;
+        _reportedHeroBanks = true;
+        int live = 0;
+        for (int i = 0; i < 5; i++) if (Live(banks[i])) live++;
+        _session!.Trace($"GSD2 lead field setup: live banks={live}/5, projected walk={banks[0]?.Pointer == ProjectedHeroWalk()?.Pointer}.");
+    }
+
+    private static void RefreshResidents(bool heroOnly = false)
     {
         if (Gsd2Runtime.Current?.OwnsExecution != true) return;
         var residents = GSD2.OldSrcBase.game_work?.party_data?._cha_gra_adrs_graphdata;
@@ -246,7 +299,7 @@ internal static partial class Gsd2Graphics
         for (int slot = 0; slot < residents.Count; slot++)
         {
             var graph = residents[slot];
-            if (graph is null) continue;
+            if (graph is null || (heroOnly && graph.chara_id != 1)) continue;
             if (Proxies.TryGetValue(graph.chara_id, out var proxy)) residents[slot] = proxy;
             else if (ProxyOriginals.ContainsKey(graph.Pointer) && Originals.TryGetValue(graph.chara_id, out var original)) residents[slot] = original;
         }
@@ -260,7 +313,7 @@ internal static partial class Gsd2Graphics
             for (int slot = 0; slot < residents.Count; slot++)
             {
                 var graph = residents[slot];
-                if (graph is not null && ProxyOriginals.TryGetValue(graph.Pointer, out var original))
+                if (graph is not null && ProxyOriginals.TryGetValue(graph.Pointer, out var original) && LiveField(original))
                     residents[slot] = original;
             }
         Suspend();
@@ -271,6 +324,7 @@ internal static partial class Gsd2Graphics
     internal static void Suspend()
     {
         _generation++;
+        _reportedHeroBanks = false;
         _ready = false;
         Proxies.Clear(); Originals.Clear(); Loading.Clear(); NpcAdapterRetries.Clear();
         _session = null; _preparedMap = null; _requestedMap = null; _npcDonors = Array.Empty<int>(); _started = 0;
@@ -325,7 +379,8 @@ internal static partial class Gsd2Graphics
         try
         {
             allocated = UnityEngine.Object.Instantiate(basis.Cast<UnityEngine.Object>());
-            if (allocated is null) throw new InvalidOperationException("Unity did not clone the character graph.");
+            if (allocated is null || !Live(allocated) || !Live(walk))
+                throw new InvalidOperationException("Unity did not provide a live character graph and walk bank.");
             var proxy = allocated.Cast<GSD2.P_GRAPH_DATA>();
             if (proxy.Pointer == canonical.Pointer || proxy.Pointer == donor.Pointer || proxy.Pointer == IntPtr.Zero)
                 throw new InvalidOperationException("Character graph clone aliases an original.");
@@ -369,6 +424,19 @@ internal static partial class Gsd2Graphics
             data2 = source.data2,
             data3 = source.data3
         };
+    }
+}
+
+[HarmonyPatch(typeof(GSD2.MACHICON), nameof(GSD2.MACHICON.ESyuOpdAdrSet))]
+internal static class Gsd2HeroBankSetupPatch
+{
+    [HarmonyPrefix]
+    internal static void Prefix(out bool __state) => __state = Gsd2Graphics.PrepareHeroBanks();
+
+    [HarmonyPostfix]
+    internal static void Postfix(GSD2.MACHICON __instance, bool __state)
+    {
+        if (__state) Gsd2Graphics.ReportHeroBanks(__instance);
     }
 }
 

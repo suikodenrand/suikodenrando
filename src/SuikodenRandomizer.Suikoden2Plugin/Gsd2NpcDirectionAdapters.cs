@@ -251,7 +251,8 @@ internal static class Gsd2NpcDirectionAdapters
     // keeps that pair until the host next projects the player's graph.
     internal static void EnableAtlasTiming() => _atlasTiming = true;
 
-    private static bool Ready(Player p) => p.Source.atlas is { } atlas && atlas.Pointer != IntPtr.Zero
+    private static bool Ready(Player p) => p.Source && p.Walk && p.Run
+        && p.Source.atlas is { } atlas && atlas.Pointer != IntPtr.Zero
         && p.Walk.atlas?.Pointer == atlas.Pointer && p.Run.atlas?.Pointer == atlas.Pointer
         && p.Walk.normal_atlas?.Pointer == p.Source.normal_atlas?.Pointer
         && p.Run.normal_atlas?.Pointer == p.Source.normal_atlas?.Pointer
@@ -266,10 +267,11 @@ internal static class Gsd2NpcDirectionAdapters
 
     internal static global::OPD_DATA? PlayerWalk(global::OPD_DATA source)
     {
-        if (source.Pointer == IntPtr.Zero || IsVerified(source) || DashPointers.Contains(source.Pointer)
+        if (source.Pointer == IntPtr.Zero || !source || IsVerified(source) || DashPointers.Contains(source.Pointer)
             || Players.ContainsKey(source.Pointer)) return null;
         bool atlasTiming = _atlasTiming;
-        if (BySource.TryGetValue(source.Pointer, out var cached) && cached.AtlasTiming == atlasTiming)
+        if (BySource.TryGetValue(source.Pointer, out var cached) && cached.AtlasTiming == atlasTiming
+            && cached.Walk && cached.Run)
             return Ready(cached) ? cached.Walk : null;
         global::OPD_DATA? walk = null, run = null;
         try

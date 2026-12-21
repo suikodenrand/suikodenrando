@@ -100,6 +100,7 @@ namespace UnityEngine
     {
         public HideFlags hideFlags;
         public static readonly HashSet<IntPtr> Destroyed = new();
+        public static implicit operator bool(Object? value) => value is not null && !Destroyed.Contains(value.Pointer);
         public static Action<Object>? BeforeDestroy;
         public static void Destroy(Object value)
         {
