@@ -14,6 +14,21 @@ public class PM_DATA : NativeObject
 public sealed class BattlePlayerCharacter : PM_DATA
 {
     public int PlayerCalcMagic() => 0;
+    public int PlayerGetMagicAisyo(int attribute)
+    {
+        var grades = OldSrcBase.game_work.chara_data.c_kotei_dat[chara_id].mon_zoku_aisyo;
+        int pair = grades[(attribute - 1) / 2];
+        return (attribute & 1) == 1 ? pair >> 4 : pair & 15;
+    }
+    public int CalcMagicDamageAtrbHosei(int attribute, int power) =>
+        PlayerGetMagicAisyo(attribute) switch
+        {
+            1 => power * 140 / 100,
+            2 or 5 => power * 120 / 100,
+            3 => power,
+            4 => power * 80 / 100,
+            _ => 0
+        };
 }
 
 public sealed class BATTLE_WORK : NativeObject

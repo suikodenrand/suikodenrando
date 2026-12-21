@@ -52,6 +52,8 @@ internal static partial class Program
             var current = Field<SettingsWorkspace>(settings, "_workspace");
             Check(current.Campaign?.Root == profile.Root && !Full().Checked && Full().Enabled &&
                 !current.GetBoolean(EquipmentLockOptions.SettingId), "An old opt-out was changed.");
+            Check((Full().AccessibleDescription?.Contains("zero affinity gives 100% spell power", StringComparison.Ordinal) == true)
+                == (profile.Game == 2), "The unlock should describe the affinity change only in Suikoden II.");
             Full().Checked = true;
             string key = $"s{profile.Game}.story.PermanentRosterLosses";
             // The temporary installation deliberately has no weapon plug-in.

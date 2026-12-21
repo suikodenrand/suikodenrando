@@ -76,7 +76,7 @@ internal static class S2OrbEligibility
     [HarmonyFinalizer]
     internal static void Restore(S2EquipmentMenuLocks.State __state) => S2EquipmentMenuLocks.Restore(__state);
 
-    // Do not rewrite the character table or elemental damage multipliers.
+    // Keep the character table intact. S2RuneAffinity handles zero grades in battle.
     // The Rune Sage asks once for each slot and again for the actual orb.
     [HarmonyPostfix]
     internal static void Postfix(GSD2.UNI_DATA? __0, int __1, int __2, int __3, ref int __result)

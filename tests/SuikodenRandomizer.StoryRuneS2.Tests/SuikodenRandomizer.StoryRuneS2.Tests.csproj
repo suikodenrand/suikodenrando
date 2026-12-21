@@ -6,6 +6,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="AffinityChecks.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/S2RuneAffinity.cs" Link="S2RuneAffinity.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Suikoden2Plugin/Gsd2EquipmentRules.cs" Link="Gsd2EquipmentRules.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Suikoden2/Gsd2CharacterCatalog.cs" Link="Gsd2CharacterCatalog.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRunes/S2BattlePages.cs" Link="S2BattlePages.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/StoryRunes/S2BattleStoryRune.cs" Link="S2BattleStoryRune.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Suikoden2Plugin/Gsd2NativeData.cs" Link="Gsd2NativeData.cs" />

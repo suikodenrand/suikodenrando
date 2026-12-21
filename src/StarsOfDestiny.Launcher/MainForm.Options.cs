@@ -112,7 +112,12 @@ internal sealed partial class MainForm
         var settings = SettingsGrid(1, (GameId == "s1" ? 3 : 2) + (shuffle ? 1 : 0));
         settings.Controls.Add(CompactCheck(EquipmentLockOptions.SettingId, "Unlock character equipment and runes"));
         if (shuffle)
-            settings.Controls.Add(CompactCheck(EquipmentLockOptions.UnrestrictedId, "Unlock all gear and rune slots"));
+        {
+            var unlock = CompactCheck(EquipmentLockOptions.UnrestrictedId, "Unlock all gear and rune slots");
+            if (GameId == "s2")
+                unlock.AccessibleDescription += " In battle, zero affinity gives 100% spell power. Other affinities keep their usual effects.";
+            settings.Controls.Add(unlock);
+        }
         if (GameId == "s1")
             settings.Controls.Add(CompactCheck(S1ShopEquipmentOptions.SettingId, "Buy and equip gear directly in shops"));
         settings.Controls.Add(SettingsNote(shuffle

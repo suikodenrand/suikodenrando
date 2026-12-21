@@ -341,6 +341,10 @@ Require("Shuffle can opt into expanded equipment and ordinary rune eligibility t
     && Hooks(unifiedNamespace, "GSD2", "S2ArmorSlots", "G2_SYS", "G2_CharaEquip_seigen")
     && Hooks(unifiedNamespace, "GSD2", "S2Wearability", "G2_SYS", "G2_bogu_seigen")
     && Hooks(unifiedNamespace, "GSD2", "S2OrbEligibility", "G2_SYS", "G2_embl_seigen"));
+Require("The Suikoden II battle affinity override checks the full unlock and reads the current native grade",
+    Hooks(unifiedNamespace, "GSD2", "S2RuneAffinity", "BattlePlayerCharacter", "CalcMagicDamageAtrbHosei")
+    && Calls(unifiedNamespace + ".S2RuneAffinity.Postfix", s2Namespace + ".Gsd2EquipmentRules", "get_Unrestricted")
+    && Calls(unifiedNamespace + ".S2RuneAffinity.Postfix", "BattlePlayerCharacter", "PlayerGetMagicAisyo"));
 Require("Suikoden II blacksmith removal and attachment share the scoped weapon lock",
     Calls(unifiedNamespace + ".S2EquipmentMenuLocks.Prefix", unifiedNamespace + ".S2EquipmentMenuLocks", "OpenWeapon")
     && Calls(unifiedNamespace + ".S2OrbEligibility.Prefix", unifiedNamespace + ".S2EquipmentMenuLocks", "OpenWeapon")
@@ -682,7 +686,7 @@ var expectedDialoguePatches = dialogueGroups.Values.SelectMany(names => names)
 var expectedSaveMenuPatches = new[] { unifiedNamespace + ".SaveSeedMenuInitPatch", unifiedNamespace + ".SaveSeedMenuRowPatch" };
 var expectedEquipmentPatches = new[] { "S1EquipmentMenuLocks", "S1RuneMenuLocks", "S1RuneRemovalLock", "S2EquipmentMenuLocks",
     "S1Wearability", "S1ShieldSlots", "S1OrbEligibility", "S2ArmorSlots", "S2Wearability", "S2OrbEligibility",
-    "S1ShopEquipmentPicker", "S1ShopEquipmentReset" }
+    "S2RuneAffinity", "S1ShopEquipmentPicker", "S1ShopEquipmentReset" }
     .Select(name => unifiedNamespace + "." + name);
 var expectedRunePatches = new[] { "S1BattleStoryMenu", "S1BattleStoryMagic", "S1BattleStoryReset",
     "S1BattleStoryCommands", "S1RuneMasterParty", "S1PassiveEffects", "S1PassiveEffects+Speed",

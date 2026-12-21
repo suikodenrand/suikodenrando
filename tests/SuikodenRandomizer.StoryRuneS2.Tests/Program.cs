@@ -66,11 +66,11 @@ void Choose()
     }
     finally { Page.Menu.Finalizer(state); }
 }
-void Queue(sbyte index = 2)
+void Queue(sbyte index = 2, sbyte spell = 0)
 {
     hero.c_koudou = 2;
     hero.c_monsyo = index;
-    hero.c_item = 0;
+    hero.c_item = spell;
     var menu = Start(Spells);
     try { Page.Targeting.Postfix(manager, 1); }
     finally { Page.Menu.Finalizer(menu); }
@@ -289,4 +289,28 @@ work.c_varia_dat[1] = original;
 Untouched("The save roster changed.");
 Check(roster.BarrierWrites == 0 && work.c_varia_dat.BarrierWrites > 0 && work.c_varia_dat.BarrierWrites % 2 == 0,
     "Battle references were not restored in pairs.");
+
+// Reproduce the recorded loadout through command selection, targeting and resolution.
+original.mon_eqp[0] = 8;
+original.mon_eqp[2] = 65;
+rune = 2;
+manager.Available = id => (byte)(id is 8 or 13 or 2 ? 1 : 0);
+AffinityChecks.Run(hero, guest, Check, (id, spell, resolve) =>
+{
+    Choose();
+    sbyte slot = id switch { 8 => 0, 13 => 1, 2 => 2, _ => throw new ArgumentException() };
+    for (int i = 0; i < slot; i++) Step(1, false);
+    Check(window.selected_monsyo == slot, "The recorded spell was not selected.");
+    Queue(slot, spell);
+    Page.Resolve.Prefix(hero, out var cast);
+    try
+    {
+        Check(work.c_varia_dat[1].mon_eqp[hero.c_monsyo] == id && hero.c_item == spell,
+            "The spell or the casting rune changed.");
+        resolve();
+    }
+    finally { Page.Resolve.Finalizer(cast); }
+    Check(work.c_varia_dat[1] == original && roster[1].mon_eqp.SequenceEqual(new byte[] { 8, 13, 65 }),
+        "Affinity resolution changed the roster or the story rune.");
+});
 Console.WriteLine($"{checks} S2 Story Rune battle checks passed (managed double).");
