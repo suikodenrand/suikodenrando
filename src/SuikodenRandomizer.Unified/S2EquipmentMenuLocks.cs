@@ -1,6 +1,8 @@
 extern alias GSD2;
 
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using SuikodenRandomizer.Core.Suikoden2;
 using SuikodenRandomizer.Suikoden2Plugin;
 
 namespace SuikodenRandomizer.Unified;
@@ -8,6 +10,26 @@ namespace SuikodenRandomizer.Unified;
 [HarmonyPatch(typeof(GSD2.G2_SYS), nameof(GSD2.G2_SYS.G2_eqp_chk))]
 internal static class S2EquipmentMenuLocks
 {
+    internal readonly record struct State(GSD2.C_KOTEI_DAT? Definition, Il2CppStructArray<byte>? Weapon, byte Lock);
+    private const byte FixedWeaponRune = 0x40;
+
+    // Both the blacksmith's removal check (place 9) and its attachment
+    // check (place 10) read this flag independently. Leave the weapon
+    // identity, level, rune and every other flag to the game.
+    internal static State OpenWeapon(int role)
+    {
+        var game = GSD2.OldSrcBase.game_work;
+        if (!Gsd2EquipmentRules.Unrestricted || !Gsd2CharacterCatalog.IsStoryRole(role) ||
+            game?.arms_data is not { } weapons || role >= weapons.Count ||
+            weapons[role] is not { info: { Count: >= 2 } flags } weapon || (flags[0] & FixedWeaponRune) == 0 ||
+            game.chara_data?.c_varia_dat is not { } roster || role >= roster.Count || roster[role] is not { } actor ||
+            (actor.buki_mon != 0 && !Gsd2EquipmentRules.IsWeaponRune(actor.buki_mon)) ||
+            Gsd2EquipmentRules.IsStoryRune(weapon.mon_no)) return default;
+        byte original = flags[0];
+        flags[0] = (byte)(original & ~FixedWeaponRune);
+        return new(null, flags, original);
+    }
+
     internal static byte RemovableMask(int role, int place, byte locks)
     {
         // Places 0–2 are armor. The top two bits encode the number of locked
@@ -22,10 +44,10 @@ internal static class S2EquipmentMenuLocks
     }
 
     [HarmonyPrefix]
-    internal static void Prefix(int __0, int __1, out (GSD2.C_KOTEI_DAT? Definition, byte Lock) __state)
+    internal static void Prefix(int __0, int __1, out State __state)
     {
-        __state = default;
-        if (__0 < 0 || (uint)__1 > 8) return;
+        __state = __1 == 9 ? OpenWeapon(__0) : default;
+        if (__0 < 0 || (uint)__1 > 8 || Gsd2EquipmentRules.Unrestricted && !Gsd2CharacterCatalog.IsStoryRole(__0)) return;
         var roster = GSD2.OldSrcBase.game_work?.chara_data?.c_kotei_dat;
         if (roster is null || (uint)__0 >= (uint)roster.Count || roster[__0] is not { } definition) return;
         byte locks = definition.soubi_henkou;
@@ -42,15 +64,17 @@ internal static class S2EquipmentMenuLocks
             else if (Gsd2EquipmentRules.Unrestricted) temporary = (byte)(locks & ~bit);
         }
         if (temporary == locks) return;
-        __state = (definition, locks);
+        __state = new(definition, null, locks);
         definition.soubi_henkou = temporary;
     }
 
     [HarmonyFinalizer]
-    internal static void Restore((GSD2.C_KOTEI_DAT? Definition, byte Lock) __state)
+    internal static void Restore(State __state)
     {
         // This native check only reads the fixed character data. Its other
         // branches still run, including story eligibility and unavailable slots.
         if (__state.Definition is { } definition) definition.soubi_henkou = __state.Lock;
+        if (__state.Weapon is { } flags && flags[0] == (__state.Lock & ~FixedWeaponRune))
+            flags[0] = __state.Lock;
     }
 }

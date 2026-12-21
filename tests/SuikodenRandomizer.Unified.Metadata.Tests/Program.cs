@@ -341,6 +341,11 @@ Require("Shuffle can opt into expanded equipment and ordinary rune eligibility t
     && Hooks(unifiedNamespace, "GSD2", "S2ArmorSlots", "G2_SYS", "G2_CharaEquip_seigen")
     && Hooks(unifiedNamespace, "GSD2", "S2Wearability", "G2_SYS", "G2_bogu_seigen")
     && Hooks(unifiedNamespace, "GSD2", "S2OrbEligibility", "G2_SYS", "G2_embl_seigen"));
+Require("Suikoden II blacksmith removal and attachment share the scoped weapon lock",
+    Calls(unifiedNamespace + ".S2EquipmentMenuLocks.Prefix", unifiedNamespace + ".S2EquipmentMenuLocks", "OpenWeapon")
+    && Calls(unifiedNamespace + ".S2OrbEligibility.Prefix", unifiedNamespace + ".S2EquipmentMenuLocks", "OpenWeapon")
+    && Calls(unifiedNamespace + ".S2OrbEligibility.Restore", unifiedNamespace + ".S2EquipmentMenuLocks", "Restore")
+    && Calls(unifiedNamespace + ".S2EquipmentMenuLocks.OpenWeapon", s2Namespace + ".Gsd2EquipmentRules", "get_Unrestricted"));
 bool HooksDiscoveryField(string patch, string method) => HooksDiscovery(patch, "Fmain_c", method);
 foreach (var (facade, runtime) in new[] {
     (s1Namespace + ".AvatarPlugin", s1Namespace + ".AvatarRuntime"),

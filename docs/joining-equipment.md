@@ -87,7 +87,8 @@ In **Quality of Life → Equipment and runes**, **Unlock character equipment and
 For Shuffle in either game, **Unlock all gear and rune slots** also removes class, level and affinity requirements. It starts off and includes the first option even if that box is clear. Enable it for the game you want and choose **Apply settings**. It works with existing saves and personal presets, including Permanent Death. It does not change your seed or reroll heroes you have already recruited.
 
 - Heroes can equip armor in matching slots, including shields. Suikoden II keeps its limits on boots and gloves. Your recruit can keep matching gear that their shuffled class would normally reject.
-- Ordinary rune slots can accept runes regardless of a hero's level or elemental affinity. This changes who can equip a rune. Spell strength, charges, shop prices and inventory space follow the usual rules. Weapon-only runes still belong on weapons.
+- Ordinary rune slots can accept runes regardless of a hero's level or elemental affinity. Spell strength, charges, shop prices and inventory space follow the usual rules.
+- In Suikoden II the blacksmith can remove a fixed ordinary weapon rune or attach a compatible replacement. Weapon-only runes still belong on weapons.
 - Soul Eater, Bright Shield and Black Sword remain protected. Riou's extra slot alongside Bright Shield still supports spell runes. His ordinary head and left-hand slots are available for other body runes.
 - Switching the option off restores the usual eligibility checks the next time you launch the game. It does not undo equipment changes you have saved.
 

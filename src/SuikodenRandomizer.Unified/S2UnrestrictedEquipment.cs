@@ -1,6 +1,7 @@
 extern alias GSD2;
 
 using HarmonyLib;
+using SuikodenRandomizer.Core.Suikoden2;
 using SuikodenRandomizer.Suikoden2Plugin;
 
 namespace SuikodenRandomizer.Unified;
@@ -13,7 +14,7 @@ internal static class S2ArmorSlots
     internal static GSD2.C_VARIA_DAT? Wearer(int role)
     {
         var roster = GSD2.OldSrcBase.game_work?.chara_data;
-        return role > 0 && roster?.c_varia_dat is { } actors && role < actors.Count &&
+        return Gsd2CharacterCatalog.IsStoryRole(role) && roster?.c_varia_dat is { } actors && role < actors.Count &&
             roster.c_kotei_dat is { } definitions && role < definitions.Count &&
             definitions[role] != null ? actors[role] : null;
     }
@@ -64,6 +65,17 @@ internal static class S2Wearability
 [HarmonyPatch(typeof(GSD2.G2_SYS), nameof(GSD2.G2_SYS.G2_embl_seigen))]
 internal static class S2OrbEligibility
 {
+    [HarmonyPrefix]
+    internal static void Prefix(GSD2.UNI_DATA? __0, int __1, int __2, int __3, out S2EquipmentMenuLocks.State __state)
+    {
+        __state = __3 == 10 && Gsd2EquipmentRules.IsWeaponRune(__2) &&
+            __0?.embl_data?.info is { Count: >= 2 } info && (info[1] & 4) != 0
+            ? S2EquipmentMenuLocks.OpenWeapon(__1) : default;
+    }
+
+    [HarmonyFinalizer]
+    internal static void Restore(S2EquipmentMenuLocks.State __state) => S2EquipmentMenuLocks.Restore(__state);
+
     // Do not rewrite the character table or elemental damage multipliers.
     // The Rune Sage asks once for each slot and again for the actual orb.
     [HarmonyPostfix]

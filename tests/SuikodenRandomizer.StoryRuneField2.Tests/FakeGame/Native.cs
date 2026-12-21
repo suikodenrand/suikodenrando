@@ -33,6 +33,7 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 public sealed class C_VARIA_DAT
 {
     public IntPtr Pointer = 12;
+    public byte buki_mon;
     public Il2CppStructArray<byte> mon_eqp = new([5, 13, 7]);
     public List<PARTY_ITEM> item_eqp = [new(), new(), new()];
 }
@@ -56,6 +57,11 @@ public sealed class PARTY_DATA
     public IntPtr Pointer = 53;
 }
 public sealed class C_KOTEI_DAT { public byte soubi_henkou; }
+public sealed class ARMS_DATA
+{
+    public Il2CppStructArray<byte> info = new([0, 0]);
+    public byte mon_no;
+}
 public sealed class CHARA_DATA
 {
     public List<C_VARIA_DAT> c_varia_dat = [new(), new()];
@@ -65,6 +71,7 @@ public sealed class BOGU_DATA { public List<byte> info = [0, 0]; }
 public sealed class UNI_DATA { public BOGU_DATA? bogu_data; public EMBL_DATA? embl_data; }
 public sealed class GAME_WORK
 {
+    public List<ARMS_DATA> arms_data = [];
     public OVIT_DATA ovit_data = new();
     public CHARA_DATA chara_data = new();
     public PARTY_DATA party_data = new();

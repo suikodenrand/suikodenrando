@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using SuikodenRandomizer.Suikoden2Plugin;
 using SuikodenRandomizer.Unified;
 using static SuikodenRandomizer.Unified.S2RuneMaster;
 
@@ -297,6 +298,45 @@ Check(Wear(2, 6, 0x18, true) == -1 && Wear(2, 4, 0x18, true) == 0 && Wear(2, 6, 
     "Optimize must use the active armor table when no catalog argument is supplied.");
 ordinary.item_eqp[1].use_cnt = 1;
 Check(Wear(2, 6, 0x18) == 0 && Wear(0, 1, 1) == -1, "A supply counted as armor or an empty actor was admitted.");
+
+// The two blacksmith screens query the same weapon flag with different slot indices.
+var arms = OldSrcBase.game_work.arms_data;
+arms.AddRange([new(), new(), new() { info = new([0x59, 9]) }]);
+var flag = arms[2].info;
+ordinary.buki_mon = 99;
+var replacement = new UNI_DATA { embl_data = new() { info = [0, 7] } };
+S2EquipmentMenuLocks.Prefix(2, 9, out var fixedWeapon);
+Check(flag[0] == 0x59, "The limited option opened a weapon.");
+S2EquipmentMenuLocks.Restore(fixedWeapon);
+Gsd2EquipmentRules.Unrestricted = true;
+try
+{
+    S2EquipmentMenuLocks.Prefix(2, 9, out var removal);
+    Check(flag[0] == 0x19 && flag[1] == 9 && ordinary.buki_mon == 99, "Weapon removal changed the item or weapon type.");
+    S2OrbEligibility.Prefix(replacement, 2, 99, 10, out var nested);
+    S2OrbEligibility.Restore(nested);
+    Check(flag[0] == 0x19, "Nested weapon check closed the outer transaction.");
+    S2EquipmentMenuLocks.Restore(removal);
+    Check(flag[0] == 0x59, "The weapon stayed unlocked between transactions.");
+    S2OrbEligibility.Prefix(replacement, 2, 99, 10, out var change);
+    Check(flag[0] == 0x19, "The weapon remained locked during attachment.");
+    S2OrbEligibility.Restore(change);
+    foreach (int unsupported in new[] { 0, 11, 13, 14, 15, 45, 104, 255 })
+    {
+        S2OrbEligibility.Prefix(replacement, 2, unsupported, 10, out var denied);
+        Check(flag[0] == 0x59, "A story, body or unused orb opened the weapon slot.");
+        S2OrbEligibility.Restore(denied);
+    }
+    ordinary.buki_mon = 11;
+    S2EquipmentMenuLocks.Prefix(2, 9, out var protectedWeapon);
+    Check(flag[0] == 0x59, "A nonstandard weapon carrying a story rune was unlocked.");
+    S2EquipmentMenuLocks.Restore(protectedWeapon);
+}
+finally
+{
+    Gsd2EquipmentRules.Unrestricted = false;
+    arms.Clear();
+}
 G2_SYS.SlotCheck = null;
 data.c_varia_dat.RemoveAt(2);
 data.c_kotei_dat.RemoveAt(2);

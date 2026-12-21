@@ -38,9 +38,19 @@ internal static class GearCatalogChecks
                 magic_no = new(Read(e, "magic_no"))
             }).ToList();
             var party = work.chara_data;
-            party.c_varia_dat = original.EnumerateArray().Select(c => new C_VARIA_DAT { mon_eqp = new(Read(c, "mon_eqp")) }).ToList();
+            party.c_varia_dat = original.EnumerateArray().Select(c => new C_VARIA_DAT
+            {
+                mon_eqp = new(Read(c, "mon_eqp")),
+                buki_mon = c.GetProperty("buki_mon").GetByte()
+            }).ToList();
+            work.arms_data = game.GetProperty("arms_data").EnumerateArray().Select(w => new ARMS_DATA
+            {
+                info = new(Read(w, "info")),
+                mon_no = w.GetProperty("mon_no").GetByte()
+            }).ToList();
             party.c_kotei_dat = definitions.EnumerateArray().Select(c => new C_KOTEI_DAT { soubi_henkou = c.GetProperty("soubi_henkou").GetByte() }).ToList();
-            if (party.c_varia_dat.Count != 85 || table.bogu_data.Count != 105 || table.embl_data.Count != 112)
+            if (party.c_varia_dat.Count != 85 || work.arms_data.Count != 84 ||
+                table.bogu_data.Count != 105 || table.embl_data.Count != 112)
                 throw new Exception("Incomplete catalog.");
 
             // Model only the fixed-bit branch. Other availability checks run
@@ -68,8 +78,8 @@ internal static class GearCatalogChecks
                     if (entry.soubi_henkou != initial) throw new Exception("A temporary lock edit escaped the check.");
                 }
             };
-            int checks = 0, shields = 0, fixedRunes = 0;
-            for (int role = 1; role < party.c_varia_dat.Count; role++)
+            int checks = 0, shields = 0, fixedRunes = 0, weaponLocks = 0, fixedWeapons = 0;
+            for (int role = 1; role < work.arms_data.Count; role++)
             {
                 var worn = party.c_varia_dat[role].mon_eqp;
                 for (int slot = 1; slot <= 6; slot++)
@@ -104,10 +114,42 @@ internal static class GearCatalogChecks
                     }
                 }
                 if (!worn.SequenceEqual(Read(original[role], "mon_eqp"))) throw new Exception($"Rune changed on {role}.");
+                var bits = work.arms_data[role].info;
+                byte flags = bits[0], source = party.c_varia_dat[role].buki_mon;
+                if ((flags & 0x40) != 0)
+                {
+                    weaponLocks++;
+                    if (source > 0) fixedWeapons++;
+                }
+                Gsd2EquipmentRules.Unrestricted = false;
+                S2EquipmentMenuLocks.Prefix(role, 9, out var normal);
+                if (bits[0] != flags) throw new Exception("The standard option opened a weapon rune.");
+                S2EquipmentMenuLocks.Restore(normal);
+                Gsd2EquipmentRules.Unrestricted = true;
+                S2EquipmentMenuLocks.Prefix(role, 9, out var removal);
+                if (bits[0] != (flags & ~0x40)) throw new Exception($"Weapon removal on {role}.");
+                S2EquipmentMenuLocks.Restore(removal);
+                for (int id = 1; id < table.embl_data.Count; id++)
+                {
+                    bool compatible = id <= 10 || id is >= 92 and <= 103;
+                    var orb = new UNI_DATA { embl_data = table.embl_data[id] };
+                    S2OrbEligibility.Prefix(orb, role, id, 10, out var attach);
+                    if (bits[0] != (compatible ? flags & ~0x40 : flags)) throw new Exception($"Weapon {role}, rune {id}.");
+                    S2OrbEligibility.Restore(attach);
+                    if (bits[0] != flags || party.c_varia_dat[role].buki_mon != source)
+                        throw new Exception($"Weapon state was not restored for {role}.");
+                    checks++;
+                }
             }
-            if (shields != 84 || fixedRunes != 29) throw new Exception("Missing shield or fixed ordinary rune coverage.");
-            Console.WriteLine($"S2 shipped tables passed {checks} managed eligibility attempts on 84 rows. " +
-                $"Wooden Shield allowed on {shields}, {fixedRunes} fixed starting runes unlocked. Soul Eater and Black Sword protected.");
+            if (shields != 83 || fixedRunes != 29 || weaponLocks != 18 || fixedWeapons != 7)
+                throw new Exception("Missing shield, body or weapon rune coverage.");
+            int denied = -1;
+            S2ArmorSlots.Postfix(84, 3, ref denied);
+            S2OrbEligibility.Postfix(null, 84, 0, 7, ref denied);
+            if (denied != -1) throw new Exception("The unused roster sentinel received equipment slots.");
+            Console.WriteLine($"S2 shipped tables passed {checks} managed eligibility attempts across 83 character records. " +
+                $"Wooden Shield allowed on {shields}, {fixedRunes} fixed body runes and {fixedWeapons} starting weapon runes unlocked " +
+                $"across {weaponLocks} locked weapon slots. Soul Eater and Black Sword protected.");
         }
         finally
         {
