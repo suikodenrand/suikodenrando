@@ -23,10 +23,9 @@ internal static partial class Program
             ToranCampaign.Current = null;
             foreach (var kind in new[] { Ability.Armored, Ability.SpellResistant, Ability.Unyielding,
                 Ability.Aggressive, Ability.SecondWind, Ability.ChargedStrike, Ability.Thorns })
-            {
                 AbilityFirst(kind);
-                AbilitySecond(kind);
-            }
+            foreach (var kind in Enum.GetValues<Ability>())
+                if (kind != Ability.None) AbilitySecond(kind);
             Check(rolls == OldSrcBase.Rolls, "Variant Abilities consumed native RNG.");
         }
         finally
@@ -40,10 +39,18 @@ internal static partial class Program
 
     private static (string Seed, string Name, int Level) AbilitySeed(bool second, string bank, int row, string species, Ability kind)
     {
-        int level = kind switch { Ability.ChargedStrike => 36, Ability.Thorns => 21, Ability.Aggressive => 11, _ => 8 };
+        int level = kind switch
+        {
+            Ability.ChargedStrike => 36,
+            Ability.Thorns or Ability.Vampiric => 21,
+            Ability.Aggressive or Ability.Enraged or Ability.Protective or Ability.Vengeful or
+                Ability.Commander or Ability.Guardian or Ability.Martyr => 11,
+            _ => 8
+        };
         for (int i = 0; i < 5000; i++)
         {
             string seed = "ability-" + i;
+            if (second && ToranEncounterPlan.Variant(seed, true, bank, row, "va11_00_01") != Tier.Ordinary) continue;
             var rank = ToranEncounterPlan.Variant(seed, second, bank, row, species);
             var trait = ToranEncounterPlan.AbilityFor(true, rank, seed, second, bank, row, species, level, false, true);
             if (trait.Kind == kind) return (seed, trait.Name, level);
@@ -171,9 +178,13 @@ internal static partial class Program
         const string bank = "va11_00";
         var game = OldSrcBase.game_work = new();
         var chapter = new BattleChapter();
-        var tough = new MONSTER_DATA { id = "va11_00_00", hp = 1000, level = 74 };
+        ushort baseHp = kind switch { Ability.Armored => 64, Ability.Regenerating => 27, _ => 1000 };
+        var tough = new MONSTER_DATA { id = "va11_00_00", hp = baseHp, level = 74 };
+        // Shadow Man resists a status but takes neutral physical damage.
+        tough.taisei[0] = 3;
         var (seed, label, level) = AbilitySeed(true, bank, 9, tough.id, kind);
         var plain = new MONSTER_DATA { id = "va11_00_01", hp = 1000, level = (byte)level };
+        plain.taisei[0] = 3;
         var party = new MONSTER_PARTY_DATA
         {
             monster_kazu = 5,
@@ -219,49 +230,13 @@ internal static partial class Program
         for (int i = 1; i <= 5; i++) work.pm_data[i].position = (byte)i;
         CheckTraitCaption(true, label, foe);
         S2EliteRecovery.Postfix(manager, -1);
-        int Hit(PM_DATA source, int target, short amount, bool spell = false, bool raw = false)
-        {
-            if (source == foe && !raw) S2.EnemyAttack.Postfix(foe, target, 0, amount);
-            else if (spell) S2.Spell.Postfix(player, target, amount);
-            else if (!raw) S2.Physical.Postfix(player, target, amount);
-            S2.VariantHit.Prefix(source, target, ref amount, 0, out var state);
-            work.pm_data[target].hp -= amount;
-            S2.VariantHit.Postfix(target, state, true);
-            return amount;
-        }
-        if (kind == Ability.SecondWind)
-        {
-            foe.hp = foe.disp_hp = 600;
-            work.battle_kaisuu++;
-            S2EliteRecovery.Postfix(manager, -1);
-            S2EliteRecovery.Postfix(manager, -1);
-            Check(foe.hp == 750 && foe.disp_hp == 750 && work.pm_data[2].hp == 1500, "S2 recovery did not match the actor.");
-        }
-        else if (kind == Ability.Unyielding)
-            Check(Hit(player, 1, 1800) == 1499 && Hit(player, 1, 50) == 50 && Hit(player, 2, 1800) == 1499, "S2 Last Stand failed.");
-        else if (kind == Ability.Aggressive)
-        {
-            Check(Hit(foe, 0, 100) == 105 && Hit(foe, 0, 100, raw: true) == 100, "S2 area cap or raw hit changed.");
-            move.attack_type = 2;
-            Check(Hit(foe, 0, 100) == 100, "S2 boosted a special.");
-        }
-        else if (kind == Ability.ChargedStrike)
-        {
-            bool success = true;
-            S2.Charge.Postfix(foe, 0, move, ref success);
-            Check(!success && S2.AbilityName(1, foe.Pointer, active.monster_data[1])!.Contains("ready"), "S2 charge missing.");
-            work.battle_kaisuu++;
-            Check(Hit(foe, 0, 100) == 130 && Hit(foe, 0, 100) == 100, "S2 charge repeated.");
-        }
-        else if (kind == Ability.Thorns)
-        {
-            Hit(player, 1, 900);
-            Check(player.hp == 950 && player.disp_hp == 950, "S2 reflection limit failed.");
-        }
-        else Check(Hit(player, 1, 100, kind == Ability.SpellResistant) == (kind == Ability.Armored ? 85 : 80), "S2 damage type.");
+        CheckSecondEffects(kind, manager, work, player, foe, move);
         run.IsAdmitted = false;
-        Check(S2.AbilityName(1, foe.Pointer, active.monster_data[1]) == null && Hit(player, 2, 100) == 100, "S2 stale campaign.");
+        short amount = 100;
+        S2.Physical.Postfix(player, 2, amount);
+        S2.VariantHit.Prefix(player, 2, ref amount, 0, out var pending);
+        Check(S2.AbilityName(1, foe.Pointer, active.monster_data[1]) == null && amount == 100 && pending == null, "S2 stale campaign.");
         S2.Release();
-        Check(system.battle_data == original && tough.hp == 1000, "S2 leaked ability state.");
+        Check(system.battle_data == original && tough.hp == baseHp, "S2 leaked ability state.");
     }
 }

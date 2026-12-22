@@ -23,7 +23,7 @@ public sealed partial class MONSTER_DATA
 {
     public int name_id;
     public ushort seishitsu_flg;
-    public Il2CppStructArray<byte> aisyo = new(8), taisei = new(8);
+    public Il2CppStructArray<byte> aisyo = new(11), taisei = new(4);
 }
 
 public sealed partial class BattleManager

@@ -48,12 +48,17 @@ internal static partial class Gsd2StoryEncounters
 
     private static void Adjust(GSD2.PM_DATA actor, int delta)
     {
-        if (actor.dead_flg != 0 || actor.disp_dead_flg != 0 || actor.turn_end_dead_flg ||
-            actor.hp + delta < 1 || actor.disp_hp + delta < 1 ||
-            actor.hp + delta > actor.max_hp || actor.disp_hp + delta > actor.max_hp) return;
+        if (actor.dead_flg != 0 || actor.disp_dead_flg != 0 || actor.turn_end_dead_flg || actor.hp <= 0 ||
+            actor.disp_hp <= 0 || actor.disp_hp > actor.max_hp) return;
         short previous = actor.disp_hp;
-        actor.disp_hp = checked((short)(previous + delta));
-        try { actor.hp = checked((short)(actor.hp + delta)); }
+        int hp = actor.hp + delta;
+        // Only VariantRound heals, after the action queue clears. S2 may
+        // leave enemy disp_hp at its initial value across several rounds.
+        // Mid-action costs must preserve the pending playback difference.
+        int display = delta > 0 ? hp : previous + delta;
+        if (hp < 1 || hp > actor.max_hp || display < 1 || display > actor.max_hp) return;
+        actor.disp_hp = checked((short)display);
+        try { actor.hp = checked((short)hp); }
         catch { actor.disp_hp = previous; throw; }
     }
 
@@ -63,11 +68,7 @@ internal static partial class Gsd2StoryEncounters
         {
             if (_battle?.Abilities == null || manager.battle_work is not
                 { battle_phase_no: 4, action_top: null, action_sp: null } work) return;
-            Abilities(manager: manager)?.Boundary((slot, gain) =>
-            {
-                var actor = work.pm_data[slot];
-                if (actor.hp == actor.disp_hp) Adjust(actor, gain);
-            });
+            Abilities(manager: manager)?.Boundary((slot, gain) => Adjust(work.pm_data[slot], gain));
         }
         catch (Exception e) { Disable(e); }
     }
@@ -176,24 +177,29 @@ internal static partial class Gsd2StoryEncounters
     {
         internal readonly record struct Pending(VariantBattle Battle, VariantBattle.Impact Hit, IntPtr Work, IntPtr Actor, int Before);
 
+        // DamageSetReActionData indexes aisyo by the low nibble. The shorter
+        // taisei array describes status resistance, even for element zero.
+        private static int Affinity(GSD2.BATTLE_WORK work, int target, GSD2.PM_DATA victim, byte element)
+        {
+            if ((victim.status & 0x80) != 0) return -1;
+            if (target < work.player_kazu || (element & 0x80) != 0) return 0;
+            var monster = work.monster_data![victim.chara_id];
+            int index = element & 15;
+            return (monster.seishitsu_flg & 0x100) == 0 && monster.aisyo is { } values && index < values.Count
+                ? values[index] : -1;
+        }
+
         [HarmonyPrefix, HarmonyPriority(Priority.First)]
         internal static void Prefix(GSD2.PM_DATA __instance, int __1, ref short __2, byte __4, out Pending? __state)
         {
             __state = null;
             try
             {
-                if (__2 <= 0 || Abilities(__instance) is not { } battle ||
+                if (Abilities(__instance) is not { } battle ||
                     GSD2.BattleManager.Instance?.battle_work is not { } work || (uint)__1 >= work.pm_kazu) return;
                 var victim = work.pm_data[__1];
-                if ((victim.status & 0x80) != 0) return;
-                int resistance = 0;
-                if (__1 >= work.player_kazu && (__4 & 0x80) == 0)
-                {
-                    var monster = work.monster_data![victim.chara_id];
-                    if ((monster.seishitsu_flg & 0x100) != 0 || monster.taisei is not { } values || (__4 & 15) >= values.Count) return;
-                    resistance = values[__4 & 15];
-                }
-                var hit = battle.Prepare(__instance.chara_no, __1, __2, resistance);
+                // Prepare consumes the calculation even if the hit is blocked.
+                var hit = battle.Prepare(__instance.chara_no, __1, __2, Affinity(work, __1, victim, __4));
                 if (hit == default) return;
                 __state = new(battle, hit, work.Pointer, victim.Pointer, victim.hp);
                 __2 = checked((short)hit.Requested);
