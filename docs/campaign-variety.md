@@ -64,14 +64,14 @@ The lowest level in the original formation sets the limits, even if you shuffle 
 | Stubborn | Has a 50% chance to resist common status ailments. |
 | Regenerating | Recovers 3% of maximum HP after each of the first three rounds. |
 | Protective | Takes 25% of a hit for an ally once per battle. |
-| Vengeful | Deals up to 10% more physical damage after an ally falls. This bonus applies once. |
+| Vengeful | Deals up to 10% more physical damage after an ally falls. Further losses do not increase the bonus. |
 | Aggressive | Deals up to 10% more physical damage and takes 15% more damage. |
 
 | Elite ability | Effect |
 | --- | --- |
 | Second Wind | At half HP or less, recovers 10% of maximum HP once between rounds. |
 | Adaptive | Takes 25% less damage from repeated hits of the same type in a round. Alternate physical attacks and spells to get around it. |
-| Unyielding | Survives one otherwise lethal hit with 1 HP. |
+| Unyielding | Survives one otherwise lethal hit with 1 HP. In Suikoden II, rounding on a hit against a weakness can leave 2 HP. |
 | Commander | Allies gain an extra 10% of their defense against physical hits while the Commander lives. Multiple Commanders give the same bonus. |
 | Guardian | Takes half a hit for an ally once per round. |
 | Martyr | When defeated, restores 10% of each surviving ally’s maximum HP between rounds. |
