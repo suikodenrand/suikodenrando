@@ -10,7 +10,7 @@ namespace HarmonyLib
     public sealed class HarmonyPostfix : Attribute { }
     public sealed class HarmonyFinalizer : Attribute { }
     public sealed class HarmonyPriority(int priority) : Attribute { public int Value { get; } = priority; }
-    public static class Priority { public const int First = 800; }
+    public static class Priority { public const int First = 800, Last = 0; }
 }
 
 namespace Il2CppInterop.Runtime.InteropTypes.Arrays
@@ -159,7 +159,7 @@ public sealed class FixtureParty
     public Il2CppStructArray<int> party_cha_no = new(6);
 }
 public sealed class FixtureCharacters { public Il2CppReferenceArray<C_VARIA_DAT> c_varia_dat = new(0); }
-public sealed class C_VARIA_DAT { public byte level; public ushort now_hp; }
+public sealed partial class C_VARIA_DAT { public byte level; public ushort now_hp; }
 public static class OldSrcBase
 {
     public static Game game_work = new();
@@ -208,7 +208,7 @@ public sealed class BattleBase
     public static int get_monster_okane() => -1;
 }
 public sealed class BattleWork : BATTLE_WORK { }
-public sealed class ExitWork { public Il2CppReferenceArray<int>? exp; public int monster_okane, nokori_player_kazu; }
+public sealed partial class ExitWork { public Il2CppReferenceArray<int>? exp; public int monster_okane, nokori_player_kazu; }
 public sealed class BattleChapter : UnityEngine.Object
 {
     public void OnDestroy() { }
@@ -286,7 +286,7 @@ public sealed class MONSTER_PARTY_DATA_SO : UnityEngine.Object
 }
 public sealed class PartyData { public Il2CppReferenceArray<short> function_index = new(7); }
 
-public sealed class BattleManager
+public sealed partial class BattleManager : UnityEngine.Object
 {
     public static BattleManager? Instance;
     public BATTLE_WORK? battle_work;
@@ -339,7 +339,7 @@ public sealed class MONSTER_ATTACK_DATA
     public ushort attack, tech, attack_zokusei, attack_seishitsu;
     public int attack_func_index, attack_disp_func_index;
 }
-public sealed class MONSTER_DATA : UnityEngine.Object
+public sealed partial class MONSTER_DATA : UnityEngine.Object
 {
     public UnityEngine.Object opd_data = new();
     public string id = "";
@@ -417,7 +417,7 @@ public sealed class BootProgram
 public sealed class Global { public Village village_c = new(); }
 public sealed class Village { public MAP mapVillage = new(); }
 public sealed class MAP { public Il2CppReferenceArray<VIL_BATTLE_SO>? opd_ext_patch = new(0); }
-public sealed class ActorView
+public class ActorView : UnityEngine.Object
 {
     public ActorView? anime_xyz;
     public byte action_ukeire_flg;
@@ -427,7 +427,7 @@ public sealed class ActorView
     public ACTION_WORK action_work = new();
 }
 public sealed class ACTION_WORK { public ushort step; }
-public sealed class PM_DATA : UnityEngine.Object
+public partial class PM_DATA : UnityEngine.Object
 {
     public Il2CppStructArray<ushort> noryoku = new(8);
     public byte position;

@@ -38,6 +38,8 @@ Loading a save after returning to the title screen now refreshes missing charact
 
 In Suikoden I Shuffle, the local `s1-combat.log` records opening party stats, equipment and runes alongside enemy HP, hits and healing. Match fighters by name and role when the party order changes. The log rotates at the start of a battle after it exceeds 2 MiB.
 
+Suikoden II Shuffle automatically records regular and boss battles in `BepInEx/config/SuikodenRandomizer/s2-combat.log` inside your Shuffle profile. It includes party stats and gear, enemy stats before and after scaling, damage calculations, HP changes, healing, knockouts, XP and potch. Each enemy has its own slot, even when several share a name. The log omits your campaign seed. Once it reaches 8 MiB, the next battle moves it to `s2-combat.log.previous` and starts a new file.
+
 **Report a Bug** opens the GitHub form and selects a local ZIP marked **Sanitized** in File Explorer. The launcher filters copies of the logs and leaves the originals on your computer. Attachments and the campaign seed are optional. To include the seed, uncheck **Exclude campaign seed from ZIPs** before clicking **Report a Bug**.
 
 GitHub issues and attachments are public. Read **Privacy.txt** and review the ZIP before sharing it. Automatic filtering can miss personal details. Keep older ZIPs and raw logs private. Use **Feature requests** for suggestions.

@@ -240,7 +240,8 @@ Require("engine and feature installers share the one dispatcher", calls.Where(c 
     .Select(c => c.Caller).OrderBy(name => name, StringComparer.Ordinal)
     .SequenceEqual(new[] { unifiedNamespace + ".CharacterEquipmentLocks.InstallIfEnabled", unifiedNamespace + ".DialogueNative.Install",
         unifiedNamespace + ".S1ShopEquipment.InstallIfEnabled", unifiedNamespace + ".SaveSeedMenu.Install",
-        unifiedNamespace + ".StoryRuneSlots.InstallGame", bootstrap + ".InstallEnemyDisplay", bootstrap + ".Load", bootstrap + ".LoadEngine",
+        unifiedNamespace + ".StoryRuneSlots.InstallGame", bootstrap + ".InstallEnemyDisplay", bootstrap + ".InstallSecondCombatLog",
+        bootstrap + ".Load", bootstrap + ".LoadEngine",
         unifiedNamespace + ".UnrestrictedEquipment.Install" }));
 Require("one BepInEx component registration in the unified bootstrap",
     calls.Where(c => c.Owner == "BepInEx.Unity.IL2CPP.BasePlugin" && c.Name == "AddComponent")
@@ -775,8 +776,58 @@ Require("Rune Masters own the new slot and battles no longer depend on an invent
     Calls(slots + ".Read", unifiedNamespace + ".StoryRuneSelection", "BattleRune") &&
     !calls.Any(c => c.Caller == slots + ".Read" && c.Owner == unifiedNamespace + ".OrbInventory" && c.Name != "HasStoryRune") &&
     !types.ContainsKey(unifiedNamespace + ".StoryRuneMenu"));
-Require("declarative patches stay in exact engine namespaces or the unified allowlist", patches.All(name =>
-    PatchNamespace(name) == s1Namespace || PatchNamespace(name) == s2Namespace || expectedUnifiedPatches.Contains(name)));
+const string combatNamespace = s2Namespace + ".Combat";
+var combatTargets = new (string Patch, string Owner, string Method)[]
+{
+    ("Start", "BattleManager", "BattleCharaInit"),
+    ("Round", "BattleManager", "BattleMakeInitialize"),
+    ("Win", "BattleManager", "WinEnd"),
+    ("Nonwin", "BattleManager", "NotWinEnd"),
+    ("Store", "BattleManager", "StorePlayerData"),
+    ("Free", "BattleManager", "BattleFree"),
+    ("Destroy", "BattleChapter", "OnDestroy"),
+    ("EnemyRoll", "BattleMonsterCharacter", "CalcMonsterDamage"),
+    ("Counter", "BattleMonsterCharacter", "CalcMonsterHangekiDamage"),
+    ("PlayerRoll", "BattlePlayerCharacter", "CalcPlayerDamage"),
+    ("Spell", "BattlePlayerCharacter", "PlayerCalcMagicDamage"),
+    ("Backfire", "BattlePlayerCharacter", "PlayerCalcBouhatuDamage"),
+    ("Special", "BattlePlayerCharacter", "PlayerCalcSpcDamage"),
+    ("Combined", "BattlePlayerCharacter", "PlayerClacCombMagicDamage"),
+    ("EnemyCritical", "BattleMonsterCharacter", "MonsterCriticalCheck"),
+    ("PlayerCritical", "BattlePlayerCharacter", "PlayerCriticalCheck"),
+    ("Affinity", "BattlePlayerCharacter", "CalcMagicDamageAtrbHosei"),
+    ("EnemyCheck", "BattleMonsterCharacter", "MonsterHitCheck"),
+    ("PlayerCheck", "BattlePlayerCharacter", "PlayerHitCheck"),
+    ("Playback", "PM_DATA", "ReactionDataSetChara"),
+    ("XpNative", "BattleManager", "calc_exp"),
+    ("XpFinal", "BattleManager", "calc_exp"),
+    ("LootNative", "BattleManager", "get_monster_okane"),
+    ("LootFinal", "BattleManager", "get_monster_okane"),
+    ("Hit", "PM_DATA", "DamageSetReActionData"),
+    ("Heal", "PM_DATA", "RecoverSetReActionData"),
+    ("Death", "PM_DATA", "DeadSetReactionData"),
+    ("RewardsComplete", "BattleManager", "battle_exit99"),
+    ("Popup", "BATTLE_CHARA", "BattleDamageDisp"),
+};
+var expectedCombatPatches = combatTargets.Select(t => combatNamespace + ".S2CombatHooks+" + t.Patch)
+    .ToHashSet(StringComparer.Ordinal);
+Require("S2 combat observers have their own installer and exact GSD2 targets",
+    Calls(bootstrap + ".Load", bootstrap, "InstallSecondCombatLog") &&
+    Calls(bootstrap + ".InstallSecondCombatLog", bootstrap, "ApplyPatches") &&
+    expectedCombatPatches.SetEquals(patches.Where(name => PatchNamespace(name) == combatNamespace)) &&
+    combatTargets.All(t => Hooks(combatNamespace, "GSD2", "S2CombatHooks+" + t.Patch, t.Owner, t.Method)));
+Require("S2 combat observation never calls native setters, rolls, state or reward writers",
+    !calls.Any(c => c.Caller.StartsWith(combatNamespace + ".", StringComparison.Ordinal) &&
+        (c.Name is "get_rand" or "get_rand_maxlimit" or "CalcMonsterDamage" or "CalcPlayerDamage" or
+            "PlayerCalcMagicDamage" or "PlayerCalcBouhatuDamage" or "PlayerCalcSpcDamage" or "PlayerClacCombMagicDamage" or
+            "MonsterCriticalCheck" or "PlayerCriticalCheck" or "MonsterHitCheck" or "PlayerHitCheck" or
+            "CalcMonsterHangekiDamage" or "CalcMagicDamageAtrbHosei" or "StorePlayerData" or "calc_exp" or
+            "DamageSetReActionData" or "RecoverSetReActionData" or "DeadSetReactionData" or "set_Item" ||
+         c.Owner == "BattleManager" && c.Name == "get_monster_okane" ||
+         c.Name.StartsWith("set_", StringComparison.Ordinal) && !c.Owner.StartsWith(combatNamespace, StringComparison.Ordinal))));
+Require("declarative patches stay in exact engine namespaces or the unified and combat allowlists", patches.All(name =>
+    PatchNamespace(name) == s1Namespace || PatchNamespace(name) == s2Namespace ||
+    expectedUnifiedPatches.Contains(name) || expectedCombatPatches.Contains(name)));
 // No live-qualified cross-actor attack callbacks remain. Assert the actual
 // combined host has neither the Harmony detour nor any native callback reference
 // (including delegate creation) or call into the historical candidate planner.
@@ -808,7 +859,8 @@ var report = new
     assemblyVersion = assemblyVersion.ToString(),
     pluginClasses = plugins,
     patchClassCounts = patches.GroupBy(name => PatchNamespace(name) == s1Namespace ? "GSD1"
-        : PatchNamespace(name) == s2Namespace ? "GSD2" : expectedDialoguePatches.Contains(name) ? "Dialogue"
+        : PatchNamespace(name) == s2Namespace ? "GSD2" : expectedCombatPatches.Contains(name) ? "S2Combat"
+        : expectedDialoguePatches.Contains(name) ? "Dialogue"
         : expectedSaveMenuPatches.Contains(name) ? "SaveMenu" : expectedRunePatches.Contains(name) ? "StoryRune" : "Equipment")
         .ToDictionary(g => g.Key, g => g.Count()),
     dialoguePatchClassCounts = dialogueGroups.ToDictionary(group => group.Key, group => group.Value.Length),

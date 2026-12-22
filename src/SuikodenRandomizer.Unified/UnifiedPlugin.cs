@@ -97,6 +97,7 @@ public sealed class UnifiedPlugin : BasePlugin
             DialogueNative.Install(Config);
             SaveSeedMenu.Install();
             InstallEnemyDisplay();
+            InstallSecondCombatLog();
             StoryRuneSlots.Install();
             Observe();
             AddComponent<UnifiedOverlay>();
@@ -316,6 +317,25 @@ public sealed class UnifiedPlugin : BasePlugin
         public EngineStatus GetStatus(GameOwnershipToken token) => new("Randomizer unavailable: " + _message, true);
         public void Tick(GameOwnershipToken token) { }
         public void HandleF6(GameOwnershipToken token) { }
+    }
+
+    private static void InstallSecondCombatLog()
+    {
+        if (Gsd2Runtime.Current is null) return;
+        var harmony = new Harmony(PluginGuid + ".S2Combat");
+        try
+        {
+            var patches = typeof(SuikodenRandomizer.Suikoden2Plugin.Combat.S2CombatHooks)
+                .GetNestedTypes(System.Reflection.BindingFlags.NonPublic)
+                .Where(type => type.IsDefined(typeof(HarmonyPatch), false));
+            ApplyPatches(harmony, patches.OrderBy(type => type.FullName, StringComparer.Ordinal));
+            HostLog.LogInfo("Suikoden II Shuffle combat log ready.");
+        }
+        catch (Exception error)
+        {
+            try { harmony.UnpatchSelf(); } catch { }
+            HostLog.LogWarning("Suikoden II combat log unavailable. " + error.Message);
+        }
     }
 
     private static void InstallEnemyDisplay()

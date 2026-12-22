@@ -25,6 +25,7 @@
     <Compile Include="../../src/SuikodenRandomizer.Core/OpenWorld/Gsd2ChestPlan.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2CampaignChests.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2CampaignBattleRewards.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Combat/*.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2Encounter*.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryEncounters.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryEncounters.Bosses.cs" />

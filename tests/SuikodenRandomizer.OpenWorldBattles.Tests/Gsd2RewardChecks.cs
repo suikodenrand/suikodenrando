@@ -8,11 +8,17 @@ namespace SuikodenRandomizer.Suikoden2Plugin
     {
         public static Gsd2Runtime? Current;
         public bool IsAdmitted;
+        public long ExecutionEpoch { get; set; }
+        public int MapDisplayId(int role) => role == 21 ? 53 : role;
+        public int Warnings { get; private set; }
         public (string Mode, int Game) Profile = ("Shuffle", 2);
         public bool ShuffleStoryChests;
         public string CampaignSeed = "nanami";
         public OpenWorldOptions CampaignRules = new(OpenWorldFeatures.None, experienceMultiplier: 1);
-        public void Trace(string message) { }
+        public void Trace(string message)
+        {
+            if (message.StartsWith("S2 combat log stopped", StringComparison.Ordinal)) Warnings++;
+        }
     }
 }
 

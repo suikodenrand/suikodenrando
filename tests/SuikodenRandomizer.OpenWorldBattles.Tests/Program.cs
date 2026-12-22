@@ -89,6 +89,11 @@ internal static partial class Program
 
     private static void Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--s2-combat-example")
+        {
+            S2CombatChecks.Run(args[1], args[2]);
+            return;
+        }
         if (args.Length == 2 && args[0] == "--audit-variety")
         {
             VarietyChecks.AuditNative(args[1]);
@@ -226,6 +231,7 @@ internal static partial class Program
         VarietyChecks.Run();
         CheckNativeAttacks();
         CheckRegionalShuffle();
+        S2CombatChecks.Run();
         Console.WriteLine("Passed 512 boss permutations and native adapter replays for sparse formations, retries, rewards, stats, loading, victory identity and native XP slots.");
     }
 }
