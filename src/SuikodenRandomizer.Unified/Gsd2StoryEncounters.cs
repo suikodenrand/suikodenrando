@@ -242,8 +242,8 @@ internal static partial class Gsd2StoryEncounters
         {
             var move = moves[i];
             if (move is null || move.attack == 0 || move.attack_prob == 0) continue;
-            bool magic = move.attack_type != 1;
-            ushort power = ToranEncounterPlan.MovePower(move.attack, actor.level, copy.level, boss, magic);
+            ushort power = ToranEncounterPlan.MovePower(move.attack, actor.level, copy.level, boss,
+                move.attack_type, move.attack_zokusei);
             if (power == move.attack) continue;
             result ??= new Il2CppReferenceArray<GSD2.MONSTER_ATTACK_DATA>(moves.ToArray());
             result[i] = new GSD2.MONSTER_ATTACK_DATA

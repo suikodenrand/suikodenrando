@@ -34,10 +34,10 @@ internal static partial class S2CombatChecks
         Require(enemies.Length == 6 && enemies.Select(x => Text(x, "slot")).Distinct().Count() == 6 &&
             enemies.All(x => Number(x, "max") == hp && Number(x.GetProperty("local"), "level") == 3 &&
                 Number(x.GetProperty("native").GetProperty("moves")[0], "power") == 310 &&
-                Number(x.GetProperty("scaled").GetProperty("moves")[0], "power") == 18 &&
-                Number(x.GetProperty("live").GetProperty("moves")[0], "power") == 18), "Independent duplicate enemy rows.");
+                Number(x.GetProperty("scaled").GetProperty("moves")[0], "power") == 24 &&
+                Number(x.GetProperty("live").GetProperty("moves")[0], "power") == 24), "Independent duplicate enemy rows.");
         var roll = Select("ROLL")[0];
-        Require(Number(roll, "margin") == -32 && Number(roll, "power") == 18 && Number(roll.GetProperty("defense"), "Def") == 50 &&
+        Require(Number(roll, "margin") == -26 && Number(roll, "power") == 24 && Number(roll.GetProperty("defense"), "Def") == 50 &&
             Number(roll, "result") == 1 && !Select("CHECK")[0].GetProperty("hit").GetBoolean(), "One-point hit explanation.");
         var hits = Select("HIT");
         Require(Select("CRITICAL").Length == 2 && !hits[0].GetProperty("critical").GetBoolean() &&
@@ -130,7 +130,7 @@ internal static partial class S2CombatChecks
         Hooks.Combined.Postfix(player, 1, 1, 52, 61);
         var rolls = Read(file).Where(x => x.GetProperty("kind").GetString() == "ROLL").TakeLast(4)
             .Select(x => x.GetProperty("data")).ToArray();
-        Require(rolls[0].GetProperty("margin").GetInt32() == 18 + foe.calc_para[1] - player.calc_para[3] &&
+        Require(rolls[0].GetProperty("margin").GetInt32() == 24 + foe.calc_para[1] - player.calc_para[3] &&
             !rolls[0].GetProperty("physical").GetBoolean() &&
             rolls[1].GetProperty("kind").GetString() == "backfire" && rolls[1].GetProperty("target").GetString() == "P1" &&
             rolls[2].GetProperty("kind").GetString() == "special" && rolls[2].GetProperty("spellPower").GetInt32() == 51 &&

@@ -27,9 +27,34 @@ internal static partial class ToranEncounterPlan
         return stats;
     }
 
-    // S2's move tables hold absolute attack power separately from POW and MAG.
-    internal static ushort MovePower(ushort value, int nativeLevel, int target, bool boss, bool magic) =>
-        SpeciesValue(value, nativeLevel, target, magic ? 2 : 1, true, boss, 100, 999);
+    // S2 physical damage subtracts DEF from the move's own power. Type 2 includes
+    // physical specials as well as spells. The native damage branch uses flag 0x10.
+    internal static ushort MovePower(ushort value, int nativeLevel, int target, bool boss, byte attackType, ushort flags)
+    {
+        ushort baseline = SpeciesValue(value, nativeLevel, target, attackType == 1 ? 1 : 2, true, boss, 100, 999);
+        if (boss || value == 0 || target >= 14 || (flags & 0x10) == 0) return baseline;
+
+        // The early game has a higher power per level. Scale the donor's own
+        // move along that curve, without borrowing a local enemy's attributes.
+        // The curve rejoins the ordinary 5-per-level reference at level 14.
+        static int Reference(int level)
+        {
+            ReadOnlySpan<byte> early = [0, 10, 18, 21, 34, 38, 40, 42, 48, 54, 60, 62, 65, 67];
+            return level < early.Length ? early[level] : 5 * level;
+        }
+
+        int linear = (value * target + nativeLevel / 2) / nativeLevel;
+        int source = Reference(nativeLevel);
+        int adjusted = target < nativeLevel ? (value * Reference(target) + source / 2) / source : linear;
+
+        // Limit the increase to the early physical range. Leave one fifth of
+        // the gap to the ceiling so strong attacks retain different powers.
+        // The last ceiling meets the existing level 14 special limit of 57.
+        ReadOnlySpan<byte> ceilings = [0, 10, 18, 25, 32, 39, 42, 45, 49, 52, 54, 55, 56, 57];
+        int ceiling = ceilings[target];
+        int bounded = Math.Min(ceiling, (4 * ceiling + linear + 2) / 5);
+        return (ushort)Math.Max(baseline, Math.Min(adjusted, bounded));
+    }
 
     private static ushort SpeciesValue(ushort value, int nativeLevel, int target, int stat,
         bool second, bool boss, int percent, int limit)

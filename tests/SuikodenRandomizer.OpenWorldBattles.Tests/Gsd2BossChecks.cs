@@ -243,7 +243,7 @@ internal static partial class Program
                     actor.opd_data == incoming.opd_data && actor.action_table == incoming.action_table &&
                     actor.attack_data == incoming.attack_data && actor.tokitama_data == incoming.tokitama_data &&
                     actor.tokitama_prob == incoming.tokitama_prob && row.item_no == original.monster_party[0].item_no &&
-                    actor.para[0] == (wolf ? ToranEncounterPlan.MovePower(incoming.para[0], incoming.level, local.level, true, false) : legacyStats ? ToranEncounterPlan.Stat(local.para[0], rolls[1]) : local.para[0]) &&
+                    actor.para[0] == (wolf ? ToranEncounterPlan.MovePower(incoming.para[0], incoming.level, local.level, true, 1, 0x10) : legacyStats ? ToranEncounterPlan.Stat(local.para[0], rolls[1]) : local.para[0]) &&
                     (wolf || actor.hp == (legacyStats ? ToranEncounterPlan.Stat(local.hp, rolls[0]) : local.hp)) &&
                     applied.battle_field_data == (wolf ? original : donor).battle_field_data && applied.monster_data[0] is null &&
                     actor.level == local.level && actor.mochi_kin == local.mochi_kin &&

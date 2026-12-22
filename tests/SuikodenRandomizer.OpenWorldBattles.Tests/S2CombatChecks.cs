@@ -53,6 +53,7 @@ internal static partial class S2CombatChecks
         {
             Paths.ConfigPath = directory.FullName;
             Gsd2StoryEncounters.Release();
+            if (example is null) ReplayPass();
             Play(example, seed);
         }
         finally
@@ -91,7 +92,8 @@ internal static partial class S2CombatChecks
         load.IsDone = true;
         Require(Gsd2StoryEncounters.Ready(chapter), "Missing battle.");
         var selected = sys.battle_data.monster_data[7];
-        Require(selected.level == 3 && selected.attack_data[0].attack == 18, "Expected the low-power Knights.");
+        Require(selected.level == 3 && selected.attack_data[0].attack == 24 && selected.para[0] == 18,
+            $"Knight power should be 24 at level 3 while POW stays 18. Observed {selected.attack_data[0].attack} and {selected.para[0]}.");
         if (example != null) Require(selected.hp == 49, "Pass campaign should have matched the observed maximum.");
 
         var live = Monster(selected.id, 3, selected.hp, 18, 572);
@@ -237,7 +239,7 @@ internal static partial class S2CombatChecks
         Hooks.Free.Prefix(manager);
         Hooks.Destroy.Prefix(chapter);
         Require(run.Warnings == 0 && local.attack_data[0].attack == 20 && native.attack_data[0].attack == 310 &&
-            live.attack_data[0].attack == 18 && work.exit_work.exp![0] == 60 && work.exit_work.monster_okane == 213 &&
+            live.attack_data[0].attack == 24 && work.exit_work.exp![0] == 60 && work.exit_work.monster_okane == 213 &&
             luc.hp == 80 && data.item_eqp[2].use_cnt == 2 && OldSrcBase.Rolls == rolls, "Combat observer affected gameplay.");
         Verify(file, seed, live.hp);
         if (example is not null) File.Copy(file, example);

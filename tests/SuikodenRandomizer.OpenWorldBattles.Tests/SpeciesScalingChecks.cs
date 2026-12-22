@@ -20,9 +20,9 @@ internal static partial class Program
             Siren(7)[5] == 35 && Siren(9)[5] == 45 && Siren(9)[1] == 73, "Siren identity, level or caster strength");
         Check(ToranEncounterPlan.SpeciesStats(normal, "179", gide, 60, 60, 8000, boss, false, true, 15)
             .SequenceEqual(new ushort[] { 8000, 500, 80, 120, 130, 410, 90 }), "Native boss at own level");
-        Check(ToranEncounterPlan.MovePower(70, 25, 40, true, false) == 154 &&
-            ToranEncounterPlan.MovePower(340, 56, 25, true, false) == 75 &&
-            ToranEncounterPlan.MovePower(0, 30, 65, false, true) == 0, "S2 move growth");
+        Check(ToranEncounterPlan.MovePower(70, 25, 40, true, 1, 0x10) == 154 &&
+            ToranEncounterPlan.MovePower(340, 56, 25, true, 1, 0x10) == 75 &&
+            ToranEncounterPlan.MovePower(0, 30, 65, false, 2, 1) == 0, "S2 move growth");
         foreach (bool second in new[] { false, true })
             foreach (bool isBoss in new[] { false, true })
                 foreach (var difficulty in new[] { SevenSealsDifficulty.Original, SevenSealsDifficulty.Hard, SevenSealsDifficulty.Expert })
