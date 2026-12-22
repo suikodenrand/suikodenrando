@@ -113,6 +113,9 @@ class DistributionRevisionChecks(unittest.TestCase):
                 notes = (release.REPO / f'docs/release-{release.VERSION}.md').read_bytes()
                 self.assertEqual(notes, archive.read('StarsOfDestiny Manual/Release notes.md'))
                 manifest = json.loads(archive.read('StarsOfDestiny Manual/payload-manifest.json'))
+                self.assertEqual(manifest['shuffleAnimations'], '0.4.2')
+                self.assertIs(manifest['freshDefaults']['shuffleAnimations'], True)
+                self.assertIn(b'Shuffle Animations 0.4.2', archive.read('StarsOfDestiny Manual/Build information.txt'))
                 verification = json.loads(archive.read('StarsOfDestiny Manual/Verification.json'))
                 for document in (manifest, verification):
                     self.assertEqual('1.1.0', document['packageVersion'])
@@ -140,6 +143,9 @@ class DistributionRevisionChecks(unittest.TestCase):
                     patch.object(release, 'compile_setup', return_value=None):
                 result = release.setup(args)
             manifest = json.loads((Path(result['stage']) / 'payload-manifest.json').read_text(encoding='utf-8'))
+            self.assertEqual(manifest['shuffleAnimations'], '0.4.2')
+            self.assertIs(manifest['freshDefaults']['shuffleAnimations'], True)
+            self.assertIn(b'Shuffle Animations 0.4.2', (Path(result['stage']) / 'Game Files/StarsOfDestiny Setup/Build information.txt').read_bytes())
             self.assertEqual('1.1.0', manifest['packageVersion'])
             self.assertEqual('r2', manifest['packageRevision'])
             self.assertEqual('1.1.0-r2', manifest['distributionVersion'])

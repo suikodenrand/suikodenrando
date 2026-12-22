@@ -6,6 +6,7 @@ source revisions when supplied by the release build.
 
 BUNDLED
 Combined randomizer 1.1.0
+Shuffle Animations 0.4.2 for Suikoden I and II
 Launcher and dialogue editor 1.1.0 with private Windows Desktop .NET 10.0.14 runtimes
 Suikoden Fix upstream release 1.5.2b
 Fresh mod configuration files and manual instructions

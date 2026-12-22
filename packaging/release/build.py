@@ -25,7 +25,7 @@ LAUNCHER_VERSION = VERSION
 ANIMATION_NAME = 'ShuffleAnimations.dll'
 ANIMATION_PATH = 'BepInEx/plugins/' + ANIMATION_NAME
 ANIMATION_VERSION = '0.4.2'
-FRESH_DEFAULTS = dict(characterShuffle=True, dialogue=True, shuffledUnites=True, s1Atb=False,
+FRESH_DEFAULTS = dict(characterShuffle=True, shuffleAnimations=True, dialogue=True, shuffledUnites=True, s1Atb=False,
     s1AtbInstalled=False, s1Treasure=False, f6View='Hidden',
     s1JoiningWeaponLevel='TirVariance', s2JoiningWeaponLevel='RiouVariance',
     s1JoiningEquipment='MatchRole', s2JoiningEquipment='MatchRole', s1Ctb=False,
@@ -360,7 +360,7 @@ def finish_setup(stage, args):
     manifest = dict(schema='stars-full-package-v1', packageVersion=VERSION, kind='full-release',
         **distribution_metadata(args),
         launcherVersion=LAUNCHER_VERSION, launcherLayout='single-file-game-root', bepInExVersion='6.0.0-be.697',
-        suikodenFixRelease='1.5.2b', gameAssemblySha256=GAME_HASH,
+        suikodenFixRelease='1.5.2b', shuffleAnimations=ANIMATION_VERSION, gameAssemblySha256=GAME_HASH,
         freshDefaults=FRESH_DEFAULTS,
         sourcePackaging='extracted-folders', supportPackaging='single-installed-copy',
         unusedInstallCmdRemoved=True, maintenance=True, published=False, files=payload)
@@ -398,7 +398,8 @@ def manual(args):
     stage.copy(support + 'Release notes.md', REPO / f'docs/release-{VERSION}.md')
     manifest = dict(schema='stars-of-destiny-mod-only-manual-v1', packageVersion=VERSION,
         **distribution_metadata(args),
-        launcherVersion=LAUNCHER_VERSION, launcherLayout='single-file-game-root', freshDefaults=FRESH_DEFAULTS,
+        launcherVersion=LAUNCHER_VERSION, launcherLayout='single-file-game-root',
+        shuffleAnimations=ANIMATION_VERSION, freshDefaults=FRESH_DEFAULTS,
         bepInExFilesIncluded=False, externalRequirements=dict(bepInEx='6.0.0-be.697+5362580 Unity IL2CPP Windows x64'),
         supportedGameAssemblySha256=GAME_HASH, gameBuildCheckEnforced=False,
         files=list(stage.files))
@@ -409,7 +410,7 @@ def manual(args):
             'The desktop apps bundle their runtimes and resources. Required notices are included.',
             'Every staged file was recorded by SHA-256; the resulting ZIP is checked byte-for-byte.'],
         bepInExFilesIncluded=False, nativeGameBootTested=False, platformApprovalClaimed=False,
-        limitation='These are packaging checks for this local rebuild, not the historical published-binary test receipt.')
+        limitation='These checks cover package contents. They do not test gameplay or certify platform approval.')
     stage.add(support + 'Verification.json', (json.dumps(verification, indent=2) + '\n').encode())
     all_names = sorted([entry['path'] for entry in stage.files] + [support + 'FILES.txt', support + 'SHA256SUMS.txt'])
     stage.add(support + 'FILES.txt', ('Paths relative to the game folder. For undo use your backup and MANUAL UPGRADE.txt.\n'
