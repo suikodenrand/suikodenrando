@@ -181,8 +181,8 @@ public static class SettingsCatalog
                     || Enabled(file, "Shuffle", file == S1File ? "IncludeTir" : "IncludeProtagonist")))
                 errors.Add($"Keep a roster with permanent losses requires Shuffle character roles with {hero} in his original role.");
         }
-        bool Enabled(string file, string section, string key, bool fallback = false) =>
-            bool.TryParse(documents[file].Get(section, key, fallback ? "true" : "false"), out bool enabled) && enabled;
+        bool Enabled(string file, string section, string key) =>
+            bool.TryParse(documents[file].Get(section, key, Find(file, section, key)?.DefaultValue ?? "false"), out bool enabled) && enabled;
         if (!documents.ContainsKey(AtbFile)) return errors.AsReadOnly();
         if (Enabled(AtbFile, "Preview", "Enabled")
             && (Enabled(AtbFile, "Preview", "ActiveAtb") || Enabled(AtbFile, "Preview", "OneShotAttack") || Enabled(AtbFile, "CTB", "Enabled"))
@@ -223,7 +223,7 @@ public static class SettingsCatalog
                 game.Prefix == "s1" ? new[] { "TirVariance", "MatchRole", "Level1" } : new[] { "RiouVariance", "MatchRole", "Level1" });
             yield return new(game.Prefix + ".joiningEquipment", game.File, "Shuffle", "JoiningEquipment", "MatchRole", SettingKind.Choice,
                 new[] { "MatchRole", "Donor" });
-            yield return new(game.Prefix + ".unites", game.File, "Battle", "ShuffledUnitesPreview", "false", SettingKind.Boolean);
+            yield return new(game.Prefix + ".unites", game.File, "Battle", "ShuffledUnitesPreview", "true", SettingKind.Boolean);
             yield return new(game.Prefix + ".includeHero", game.File, "Shuffle", game.Prefix == "s1" ? "IncludeTir" : "IncludeProtagonist", "false", SettingKind.Boolean);
             yield return new(game.Prefix + ".start", game.File, "Start", "Point", "Opening", SettingKind.Choice,
                 game.Prefix == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" });

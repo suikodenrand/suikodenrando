@@ -446,9 +446,9 @@ internal static partial class Program
 
             var battlePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle");
             var uniteSwitch = Descendants<CheckBox>(battlePage).Single(control => control.Text == "Enable shuffled-character Unite attacks");
-            Check(uniteSwitch.Enabled, "The supported host did not enable S1 Unite selection.");
-            uniteSwitch.Checked = true;
-            Check(workspace.GetBoolean("s1.unites"), "The S1 Unite control did not stage its setting.");
+            Check(uniteSwitch.Enabled && uniteSwitch.Checked, "S1 Unites should start enabled and checked.");
+            uniteSwitch.Checked = false;
+            Check(!workspace.GetBoolean("s1.unites"), "The S1 Unite control did not stage the opt-out.");
             void CheckReleasePages()
             {
                 Check(!Descendants<Control>(form).Any(c => new[] { "ATB", "CTB", "Battle preview", "Fixed roster", "Random roster", "S1BattlePreview" }
@@ -513,10 +513,12 @@ internal static partial class Program
                 "S2 inventory default inherited S1's staged replacement choice.");
             battlePage = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Battle");
             uniteSwitch = Descendants<CheckBox>(battlePage).Single(control => control.Text == "Enable shuffled-character Unite attacks");
-            Check(uniteSwitch.Enabled && !uniteSwitch.Checked, "S2 Unite control inherited S1's value or was disabled.");
-            uniteSwitch.Checked = true;
+            Check(uniteSwitch.Enabled && uniteSwitch.Checked, "S2 Unites should start checked independently of S1.");
             var secondWorkspace = Field<SettingsWorkspace>(form, "_workspace");
-            Check(secondWorkspace.GetBoolean("s2.unites") && workspace.GetBoolean("s1.unites"), "Unite switches did not preserve independent per-game settings.");
+            uniteSwitch.Checked = false;
+            Check(!secondWorkspace.GetBoolean("s2.unites"), "The S2 Unite control did not stage the opt-out.");
+            uniteSwitch.Checked = true;
+            Check(secondWorkspace.GetBoolean("s2.unites") && !workspace.GetBoolean("s1.unites"), "Unite switches did not preserve independent per-game settings.");
             seed.Text = "edited-second-seed";
             gameChoice.SelectedIndex = 0;
             Check(seed.Text == "edited-first-seed" && lossWorkspace.Get("s1.seed") == "loss-seed",

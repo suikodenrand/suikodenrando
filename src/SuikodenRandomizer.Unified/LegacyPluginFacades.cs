@@ -31,7 +31,7 @@ namespace SuikodenRandomizer.AvatarPlugin
             EquipmentOptimizer.Configure(config);
             AvatarTalismanPreview.Configure(config.Bind("Battle", "ShuffledTalismanPreview", false,
                 "Experimental native turn-based Talisman for the actual Gremio and Pahn avatars. ATB and other shuffled Unites are excluded.").Value);
-            AvatarShuffledUnites.Configure(config.Bind("Battle", "ShuffledUnitesPreview", false,
+            AvatarShuffledUnites.Configure(config.Bind("Battle", "ShuffledUnitesPreview", true,
                 "Experimental native turn-based support for all 32 S1 character-Unite recipes. Uses the actual displayed fighters; overrides Talisman-only mode. ATB is excluded.").Value);
             ConfiguredSeed = config.Bind("Shuffle", "Seed", "agilen-080", "New Suikoden I campaigns; saved campaigns retain their profile.").Value;
             ConfiguredMode = config.Bind("Shuffle", "Mode", "Shuffle", "Shuffle, FixedChosen or FixedRandom.").Value.Trim();
@@ -97,7 +97,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
             if (!AvatarPlugin.ToranPrivateSlots.DiscoveryPlayer && !AvatarPlugin.ToranPrivateSlots.PrivatePlayer)
                 StoryRules = Unified.StoryRandomizerConfiguration.Read(config,
                     config.Bind("Treasure", "ShuffleChests", false, "Shuffle ordinary item chest rewards for new Suikoden II campaigns.").Value);
-            Gsd2ShuffledUnites.Configure(config.Bind("Battle", "ShuffledUnitesPreview", false,
+            Gsd2ShuffledUnites.Configure(config.Bind("Battle", "ShuffledUnitesPreview", true,
                 "Experimental native Suikoden II unites for the actual displayed fighters. Requires normal turn-based battles and the verified native resource/playback hooks.").Value);
             Seed = config.Bind("Shuffle", "Seed", "agilen-080", "New Suikoden II campaigns; saved campaigns retain their profile.").Value;
             string mode = config.Bind("Shuffle", "Mode", "Shuffle", "Shuffle, FixedChosen or FixedRandom.").Value.Trim();

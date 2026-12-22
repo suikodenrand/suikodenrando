@@ -54,7 +54,7 @@ internal static class RebuildPresetChecks
         workspace.Set(id + "joiningWeaponLevel", number == 1 ? "TirVariance" : "RiouVariance");
         workspace.SetBoolean(id + "includeHero", true);
         workspace.SetBoolean(id + "chests", true);
-        workspace.SetBoolean(id + "unites", true);
+        workspace.SetBoolean(id + "unites", false);
         workspace.SetBoolean(story + "GraduatedExperience", true);
         workspace.Set(story + "ExperienceMultiplier", "3");
         workspace.Set(story + "PotchMultiplier", "2");
@@ -72,9 +72,10 @@ internal static class RebuildPresetChecks
         var copy = DonorStatConversion.Preview(original, seed, library.ForRebuild(mine));
         VerifyRolls(number, seed, defaults, whole, copy);
         library.Stage(library.Entries[0]);
+        Check(workspace.GetBoolean(id + "unites"), "The built-in preset did not restore Unites.");
         library.Delete(mine);
         RoundTrip(profile, copy, expected, true);
-        Check(!workspace.GetBoolean(id + "unites") && workspace.Get(id + "seed") == seed, "A rebuild changed global options or the seed.");
+        Check(workspace.GetBoolean(id + "unites") && workspace.Get(id + "seed") == seed, "A rebuild changed global options or the seed.");
         workspace.SetBoolean(id + "chests", true);
         workspace.Set(id + "joiningWeaponLevel", number == 1 ? "TirVariance" : "RiouVariance");
         var settings = library.ForRebuild();

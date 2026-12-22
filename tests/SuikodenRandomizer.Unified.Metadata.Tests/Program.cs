@@ -142,6 +142,7 @@ var opcodes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Stati
 var calls = new List<(string Caller, string Owner, string Name)>();
 var literals = new HashSet<string>(StringComparer.Ordinal);
 var methodLiterals = new List<(string Caller, string Value)>();
+var uniteDefaults = new List<(string Caller, bool Enabled)>();
 var discoveryProfileReaders = new HashSet<string>(StringComparer.Ordinal);
 int discoveryProfileFlag = MetadataTokens.GetToken(types[s1Namespace + ".ToranPrivateSlots"].GetFields()
     .Single(h => md.GetString(md.GetFieldDefinition(h).Name) == "DiscoveryPlayer"));
@@ -181,6 +182,12 @@ foreach (var type in types)
                 case OperandType.InlineSwitch: int count = reader.ReadInt32(); reader.Offset += checked(count * 4); break;
                 case OperandType.InlineString:
                     string literal = md.GetUserString(MetadataTokens.UserStringHandle(reader.ReadInt32() & 0xffffff));
+                    if (literal == "ShuffledUnitesPreview")
+                    {
+                        // Bind(section, key, defaultValue, description) loads the bool immediately after the key.
+                        var next = reader;
+                        uniteDefaults.Add((caller, next.RemainingBytes > 0 && next.ReadByte() == OpCodes.Ldc_I4_1.Value));
+                    }
                     literals.Add(literal); methodLiterals.Add((caller, literal)); break;
                 case OperandType.InlineField:
                     if (reader.ReadInt32() == discoveryProfileFlag && op == OpCodes.Ldsfld) discoveryProfileReaders.Add(caller);
@@ -203,6 +210,8 @@ foreach (var facade in new[] {
 })
 {
     string configure = facade.Type + ".Configure";
+    Require("shuffled-character Unites default on in " + facade.Type,
+        uniteDefaults.Where(value => value.Caller == configure).Select(value => value.Enabled).SequenceEqual(new[] { true }));
     var configLiterals = methodLiterals.Where(value => value.Caller == configure).Select(value => value.Value).ToHashSet(StringComparer.Ordinal);
     Require("joining-inventory config key and both policies bound by " + facade.Type,
         new[] { "Shuffle", "JoiningEquipment", "MatchRole", "Donor" }.All(configLiterals.Contains)

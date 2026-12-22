@@ -27,7 +27,7 @@ public sealed class Gsd2Plugin : BasePlugin
         PluginLog = Log;
         try
         {
-            Gsd2ShuffledUnites.Configure(Config.Bind("Battle", "ShuffledUnitesPreview", false,
+            Gsd2ShuffledUnites.Configure(Config.Bind("Battle", "ShuffledUnitesPreview", true,
                 "Experimental native Suikoden II unites for the actual displayed fighters. Requires normal turn-based battles and the verified native resource/playback hooks.").Value);
             string target = Config.Bind("Game", "Target", "GSD2", "This separate plugin config targets Suikoden II.").Value.Trim();
             if (!string.Equals(target, "GSD2", StringComparison.Ordinal)) throw new InvalidOperationException("Suikoden II config target must be GSD2.");

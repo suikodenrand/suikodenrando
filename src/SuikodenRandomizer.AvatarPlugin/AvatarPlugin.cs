@@ -36,7 +36,7 @@ public sealed class AvatarPlugin : BasePlugin
             ConfiguredSeed = seed.Value;
             AvatarTalismanPreview.Configure(Config.Bind("Battle", "ShuffledTalismanPreview", false,
                 "Experimental native turn-based Talisman for the actual Gremio and Pahn avatars. ATB and other shuffled Unites are excluded.").Value);
-            AvatarShuffledUnites.Configure(Config.Bind("Battle", "ShuffledUnitesPreview", false,
+            AvatarShuffledUnites.Configure(Config.Bind("Battle", "ShuffledUnitesPreview", true,
                 "Experimental native turn-based support for all 32 S1 character-Unite recipes. Uses the actual displayed fighters; overrides Talisman-only mode. ATB is excluded.").Value);
             ConfiguredMode = Config.Bind("Shuffle", "Mode", "Shuffle",
                 "New games only: Shuffle, FixedChosen, or FixedRandom.").Value.Trim();

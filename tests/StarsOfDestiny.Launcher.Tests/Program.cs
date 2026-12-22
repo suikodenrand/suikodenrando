@@ -69,6 +69,36 @@ try
     Case("Shuffle cast previews protect saved rules and keep legacy rebuilds reversible", () => BindingSafetyChecks.Run(NewGame()));
     Case("Shuffle reports use the saved campaign and leave files untouched", ShuffleSourceChecks.Run);
     ShuffleNativeChecks.Run();
+    Case("Shuffled Unites start on for both games and every built-in preset, with a persistent opt-out", () =>
+    {
+        foreach (int game in new[] { 1, 2 })
+        {
+            var profile = new CampaignProfile(NewGame(), game, PlayMode.Shuffle);
+            string key = $"s{game}.unites";
+            var workspace = SettingsWorkspace.LoadProfile(profile, () => false);
+            Check(workspace.GetBoolean(key) && !workspace.IsDirty, $"S{game} needs a saved setting to start with Unites.");
+            var presets = new ShufflePresets(workspace);
+            foreach (var preset in presets.Entries.Where(p => p.BuiltIn))
+            {
+                workspace.SetBoolean(key, false);
+                presets.Stage(preset);
+                Check(workspace.GetBoolean(key), $"S{game} {preset.Name} did not enable Unites.");
+            }
+            workspace.SetBoolean(key, false);
+            presets.Save("No Unites");
+            workspace.Save();
+            workspace = SettingsWorkspace.LoadProfile(profile, () => false);
+            Check(!workspace.GetBoolean(key), $"S{game} forgot the explicit opt-out.");
+            presets = new ShufflePresets(workspace);
+            workspace.SetBoolean(key, true);
+            presets.Stage(presets.Entries.Single(p => !p.BuiltIn));
+            Check(!workspace.GetBoolean(key), $"S{game} ignored the personal preset's opt-out.");
+            var legacy = SettingsWorkspace.LoadProfile(new CampaignProfile(profile.GameFolder, game, PlayMode.Nuzlocke), () => false);
+            Check(legacy.GetBoolean(key), $"S{game} legacy roster did not start with Unites.");
+        }
+        var world = SettingsWorkspace.LoadProfile(new CampaignProfile(NewGame(), 1, PlayMode.OpenWorld), () => false);
+        Check(world.GetBoolean("s1.unites") && !world.GetBoolean("s1.talismanPreview"), "Seven Seals needs full Unites by default.");
+    });
     Case("New campaign previews show only active variety rules and preserve previous reports", () =>
     {
         var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
@@ -315,6 +345,8 @@ try
             Check(!Directory.Exists(preview.Root), "A checkbox edit started a campaign.");
             var selected = workspace.SaveForPlay(plugins);
             var dedicated = selected.Profile;
+            Check(SettingsWorkspace.LoadProfile(dedicated, () => false).GetBoolean($"s{dedicated.Game}.unites"),
+                "Permanent Death did not keep the default Unite setting.");
             Check(dedicated.Root == preview.Root && dedicated.PermanentDeath && Slots(dedicated).All(path => !File.Exists(path)) &&
                 dedicated.Root == Path.Combine(game, "StarsOfDestiny", ordinary.GameName, "Permanent Death") &&
                 dedicated.DirectLaunchInfo(exe).ArgumentList.Last() == dedicated.LaunchInfo("steam.exe").ArgumentList.Last() &&
@@ -325,7 +357,10 @@ try
             Check(workspace.SaveForPlay(plugins).Profile.Root == ordinary.Root, "Turning the mode off lost normal Shuffle.");
             workspace.SetBoolean(key, true);
             workspace.Set(seed, "Castle2");
+            workspace.SetBoolean($"s{dedicated.Game}.unites", false);
             workspace.SaveForPlay(plugins);
+            Check(!SettingsWorkspace.LoadProfile(dedicated, () => false).GetBoolean($"s{dedicated.Game}.unites"),
+                "Permanent Death did not receive the explicit Unite opt-out.");
             Check(SettingsWorkspace.LoadProfile(dedicated, () => false).Get(seed) == "Castle2", "Stale seed copied into Permanent Death.");
             foreach (var profile in new[] { dedicated, ordinary, legacy })
                 Check(Slots(profile).All(path => File.ReadAllText(path) == profile.Id), "A saved run was moved or overwritten.");
@@ -1383,6 +1418,7 @@ try
     Case("Two launcher windows validate disjoint changes against the committed settings", () =>
     {
         string game = NewGame();
+        File.WriteAllText(Config(game, SettingsCatalog.S1File), "[Battle]\nShuffledUnitesPreview=false\n");
         using var staging = new ManualResetEventSlim();
         using var finish = new ManualResetEventSlim();
         int checks = 0;
@@ -1788,6 +1824,7 @@ try
         string game = NewGame();
         var workspace = SettingsWorkspace.Load(game, () => false);
         workspace.Set("s1.seed", "unsaved-edit");
+        workspace.SetBoolean("s1.unites", false);
         workspace.SetBoolean("atb.Enabled", true);
         workspace.SetBoolean("ctb.Enabled", true);
         string Preset(string battleText) => System.Text.Json.JsonSerializer.Serialize(new
@@ -1912,7 +1949,7 @@ try
     {
         string game = NewGame();
         var workspace = SettingsWorkspace.Load(game, () => false);
-        workspace.SetBoolean("s1.unites", true);
+        Check(workspace.GetBoolean("s1.unites"), "Missing Unite setting should use the enabled default.");
         workspace.SetBoolean("atb.Enabled", true);
         workspace.SetBoolean("atb.ActiveAtb", true);
         Reject(() => workspace.Save());
@@ -1987,6 +2024,7 @@ try
     {
         string game = NewGame();
         var workspace = SettingsWorkspace.Load(game, () => false);
+        workspace.SetBoolean("s1.unites", false);
         workspace.SetBoolean("atb.Enabled", true);
         workspace.SetBoolean("ctb.Enabled", true);
         Reject(() => workspace.Save());

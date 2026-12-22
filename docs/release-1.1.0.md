@@ -8,6 +8,7 @@ Your current save keeps its campaign choices. You can keep playing it as usual. 
 
 ## Shuffle in both games
 
+- **Shuffled-character Unite attacks** start enabled in both games and every built-in Shuffle preset. Unite attacks follow the fighters in your party. You can turn them off under **Battle** and save that choice in a personal preset.
 - Open **Presets** to choose a built-in configuration or save your own. **Characters only** keeps native enemy stats and rewards with the optional combat modifiers off. Changing difficulty alone preserves other selected options. The game's own difficulty still applies.
 - In **Save bindings → Import / rebuild save…**, select a preset and seed, preview the changes and choose a different manual slot. The copy keeps your story progress, levels, XP, items and equipment. Rebuilding stats can replace previous growth rolls and stat-stone bonuses. If the extra protagonist rune slot is occupied, remove that extra rune at a Rune Master and save again before importing.
 - **Use replacement base stats** rebuilds both sides of a protagonist swap at their saved levels. **Shuffle protagonist stats** uses the seed even if the protagonist stays in place. Both options start off. When you select both, the seeded stats take priority.
