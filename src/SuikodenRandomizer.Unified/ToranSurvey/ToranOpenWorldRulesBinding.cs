@@ -32,7 +32,7 @@ internal static class ToranOpenWorldRulesBinding
         catch (DirectoryNotFoundException) when (profile.ProfileId == AvatarShuffleProfile.ToranDiscoveryProfileId) { return OpenWorldOptions.Legacy; }
         int potch = 1;
         var difficulty = SevenSealsDifficulty.Custom;
-        byte extras = 0;
+        ushort extras = 0;
         if (lines.Length == 0 || lines.Length != (lines[0] switch
         {
             OriginalVersion or RecruitVersion => 6,
@@ -45,7 +45,7 @@ internal static class ToranOpenWorldRulesBinding
             ExtrasVersion => 15,
             _ => -1
         }) ||
-            (lines.Length == 15 && (!byte.TryParse(lines[14], NumberStyles.None, CultureInfo.InvariantCulture, out extras) || extras == 0)) ||
+            (lines.Length == 15 && (!ushort.TryParse(lines[14], NumberStyles.None, CultureInfo.InvariantCulture, out extras) || extras == 0)) ||
             lines[1] != identity || lines[2] != profile.Fingerprint ||
             !ushort.TryParse(lines[3], NumberStyles.None, CultureInfo.InvariantCulture, out ushort flags) ||
             (lines[0] == OriginalVersion && flags > byte.MaxValue) ||

@@ -127,7 +127,7 @@ public static class ShuffleSpoilerSource
         Preview(campaign.Game, workspace.Get, campaign.PermanentDeath);
 
     // A rebuilt checkpoint and a new campaign must use the same gates and seed streams.
-    internal static ShuffleSpoilerInput Preview(int game, Func<string, string> get, bool permanentDeath = false)
+    internal static ShuffleSpoilerInput Preview(int game, Func<string, string> get, bool permanentDeath = false, bool legacyVariants = false)
     {
         string prefix = game == 1 ? "s1." : "s2.";
         string story = prefix + "story.";
@@ -145,7 +145,7 @@ public static class ShuffleSpoilerSource
         var rules = new StoryRandomizerRules(features, Flag(StoryRandomizerRules.PermanentLossesKey),
             Multiplier("ExperienceMultiplier"), Multiplier("PotchMultiplier"), game == 2 && shuffle,
             Difficulty(false), Difficulty(true), Enum.Parse<SevenSealsDifficulty>(Value("story.Difficulty")),
-            Flag("GraduatedExperience"), OpenWorldOptions.ReadExtras(Flag), Flag("EndgameBossScaling"),
+            Flag("GraduatedExperience"), OpenWorldOptions.ReadExtras(Flag, legacyVariants), Flag("EndgameBossScaling"),
             Flag("UseHeroBaseStats"), Flag("ShuffleHeroStats"));
         var profile = ShuffleProfiles.Create(game == 1 ? BindingGame.SuikodenI : BindingGame.SuikodenII,
             Value("seed"), rules.IncludeHeroInNewShuffle(bool.Parse(Value("includeHero"))));

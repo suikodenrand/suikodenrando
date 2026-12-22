@@ -2,6 +2,8 @@
 
 ## 1.1.0 release candidate
 
+- Added [Variant Abilities](docs/campaign-variety.md#variant-abilities) in both games, with 18 abilities, named enemies, separate boss choices and early-game limits.
+
 - Added Shuffle presets, separate endgame scaling, variant titles, live enemy HP and improved battle diagnostics.
 - Included Shuffle Animations 0.4.2 in Windows Setup and the Mod-Only ZIP for both games. You can change it under Plugins.
 - Expanded story rune choices and addressed defeat recovery, shuffled story animations and Seven Seals travel. See the [upgrade notes and testing limits](docs/release-1.1.0.md).

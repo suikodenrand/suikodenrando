@@ -128,6 +128,6 @@ internal static class ToranOpenWorldConfiguration
         NewGame = new OpenWorldOptions(features, party, xp, potch, matchLevels, Difficulty(false), Difficulty(true), variety,
             nearVanilla: nearVanilla, difficulty: profile, graduatedExperience: graduatedExperience, sevenSealsV12: !IsLiberation,
             extras: IsLiberation ? CampaignExtras.None : OpenWorldOptions.ReadExtras(key => key != nameof(CampaignExtras.MoreBosses) &&
-                config.Bind(section, key, false, "Optional variation for new Seven Seals campaigns.").Value));
+                config.Bind(section, key, OpenWorldOptions.ExtraDefault(key), "Optional variation for new Seven Seals campaigns.").Value));
     }
 }

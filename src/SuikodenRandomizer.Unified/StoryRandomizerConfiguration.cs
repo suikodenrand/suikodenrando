@@ -30,7 +30,7 @@ internal static class StoryRandomizerConfiguration
         bool graduated = config.Bind(section, "GraduatedExperience", false,
             "Optional early ceiling on XP from higher-level opponents. Ends at living party median 30.").Value;
         var extras = OpenWorldOptions.ReadExtras(key =>
-            config.Bind(section, key, false, "Optional variation for new Shuffle campaigns.").Value);
+            config.Bind(section, key, OpenWorldOptions.ExtraDefault(key), "Optional variation for new Shuffle campaigns.").Value);
         bool scale = config.Bind(section, "EndgameBossScaling", false,
             "Scale supported bosses above living party median level 60 on Original, Hard or Expert. New games only.").Value;
         return new(features, roster, xp, potch, shuffleChests, enemies, bosses, profile, graduated, extras, scale,

@@ -32,6 +32,7 @@ internal static partial class ToranDiscoveryBattles
         internal readonly bool Stats = stats;
         internal Dictionary<IntPtr, int>? Colors;
         internal Dictionary<int, ToranEncounterPlan.Tier>? Tiers;
+        internal VariantBattle? Abilities;
         internal bool Regional;
         internal bool Modern;
         internal byte[]? Patrol;
@@ -422,6 +423,10 @@ internal static partial class ToranDiscoveryBattles
             throw new InvalidOperationException("Incompatible encounter shape or battle flags.");
         var originals = state.Source.monster_data;
         var incoming = bank.monster_data;
+        state.Abilities = null;
+        bool allow = state.Rules.VariantAbilities && state.Tiers != null && state.Patrol == null &&
+            !ToranEncounterPlan.PalaceGuardBank(state.Source.id) && state.Campaign.Discovery?.Liberation is null;
+        int area = allow ? localLayout.Members.Min(id => (int)originals[id - 1].level) : 0;
         if (state.Colors is { } colors && OrdinaryCallbacks(lineup) && (state.Tiers is not null || !ToranEncounterPlan.IsStatBoss(bank.id)))
         {
             foreach (int code in donorLayout.Members)
@@ -433,6 +438,9 @@ internal static partial class ToranDiscoveryBattles
                     {
                         var form = ToranEncounterPlan.Variant(state.Seed, false, state.Source.id, state.Row, monster.id);
                         tiers[code] = form;
+                        if (allow && form != ToranEncounterPlan.Tier.Ordinary)
+                            (state.Abilities ??= new()).Assign(code, ToranEncounterPlan.AbilityFor(true, form, state.Seed,
+                                false, state.Source.id, state.Row, monster.id, area, original.party_flg != 100, original.monster_kazu > 1));
                         if (form != ToranEncounterPlan.Tier.Ordinary) colors[art.Pointer] = ToranEncounterPlan.VariantColor(form);
                     }
                     else

@@ -311,6 +311,21 @@ Require("Full F6 status shows either game's read-only Fallen roster",
     Calls(unifiedNamespace + ".UnifiedOverlay.Draw", s1Namespace + ".ToranOpenParty", "FallenNames") &&
     Calls(unifiedNamespace + ".UnifiedOverlay.Draw", s2Namespace + ".Gsd2StoryParty", "FallenNames") &&
     Calls(unifiedNamespace + ".UnifiedOverlay.Draw", unifiedNamespace + ".FallenRoster", "Format"));
+Require("Both engines install the variant attack, spell, accuracy, status and HP hooks",
+    HooksS1("ToranDiscoveryBattles+Physical", "BattleBase", "calc_attack_damage") &&
+    HooksS1("ToranDiscoveryBattles+Spell", "BattleBase", "DamageHantei") &&
+    HooksS1("ToranDiscoveryBattles+Combined", "BattleBase", "DamageHantei2") &&
+    HooksS1("ToranDiscoveryBattles+Accuracy", "BattleBase", "check_meichu") &&
+    HooksS1("ToranDiscoveryBattles+Ailment", "BattleBase", "set_status") &&
+    HooksS1("ToranDiscoveryBattles+VariantHit", "BattleBase", "damage_disp") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+Physical", "BattlePlayerCharacter", "CalcPlayerDamage") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+Spell", "BattlePlayerCharacter", "PlayerCalcMagicDamage") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+Combined", "BattlePlayerCharacter", "PlayerClacCombMagicDamage") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+Accuracy", "BattlePlayerCharacter", "PlayerHitCheck") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+Charge", "BattleMonsterCharacter", "MonsterHitCheck") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+EnemyAttack", "BattleMonsterCharacter", "CalcMonsterDamage") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+Ailment", "PM_DATA", "StatusSet") &&
+    Hooks(s2Namespace, "GSD2", "Gsd2StoryEncounters+VariantHit", "PM_DATA", "DamageSetReActionData"));
 Require("Elite recovery uses native round initialization in each game",
     HooksS1("S1EliteRecovery", "BattleBase", "battle_main_initialize") &&
     Hooks(s2Namespace, "GSD2", "S2EliteRecovery", "BattleManager", "BattleMakeInitialize") &&

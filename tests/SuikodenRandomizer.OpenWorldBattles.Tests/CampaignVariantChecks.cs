@@ -287,6 +287,8 @@ internal static partial class Program
                 Profile(SevenSealsDifficulty.Original),
                 Profile(SevenSealsDifficulty.Original, scale: true),
                 Profile(SevenSealsDifficulty.Expert, (CampaignExtras)255, true, true, 3, 4),
+                Profile(SevenSealsDifficulty.Hard, OpenWorldOptions.ReadExtras(k => k == "EnemyVariants")),
+                Profile(SevenSealsDifficulty.Original, CampaignExtras.VariantAbilities | CampaignExtras.BossVariants),
                 Profile(SevenSealsDifficulty.Custom, CampaignExtras.EnemyVariants, features: OpenWorldFeatures.BossStats)
             };
             for (int n = 0; n < rules.Length; n++)

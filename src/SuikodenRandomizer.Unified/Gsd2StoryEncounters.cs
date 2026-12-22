@@ -41,6 +41,7 @@ internal static partial class Gsd2StoryEncounters
         internal GSD2.BATTLE_DATA? Applied;
         internal bool Prepared;
         internal bool Variants;
+        internal VariantBattle? Abilities;
         internal readonly Dictionary<int, ToranEncounterPlan.Tier> Tiers = new();
         internal readonly Dictionary<IntPtr, int> Colors = new();
 
@@ -317,6 +318,9 @@ internal static partial class Gsd2StoryEncounters
             !ToranEncounterPlan.CompatibleShape(local.Shape, donor.Shape, regular && state.Rules.MixedFormations) || regular && !IsRegularFormation(incoming)))
             throw new InvalidOperationException("Incompatible formation, flags or battle scripts.");
         var assets = bank.monster_data;
+        state.Abilities = null;
+        bool allow = state.Rules.VariantAbilities && state.Variants;
+        int area = allow ? local.Members.Min(id => (int)state.Original.monster_data[id].level) : 0;
         bool scaleSpecies = changed && state.Run.Profile.Mode == "Shuffle" &&
             ToranEncounterPlan.RegionalShuffle(state.Rules);
         var definitions = new Il2CppReferenceArray<GSD2.MONSTER_DATA>(assets.Count);
@@ -382,6 +386,9 @@ internal static partial class Gsd2StoryEncounters
             if (tier != ToranEncounterPlan.Tier.Ordinary)
             {
                 state.Tiers[i] = tier;
+                if (allow)
+                    (state.Abilities ??= new()).Assign(i, ToranEncounterPlan.AbilityFor(true, tier, state.Seed,
+                        true, state.Original.id, state.Row, actor.id, area, !regular, original.monster_kazu > 1, HasNormalAttack(actor)));
                 state.Colors[actor.opd_data!.Pointer] = ToranEncounterPlan.VariantColor(tier);
                 int limit = ToranEncounterPlan.HpLimit(state.Rules, !regular, state.PartyLevel, true);
                 copy.hp = ToranEncounterPlan.VariantStat(copy.hp, tier, true, limit);

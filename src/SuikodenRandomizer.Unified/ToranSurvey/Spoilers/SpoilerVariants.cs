@@ -14,6 +14,9 @@ internal static partial class SpoilerCatalog
         _ => name
     };
 
+    internal static string TraitName(string name, Tier tier, ToranEncounterPlan.Trait trait) =>
+        TierName(trait.Kind == ToranEncounterPlan.Ability.None ? name : trait.Name + " " + name, tier);
+
     internal static Tier FirstTier(OpenWorldOptions rules, string seed, Bank bank, int row, string species, bool palace = false)
     {
         var group = bank.Formation(row);
@@ -48,9 +51,12 @@ internal static partial class SpoilerCatalog
         yield return (rules.Variants(false), "Enemy variants", On(rules.Variants(false)));
         yield return (rules.Variants(true), "Boss variants", On(rules.Variants(true)));
         if (!rules.Variants(false) && !rules.Variants(true)) yield break;
+        yield return (rules.VariantAbilities, "Variant Abilities", rules.VariantAbilities
+            ? "One seeded ability per variant. Local levels 1–10, 11–20 and 21–35 cap offensive bonuses at 0%, 5% and 10%. Bosses use a separate set."
+            : "Off");
         yield return (true, "Veteran · amber", "+25% HP, +10% non-attack traits, +25% XP contribution and +50% potch.");
         yield return (true, "Elite · violet", "+50% HP, +20% non-attack traits, +50% XP contribution and double potch." +
-            (rules.Variants(false) ? " In ordinary fights an injured elite can recover 10% HP once at half health or below." : ""));
+            (rules.LegacyEliteRecovery ? " In ordinary fights an injured elite can recover 10% HP once at half health or below." : ""));
         yield return (true, "Variant limits", "Native attack stats stay unchanged by the tier. HP and stat limits still apply. " +
             "Rare drop slots with a rate of 1–5 gain 50% for veterans or 100% for elites, rounded up. " +
             "Only credited enemies add XP after any ceiling. The selected reward multipliers still apply. " +

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using SuikodenRandomizer.AvatarPlugin;
 
 namespace StarsOfDestiny.Launcher.Core;
 
@@ -15,7 +16,7 @@ internal sealed class ShuffleBattleData
     private const string BundleHash = "9e620b3e62c00d4670362bade398440b43135487f537a641a418148f3fbd1463";
     private const int GroupType = 5, ActorType = 8, BankType = 24;
     internal sealed record Actor(string Id, int NameId, byte Level, ushort Hp, ushort[] Stats, ushort Potch, ushort Flags,
-        byte[] Items, byte[] Usage, byte[] Rates);
+        byte[] Items, byte[] Usage, byte[] Rates, bool NormalAttack = true);
     internal sealed record Group(string Id, byte[] Codes, uint Flags, int Item, int[] Callbacks, int Commands);
     internal sealed record Bank(string Id, Group[] Rows, Actor?[] Actors)
     {
@@ -57,11 +58,17 @@ internal sealed class ShuffleBattleData
             {
                 case ActorType:
                     Require(Int(fields, 4) == 7 && Int(fields, 244) == 3 && Int(fields, 272) == 3);
+                    // The pinned battle bundles store four 44-byte move records.
+                    Require(Int(fields, 32) == 4);
+                    bool normal = false;
+                    for (int move = 36; move < 212; move += 44)
+                        normal |= ToranEncounterPlan.NormalPhysical(fields[move], fields[move + 4],
+                            Word(fields, move + 12), Word(fields, move + 28));
                     ushort[] stats = new ushort[7];
                     for (int j = 0; j < stats.Length; j++) stats[j] = Word(fields, 8 + j * 2);
                     data.Actors.Add(key, new(id, Int(fields, 0), fields[28], Word(fields, 24), stats, Word(fields, 240), Word(fields, 288),
                         [fields[248], fields[256], fields[264]], [fields[252], fields[260], fields[268]],
-                        fields.Slice(276, 3).ToArray()));
+                        fields.Slice(276, 3).ToArray(), normal));
                     break;
                 case GroupType:
                     Require(Int(fields, 16) == 6);

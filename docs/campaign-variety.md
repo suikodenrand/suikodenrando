@@ -43,7 +43,50 @@ Enemy and boss variants are separate options. Form depends on the seed, encounte
 | Veteran, amber | 22% | +25% | +10% | +25% | +50% |
 | Elite, violet | 8% | +50% | +20% | +50% | +100% |
 
-In regular fights an elite can recover 10% of maximum HP once, between rounds at half health or below. A defeated enemy stays defeated. Bosses and guardians do not get this recovery. Guardian colors identify their seals.
+### Variant Abilities
+
+In **Variety → Stronger variants**, turn on **Enemy variants**, **Boss variants** or both. **Variant Abilities** starts checked and only takes effect with one of those options. The seed assigns one ability per eligible variant. The enemy list shows its name, such as **Armored Killer Ivy** or **Adaptive Ain Gide**. Amber and violet still identify the rank. Identical enemies in the same group share an ability and track their own charges.
+
+The lowest level in the original formation sets the limits, even if you shuffle in a late-game species or change difficulty. Offensive bonuses apply to ordinary physical attacks. Spells, fixed damage, percentage attacks and instant death gain no damage bonus. No ability gives an extra turn.
+
+| Original level | Available abilities | Maximum offensive bonus |
+| --- | --- | ---: |
+| 1–10 | Defense, evasion and limited recovery | 0% |
+| 11–20 | Adds ally support, Aggressive, Vengeful and Enraged | 5% |
+| 21–35 | Adds Thorns and Vampiric | 10% |
+| 36 and up | Adds Charged Strike | 30% on the charged hit |
+
+| Veteran ability | Effect |
+| --- | --- |
+| Armored | Takes 15% less physical damage. |
+| Spell Resistant | Takes 20% less spell damage. |
+| Quick Reflexes | Evades 10% of ordinary attacks that would hit. |
+| Stubborn | Has a 50% chance to resist common status ailments. |
+| Regenerating | Recovers 3% of maximum HP after each of the first three rounds. |
+| Protective | Takes 25% of a hit for an ally once per battle. |
+| Vengeful | Deals up to 10% more physical damage after an ally falls. This bonus applies once. |
+| Aggressive | Deals up to 10% more physical damage and takes 15% more damage. |
+
+| Elite ability | Effect |
+| --- | --- |
+| Second Wind | At half HP or less, recovers 10% of maximum HP once between rounds. |
+| Adaptive | Takes 25% less damage from repeated hits of the same type in a round. Alternate physical attacks and spells to get around it. |
+| Unyielding | Survives one otherwise lethal hit with 1 HP. |
+| Commander | Allies gain an extra 10% of their defense against physical hits while the Commander lives. Multiple Commanders give the same bonus. |
+| Guardian | Takes half a hit for an ally once per round. |
+| Martyr | When defeated, restores 10% of each surviving ally’s maximum HP between rounds. |
+| Enraged | Below 30% HP, deals up to 15% more physical damage and takes 20% more damage. |
+| Thorns | Reflects 10% of physical HP lost. Each attacker can lose at most 5% of their maximum HP per round across all Thorns enemies. Reflection cannot kill. |
+| Vampiric | Recovers 20% of physical damage dealt between rounds, up to 5% of maximum HP per round. |
+| Charged Strike | Gives up an ordinary hit to charge once per battle. Watch for **Charged Strike (ready)** in the target list. The next successful normal strike in a later round deals 30% extra damage. |
+
+Solo enemies skip ally abilities. In Suikoden II, species without a normal physical attack skip abilities that require one. Protective and Guardian leave the protector at 1 HP or more. Recovery cannot revive a defeated enemy. Rounding and native damage limits apply.
+
+Supported bosses use a separate pool. Veterans can be Armored or Spell Resistant. Elites can be Adaptive or, when eligible, Enraged. Bosses keep their own turns and phases. Seven Seals guardians and palace patrols keep their special rules.
+
+Turn **Variant Abilities** off to keep rank bonuses and the Veteran and Elite titles without special abilities. Existing bound saves retain their original rules, including the previous Elite recovery where applicable. Start a new run or apply a preset to a copy of a Shuffle save in **Save bindings** to use the new rules.
+
+### Rewards
 
 Only credited enemies contribute to the XP bonus. Mixed groups give a proportional bonus. HP caps, rounding, party bonuses and the game's reward limits can affect the result. In I, a veteran's potch rounds up to an even value. A zero award stays zero.
 

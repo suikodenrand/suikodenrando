@@ -236,7 +236,7 @@ public static class SettingsCatalog
             yield return new(story + "EndgameBossScaling", game.File, StoryRandomizerRules.Section, "EndgameBossScaling", "false", SettingKind.Boolean);
             yield return new(story + "GraduatedExperience", game.File, StoryRandomizerRules.Section, "GraduatedExperience", "false", SettingKind.Boolean);
             foreach (string key in Enum.GetNames<CampaignExtras>().Skip(1))
-                yield return new(story + key, game.File, StoryRandomizerRules.Section, key, "false", SettingKind.Boolean);
+                yield return new(story + key, game.File, StoryRandomizerRules.Section, key, OpenWorldOptions.ExtraDefault(key) ? "true" : "false", SettingKind.Boolean);
             foreach (var (key, _) in StoryRandomizerRules.FeatureKeys)
                 yield return new(story + key, game.File, StoryRandomizerRules.Section, key, "false", SettingKind.Boolean);
             yield return new(story + StoryRandomizerRules.PermanentLossesKey, game.File, StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey, "false", SettingKind.Boolean);
@@ -281,7 +281,7 @@ public static class SettingsCatalog
             nameof(SevenSealsDifficulty.Original), SettingKind.Choice, Enum.GetNames<SevenSealsDifficulty>());
         yield return new("world.GraduatedExperience", S1File, "OpenWorld", nameof(world.GraduatedExperience), "true", SettingKind.Boolean);
         foreach (string key in Enum.GetNames<CampaignExtras>().Skip(1).Where(key => key != nameof(CampaignExtras.MoreBosses)))
-            yield return new("world." + key, S1File, "OpenWorld", key, "false", SettingKind.Boolean);
+            yield return new("world." + key, S1File, "OpenWorld", key, OpenWorldOptions.ExtraDefault(key) ? "true" : "false", SettingKind.Boolean);
         yield return new("world.RecruitmentMode", S1File, "OpenWorld", nameof(world.RecruitmentMode), world.RecruitmentMode.ToString(), SettingKind.Choice,
             Enum.GetNames<OpenWorldRecruitmentMode>());
         yield return new("world.ExperienceMultiplier", S1File, "OpenWorld", nameof(world.ExperienceMultiplier), world.ExperienceMultiplier.ToString(CultureInfo.InvariantCulture),

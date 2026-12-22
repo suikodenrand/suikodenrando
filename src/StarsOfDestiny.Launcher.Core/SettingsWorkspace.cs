@@ -372,7 +372,7 @@ public sealed class SettingsWorkspace
             // Importing a v1.0.4 preset on top of a newer one must not opt it into new rolls.
             foreach (var key in Enum.GetNames<CampaignExtras>().Skip(1))
                 if (!Imported(key) && (!world || key != nameof(CampaignExtras.MoreBosses)))
-                    target.Set(section, key, "false");
+                    target.Set(section, key, OpenWorldOptions.ExtraDefault(key) ? "true" : "false");
             if (!world)
                 foreach (string key in new[] { "UseHeroBaseStats", "ShuffleHeroStats" })
                     if (!Imported(key)) target.Set(section, key, "false");

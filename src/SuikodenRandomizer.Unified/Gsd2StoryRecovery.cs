@@ -10,6 +10,7 @@ internal static partial class Gsd2StoryEncounters
 {
     internal static void RecoverElites(GSD2.BattleManager manager)
     {
+        if (_battle?.Rules.LegacyEliteRecovery != true) return;
         if (_battle is not { Variants: true, Tiers.Count: > 0 } state) return;
         try
         {
@@ -62,6 +63,8 @@ internal static class S2EliteRecovery
     [HarmonyPostfix]
     internal static void Postfix(GSD2.BattleManager __instance, int __result)
     {
-        if (__result == -1) Gsd2StoryEncounters.RecoverElites(__instance);
+        if (__result != -1) return;
+        Gsd2StoryEncounters.RecoverElites(__instance);
+        Gsd2StoryEncounters.VariantRound(__instance);
     }
 }

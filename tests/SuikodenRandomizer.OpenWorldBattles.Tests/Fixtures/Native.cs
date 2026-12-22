@@ -191,6 +191,11 @@ public sealed class BattleBase
     public static Il2CppStructArray<bool>? monster_yattuke_flg;
     public static BattleWork? battle_work;
     public static ExitWork? exit_work;
+    public static int calc_attack_damage(int source, int target) => 0;
+    public static int check_meichu(int source, int target) => -1;
+    public static int set_status(int actor, int id) => -1;
+    public static int DamageHantei(int level, int element, int target, int source, int amount) => amount;
+    public static int DamageHantei2(int element, int other, int target, int source, int amount) => amount;
     public static int battle(int step) => -1;
     public static int battle_turn02(int step)
     {

@@ -1191,7 +1191,20 @@ internal static partial class Program
         var variety = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Variety");
         tabs.SelectedTab = variety;
         var extras = Descendants<CheckBox>(variety).ToArray();
-        Check(extras.Length == 8 && extras.All(x => !x.Checked), "A new variation was enabled on an existing profile.");
+        var traits = extras.Single(box => box.Name == "VariantAbilities");
+        Check(extras.Length == 9 && extras.All(x => x.Checked == (x == traits)) && !traits.Enabled,
+            "Only the inactive ability preference should start checked.");
+        var enemies = extras.Single(box => box.Name == "EnemyVariants");
+        var bosses = extras.Single(box => box.Name == "BossVariants");
+        enemies.Checked = true;
+        Check(traits.Checked && traits.Enabled && settings.GetBoolean(prefix + "VariantAbilities"), "Enemy variants lack abilities by default.");
+        traits.Checked = false;
+        bosses.Checked = true;
+        enemies.Checked = false;
+        Check(!traits.Checked && traits.Enabled && !settings.GetBoolean(prefix + "VariantAbilities"), "Boss-only variants lost the opt-out.");
+        traits.Checked = true;
+        bosses.Checked = false;
+        Check(!traits.Enabled && traits.Checked, "Dormant preference changed when the last parent was disabled.");
         Check(!extras.Single(box => box.Name == "IndependentRecruitStats").Enabled, "Independent stats need a starting roll.");
         extras.Single(box => box.Name == "ShuffleRecruitGrowth").Checked = true;
         Check(settings.GetBoolean(prefix + "ShuffleRecruitGrowth"), "Growth setting did not reach the selected game.");

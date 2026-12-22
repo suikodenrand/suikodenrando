@@ -45,6 +45,9 @@ internal static class RebuildPresetChecks
             Check(workspace.ExportPreset() == current, "Opening a preset changed the launcher.");
             library.Stage(entry);
             var normal = ShuffleSpoilerSource.Read(workspace);
+            var options = normal.Rules.Options;
+            Check(options.VariantAbilities == (options.Variants(false) || options.Variants(true)),
+                "A built-in preset did not respect the default ability gate.");
             RoundTrip(profile, preview, normal);
         }
 

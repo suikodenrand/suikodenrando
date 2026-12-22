@@ -30,6 +30,7 @@
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryEncounters.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryEncounters.Bosses.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2StoryRecovery.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Unified/Gsd2VariantAbilities.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryBattles*.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/Spoilers/SpoilerCatalog.Data.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Unified/ToranSurvey/ToranDiscoveryExperience.cs" />

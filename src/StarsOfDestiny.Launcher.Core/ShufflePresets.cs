@@ -106,6 +106,7 @@ public sealed class ShufflePresets
                     throw new InvalidDataException();
                 string name = CheckName(preset.Name);
                 foreach (var pair in preset.Settings) _ = SettingsCatalog.Normalize(_allowed[pair.Key], pair.Value);
+                preset.Settings.TryAdd(_prefix + "story.VariantAbilities", "true");
                 saved.Add(new(name, "Your saved Shuffle, battle and launcher settings for this game.", preset.Settings, file));
             }
             catch (Exception e) when (e is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or FormatException)

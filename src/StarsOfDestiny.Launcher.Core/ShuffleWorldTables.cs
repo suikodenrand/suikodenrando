@@ -110,7 +110,10 @@ internal static partial class ShuffleWorldTables
                     int basis = bank.Actors[ToranEncounterPlan.SourceSlot(original, donor, index)];
                     var tier = FirstTier(options, seed, bank, row, target.Actor(index).Id);
                     variant |= tier != Tier.Ordinary;
-                    string name = TierName(target.Actor(index).Name, tier);
+                    var trait = ToranEncounterPlan.AbilityFor(options.VariantAbilities, tier, seed, false, bank.Id,
+                        row, target.Actor(index).Id, original.Members.Min(id => bank.Actor(id - 1).Level),
+                        !group.Regular, group.Codes.Count(id => id != 0) > 1);
+                    string name = TraitName(target.Actor(index).Name, tier, trait);
                     var key = (basis, !group.Regular, vary, options.UsesProfileStats ? target.Actors[index] : basis, tier);
                     if (!appearances.TryGetValue(key, out var names)) appearances.Add(key, names = new(StringComparer.Ordinal));
                     names.Add(name);

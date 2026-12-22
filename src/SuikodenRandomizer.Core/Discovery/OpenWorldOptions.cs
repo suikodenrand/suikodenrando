@@ -23,7 +23,8 @@ public enum CampaignExtras
     WiderStats = 16,
     EnemyVariants = 32,
     BossVariants = 64,
-    MoreBosses = 128
+    MoreBosses = 128,
+    VariantAbilities = 256
 }
 
 public enum SevenSealsDifficulty { Original, Hard, Expert, Custom }
@@ -221,12 +222,28 @@ public sealed class OpenWorldOptions
     public SevenSealsDifficulty Difficulty { get; }
     public bool GraduatedExperience { get; }
     public CampaignExtras Extras { get; }
-    public static CampaignExtras ReadExtras(Func<string, bool> enabled)
+    // Old bound runs have neither marker and keep their once-only Elite heal.
+    // Explicitly disabling abilities on a new run means stats and rewards only.
+    private const CampaignExtras StatsOnly = (CampaignExtras)512;
+    private const CampaignExtras Parents = CampaignExtras.EnemyVariants | CampaignExtras.BossVariants;
+    private static bool ValidExtras(CampaignExtras extras) =>
+        (extras & ~(CampaignExtras)255) switch
+        {
+            CampaignExtras.None => true,
+            CampaignExtras.VariantAbilities or StatsOnly => (extras & Parents) != 0,
+            _ => false
+        };
+    public bool VariantAbilities => (Extras & CampaignExtras.VariantAbilities) != 0;
+    public bool LegacyEliteRecovery => (Extras & (CampaignExtras.VariantAbilities | StatsOnly)) == 0 && Variants(false);
+    public static bool ExtraDefault(string key) => key == nameof(CampaignExtras.VariantAbilities);
+
+    public static CampaignExtras ReadExtras(Func<string, bool> enabled, bool legacyVariants = false)
     {
         var result = CampaignExtras.None;
         foreach (CampaignExtras option in Enum.GetValues(typeof(CampaignExtras)))
             if (option != CampaignExtras.None && enabled(option.ToString())) result |= option;
-        return result;
+        if (legacyVariants || (result & Parents) == 0) return result & ~CampaignExtras.VariantAbilities;
+        return (result & CampaignExtras.VariantAbilities) == 0 ? result | StatsOnly : result;
     }
     public bool StoryProfiles { get; }
     public bool UsesProfileStats => (SevenSealsV10 || StoryProfiles) && Difficulty != SevenSealsDifficulty.Custom;
@@ -336,7 +353,7 @@ public sealed class OpenWorldOptions
     {
         if (difficulty is < SevenSealsDifficulty.Original or > SevenSealsDifficulty.Custom)
             throw new ArgumentOutOfRangeException(nameof(difficulty));
-        if ((uint)extras > byte.MaxValue || (extras != CampaignExtras.None && !sevenSealsV12))
+        if (!ValidExtras(extras) || (extras != CampaignExtras.None && !sevenSealsV12))
             throw new ArgumentOutOfRangeException(nameof(extras));
         Extras = extras;
         SevenSealsV12 = sevenSealsV12;
@@ -381,7 +398,7 @@ public sealed class OpenWorldOptions
         bool endgameBossScaling = false)
     {
         if (profile is < SevenSealsDifficulty.Original or > SevenSealsDifficulty.Custom ||
-            (uint)extras > byte.MaxValue || (!profile.HasValue && (graduatedExperience || endgameBossScaling || extras != CampaignExtras.None)))
+            !ValidExtras(extras) || (!profile.HasValue && (graduatedExperience || endgameBossScaling || extras != CampaignExtras.None)))
             throw new ArgumentOutOfRangeException(nameof(profile));
         StoryProfiles = profile.HasValue;
         EndgameBossScaling = endgameBossScaling;

@@ -111,6 +111,7 @@ internal static partial class Program
         CheckShuffleDifficulty();
         CheckCampaignVariants();
         CheckEliteRecovery();
+        CheckVariantAbilities();
         CheckDefeatRetry();
         var seed = "TEO";
         var levels = new HashSet<int>();

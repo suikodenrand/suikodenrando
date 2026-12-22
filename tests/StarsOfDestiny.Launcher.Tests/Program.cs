@@ -228,7 +228,7 @@ try
             Check(workspace.Get(prefix + "Difficulty") == "Custom" && (!world || !workspace.GetBoolean("world.NearVanilla")) &&
                 workspace.GetBoolean(prefix + "BossVariants"), "Partial legacy ranges did not keep other settings.");
             workspace.StagePreset(Preset(old.Render()));
-            Check(workspace.Get(prefix + "Difficulty") == "Original" && extras.All(key => !workspace.GetBoolean(prefix + key)) &&
+            Check(workspace.Get(prefix + "Difficulty") == "Original" && extras.All(key => workspace.GetBoolean(prefix + key) == (key == "VariantAbilities")) &&
                 workspace.GetBoolean(prefix + "GraduatedExperience") == world, prefix + "retained unrelated options from a newer profile.");
             if (!world)
             {

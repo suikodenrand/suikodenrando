@@ -93,6 +93,7 @@ internal static partial class ToranDiscoveryBattles
                         var stats = definition.noryoku;
                         string combat = stats is { Count: >= 5 } ? $" STR={stats[0]} MAG={stats[4]}" : "";
                         details = $" id={definition.id} level={definition.level} tier={TierFor(view.chara_id)}{combat}";
+                        if (AbilityName(view.chara_id, row.Pointer) is { } ability) details += $" ability={ability}";
                     }
                     Write($"ACTOR {Slot(i)} hp={hp}/{row.max_hp}{details}");
                 }

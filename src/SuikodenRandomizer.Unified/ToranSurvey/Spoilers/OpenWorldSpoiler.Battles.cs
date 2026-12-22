@@ -136,7 +136,10 @@ internal sealed partial class OpenWorldSpoiler
                         int basis = bank.Actors[slot];
                         var tier = FirstTier(_rules, Seed, bank, row, target.Actor(index).Id, palace);
                         variant |= tier != Tier.Ordinary;
-                        string incoming = TierName(target.Actor(index).Name, tier);
+                        var trait = ToranEncounterPlan.AbilityFor(_rules.VariantAbilities && !palace, tier, Seed, false, bank.Id,
+                            row, target.Actor(index).Id, original.Members.Min(id => bank.Actor(id - 1).Level),
+                            !group.Regular, group.Codes.Count(id => id != 0) > 1);
+                        string incoming = TraitName(target.Actor(index).Name, tier, trait);
                         Track(basis, vary, training, _rules.BossDifficulty is not null && !group.Regular && !palace,
                             checkpoint ? "Palace guards by checkpoint" : incoming,
                             target.Actors[index], tier);

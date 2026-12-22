@@ -60,6 +60,7 @@ public sealed class ACTION_DATA
 
 public partial class PM_DATA
 {
+    public void StatusSet(int id) { }
     public int chara_no;
     public sbyte c_monsyo, c_mode;
     public ACTION_DATA? action_data;

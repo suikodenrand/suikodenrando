@@ -39,6 +39,7 @@ internal static partial class ToranDiscoveryBattles
 {
     internal static void RecoverElites()
     {
+        if (_current?.Rules.LegacyEliteRecovery != true) return;
         if (_current is not { Ground: { } active, Tiers.Count: > 0, Stars: 0, Patrol: null, Training: false } state) return;
         try
         {
@@ -84,6 +85,8 @@ internal static class S1EliteRecovery
     [HarmonyPostfix]
     internal static void Postfix(int __result)
     {
-        if (__result == -1) ToranDiscoveryBattles.RecoverElites();
+        if (__result != -1) return;
+        ToranDiscoveryBattles.RecoverElites();
+        ToranDiscoveryBattles.VariantRound();
     }
 }

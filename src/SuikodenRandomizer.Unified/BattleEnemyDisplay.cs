@@ -18,7 +18,7 @@ namespace SuikodenRandomizer.Unified;
 internal static class BattleEnemyDisplay
 {
     private static bool _warned;
-    internal readonly record struct Enemy(int Level, Tier Rank, int Hp, int Maximum, IntPtr Battle, IntPtr Actor, int Code)
+    internal readonly record struct Enemy(int Level, Tier Rank, int Hp, int Maximum, IntPtr Battle, IntPtr Actor, int Code, string? Ability = null)
     {
         internal bool HasHp => Hp > 0 && Hp <= Maximum;
     }
@@ -42,7 +42,7 @@ internal static class BattleEnemyDisplay
 
     private static string Caption(string name, Enemy enemy)
     {
-        string title = enemy.Rank switch { Tier.Veteran => "Veteran ", Tier.Elite => "Elite ", _ => "" };
+        string title = enemy.Ability is { Length: > 0 } trait ? trait + " " : enemy.Rank switch { Tier.Veteran => "Veteran ", Tier.Elite => "Elite ", _ => "" };
         return enemy.HasHp
             ? FormattableString.Invariant($"Lvl. {enemy.Level} {title}{name}  {enemy.Hp}/{enemy.Maximum}")
             : FormattableString.Invariant($"Lvl. {enemy.Level} {title}{name}");
@@ -169,7 +169,7 @@ internal static class BattleEnemyDisplay
         int id = view.chara_id;
         return id <= table.Count && table[id - 1] is { level: > 0 } monster
             ? new Enemy(monster.level, ToranDiscoveryBattles.TierFor(id), actor.hp,
-                actor.max_hp, battle.Pointer, actor.Pointer, id) : default;
+                actor.max_hp, battle.Pointer, actor.Pointer, id, ToranDiscoveryBattles.AbilityName(id, actor.Pointer)) : default;
     }
 
     // UpdateUnitWindow addresses rear cells 3 positions after front cells.
@@ -186,7 +186,7 @@ internal static class BattleEnemyDisplay
             int id = actor.chara_id;
             if (result.Level != 0 || id >= table.Count || table[id] is not { level: > 0 } monster) return default;
             result = new Enemy(monster.level, Gsd2StoryEncounters.RewardTier(id, monster), actor.hp,
-                actor.max_hp, battle.Pointer, actor.Pointer, id);
+                actor.max_hp, battle.Pointer, actor.Pointer, id, Gsd2StoryEncounters.AbilityName(id, actor.Pointer, monster));
         }
         return result;
     }

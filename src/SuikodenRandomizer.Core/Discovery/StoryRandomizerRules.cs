@@ -120,12 +120,12 @@ public sealed class StoryRandomizerRules
             bool profile = current || record[0] == PreviousProfile;
             bool expanded = record[0] != LegacyVersion;
             SevenSealsDifficulty selection = default;
-            byte extras = 0;
+            ushort extras = 0;
             if (fields.Length == (hero ? 13 : current ? 11 : profile ? 10 : expanded ? 7 : 5)
                 && (!hero || (fields[11] is "0" or "1" && fields[12] is "0" or "1" && (fields[11] == "1" || fields[12] == "1")))
                 && (!current || fields[10] is "0" or "1")
                 && (!profile || (Enum.TryParse(fields[7], out selection) && selection.ToString() == fields[7]
-                    && fields[8] is "0" or "1" && byte.TryParse(fields[9], NumberStyles.None, CultureInfo.InvariantCulture, out extras)))
+                    && fields[8] is "0" or "1" && ushort.TryParse(fields[9], NumberStyles.None, CultureInfo.InvariantCulture, out extras)))
                 && ushort.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var flags)
                 && fields[1] is "0" or "1" && fields[4] is "0" or "1"
                 && int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out int xp) && xp is >= 1 and <= 4

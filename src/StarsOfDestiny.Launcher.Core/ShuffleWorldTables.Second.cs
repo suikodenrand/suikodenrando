@@ -27,7 +27,7 @@ internal static partial class ShuffleWorldTables
             $"Enemy shuffle {On(rules.ShuffleEnemies)} · Stats {StatsLabel(rules, false)}. " +
             "Read from the installed Windows game. The game picks a formation at battle time. Row numbers start at zero.",
             bosses.Headers);
-        var pairs = new HashSet<(Actor Basis, Actor Opponent, bool Boss, bool Vary, Tier Tier)>();
+        var pairs = new HashSet<(Actor Basis, Actor Opponent, bool Boss, bool Vary, Tier Tier, ToranEncounterPlan.Trait Trait)>();
         foreach (var bank in data.Banks.Values.OrderBy(b => b.Id, StringComparer.Ordinal))
         {
             bool regular = Gsd2EncounterPlan.IsRegularBank(bank.Id);
@@ -64,8 +64,10 @@ internal static partial class ShuffleWorldTables
                     var tier = qualified && rules.Variants(boss)
                         ? ToranEncounterPlan.Variant(seed, true, bank.Id, row, opponent.Id) : Tier.Ordinary;
                     variant |= tier != Tier.Ordinary;
-                    pairs.Add((basis, opponent, boss, vary, tier));
-                    after.Add(TierName(Name(opponent), tier) + " ×" + Number(formation.Codes.Count(c => c == code)) +
+                    var trait = ToranEncounterPlan.AbilityFor(rules.VariantAbilities, tier, seed, true, bank.Id, row,
+                        opponent.Id, local.Members.Min(id => bank.Monster(id).Level), boss, original.Codes.Count(id => id != 0) > 1, opponent.NormalAttack);
+                    pairs.Add((basis, opponent, boss, vary, tier, trait));
+                    after.Add(TraitName(Name(opponent), tier, trait) + " ×" + Number(formation.Codes.Count(c => c == code)) +
                         (target.HasValue ? " · " + basis.Id : ""));
                 }
                 string selection = target.HasValue ? "Shuffled" : !qualified ? "Scripted" :
@@ -89,11 +91,11 @@ internal static partial class ShuffleWorldTables
             (rules.Variants(false) || rules.Variants(true) ? "Veterans and elites improve weights of 1–5 after any rarity shuffle." : ""),
             "Original slot", "Seed opponent", "Drop slot", "Original item", "Seed item", "Use byte", "Rate", "Original → seed ID");
         var plan = new Gsd2DropPlan(seed);
-        foreach (var (basis, opponent, boss, vary, tier) in pairs.OrderBy(p => p.Basis.Id, StringComparer.Ordinal)
+        foreach (var (basis, opponent, boss, vary, tier, trait) in pairs.OrderBy(p => p.Basis.Id, StringComparer.Ordinal)
             .ThenBy(p => p.Opponent.Id, StringComparer.Ordinal).ThenBy(p => p.Tier).ThenBy(p => p.Vary))
         {
             string original = Name(basis);
-            string label = TierName(Name(opponent), tier);
+            string label = TraitName(Name(opponent), tier, trait);
             string id = Change(basis.Id, opponent.Id);
             var values = Stats(seed, rules, basis.Id, basis.Level, [basis.Hp, .. basis.Stats],
                 [opponent.Hp, .. opponent.Stats], boss, vary, tier, true);

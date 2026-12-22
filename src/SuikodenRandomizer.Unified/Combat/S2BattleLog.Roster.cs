@@ -190,6 +190,7 @@ internal sealed partial class S2BattleLog
             slot = Slot(index),
             code,
             tier = Gsd2StoryEncounters.RewardTier(code, enemy).ToString(),
+            ability = Gsd2StoryEncounters.AbilityName(code, row.Pointer, enemy),
             local = Describe(Definition(origin.Local, local)),
             native = Describe(Definition(origin.Native, enemy.id)),
             scaled = Describe(Definition(bank, enemy.id)),
