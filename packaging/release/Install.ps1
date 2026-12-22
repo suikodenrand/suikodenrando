@@ -617,7 +617,10 @@ function Get-RestorePlan([string]$Transaction, [string]$Root, [string]$CurrentGa
         $seen[$target] = $true
         $current = Join-Path $Root $target
         $item = Assert-PlainPath $current $false
-        $currentHash = if ($null -ne $item) { Get-Hash $current }
+        # Windows PowerShell serializes an empty pipeline as {} in the undo
+        # receipt. Record a missing file as JSON null, including retired markers.
+        $currentHash = $null
+        if ($null -ne $item) { $currentHash = Get-Hash $current }
         # An interrupted operation may still be untouched, already rolled back, or
         # between the rename into Original and the rename out of New.
         if ($currentHash -eq $entry.originalHash) { continue }

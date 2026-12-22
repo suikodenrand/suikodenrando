@@ -116,7 +116,20 @@ class SetupMaintenanceTests(unittest.TestCase):
         self.assertEqual((self.game/ANIMATIONS).read_bytes(), self.files[ANIMATIONS])
         write(self.game, ANIMATIONS, b'0.4.0 fixture')
         write(self.game, 'StarsOfDestiny Setup/LOCAL-RC.txt', b'old marker')
+        backups = self.game/'SRR-Backups'
+        previous = set(backups.glob('FullPreview-*'))
         self.run_setup('Repair')
+        self.assertEqual((self.game/ANIMATIONS).read_bytes(), self.files[ANIMATIONS])
+        self.assertFalse((self.game/'StarsOfDestiny Setup/LOCAL-RC.txt').exists())
+        repair, = set(backups.glob('FullPreview-*')) - previous
+        self.run_setup('Install', '-RestoreTransaction', str(repair))
+        self.assertEqual((self.game/ANIMATIONS).read_bytes(), b'0.4.0 fixture')
+        self.assertEqual((self.game/'StarsOfDestiny Setup/LOCAL-RC.txt').read_bytes(), b'old marker')
+        undo, = set(backups.glob('FullPreview-*')) - previous - {repair}
+        journal = json.loads((undo/'transaction.json').read_bytes())
+        marker, = (op for op in journal['operations'] if op['target'] == r'StarsOfDestiny Setup\LOCAL-RC.txt')
+        self.assertIsNone(marker['originalHash'])
+        self.run_setup('Install', '-RestoreTransaction', str(undo))
         self.assertEqual((self.game/ANIMATIONS).read_bytes(), self.files[ANIMATIONS])
         self.assertFalse((self.game/'StarsOfDestiny Setup/LOCAL-RC.txt').exists())
         (self.game/ANIMATIONS).unlink()
