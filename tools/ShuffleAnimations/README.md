@@ -1,6 +1,8 @@
 # Shuffle Animations 0.4.2
 
-This optional Windows test build uses Hero Atlas for protagonists and the identified story performances in Shuffle. It needs the matching 1.1.0 launcher and unified runtime. See [setup and rollback](TESTING.txt). Keep the private art, game inputs, generated files and test archive local.
+Windows Setup and the Mod-Only ZIP for Stars of Destiny 1.1.0 include this component. The matching launcher enables it by default for new Shuffle profiles. Use **Plugins → Shuffle Animations** to change the setting for the selected game. It uses Hero Atlas for protagonists and story performances in Shuffle.
+
+Release builds embed only the reviewed resources in the DLL. Follow [BUILDING.md](../../BUILDING.md#bundled-shuffle-animations) for the 1.1.0 packages. Keep source artwork, game exports, generated sheets and test archives outside the distribution. The [preview instructions](TESTING.txt) cover development builds.
 
 ## Which animation plays
 
@@ -54,7 +56,7 @@ The II counts include 67 placements for Riou in shared poses. Thirteen addresses
 
 [StoryLibrary](StoryLibrary.cs) reads a build-bound index. It lazily verifies and decompresses only the active role and actor combinations. The renderer takes one saved display assignment per story role. A self-roll leaves the role as drawn. A change of game or profile releases the old art. An unknown layout stays native. The special carry overlay is limited to the 67 identified patterns in 1561, 1562 and 1647. When Nanami changes, it composes both roles atomically even if Riou keeps his original look. With Nanami unchanged the existing lead animation owns the drawing. Other mixed scenes keep the lead and partners separate.
 
-This is a private preview. Human and animal substitutions can differ in reach, scale, silhouette and expression. Complex contacts still need in-game review. Map backgrounds, scripted camera actions, fades, lighting and script-owned pauses are outside the local preview. The export does not establish every native branch. See Hero-Atlas/Story for the evidence, preserved aliases and held cases.
+Human and animal substitutions can differ in reach, scale, silhouette and expression. Complex contacts still need in-game review. Map backgrounds, scripted camera actions, fades, lighting and script-owned pauses are outside the local preview. The export does not establish every native branch. See Hero-Atlas/Story for the evidence, preserved aliases and held cases.
 
 ## Rebuild for a private test
 

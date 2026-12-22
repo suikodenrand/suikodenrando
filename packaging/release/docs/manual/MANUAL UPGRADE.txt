@@ -33,6 +33,10 @@ Nexus and use the matching standalone launcher.
      SuikodenRandomizer.Core.dll
      SuikodenRandomizer.Suikoden2.Core.dll
      SuikodenRandomizer.Shared.dll
+   Keep one copy of the included BepInEx/plugins/ShuffleAnimations.dll
+   directly in plugins. Back up any earlier copy and replace it with
+   the bundled version. Move renamed or nested copies outside plugins.
+   To disable it, use the launcher's Plugins page in Shuffle.
    Back up and remove the old standalone file, if present:
    BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Suikoden2.dll
    Back up and move other duplicate or renamed randomizer copies outside

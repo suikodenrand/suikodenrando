@@ -157,6 +157,7 @@ $build = @{
     MakeNsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
     SourceCommit = $sha
     PackageMode = 'All'
+    ShuffleAnimationArt = 'artifacts/inputs/ShuffleAnimations'
     PublicArrowMediaDirectory = 'artifacts/inputs'
     PopTrackerPackPath = 'artifacts/inputs/StarsOfDestiny-PopTracker.zip'
 }
@@ -169,9 +170,11 @@ Copy-Item "$out/standalone/Stars-of-Destiny-1.1.0-Launcher-Windows.zip*" "$out/p
 
 A build without the trusted public key is for local qualification only. Never distribute a test key. Review hashes, source commit, included licenses, both desktop applications and all four runtime DLLs. Compare the standalone launcher with the other two distributions. On disposable game copies, check install, repair from an older version, uninstall, configuration and save retention, and actual signed update handoff and restart. Run the [signing procedure](docs/launcher-updates.md#for-release-maintainers) with the standalone ZIP included. Confirm the signature, payload lengths and all three package digests before publishing. Keep signing material outside Git. The public artifacts must come from the reviewed, tagged commit. Different build environments can produce different bytes.
 
-### Local animation qualification
+### Bundled Shuffle Animations
 
-The launcher and runtime recognize Shuffle Animations independently of the playtest build label. For an unsigned local candidate, add `LocalShuffleAnimationArt` to the build parameters with the path to the prepared atlas described in [Shuffle Animations](tools/ShuffleAnimations/README.md). This builds the optional 0.4.2 component and includes it in local Setup and manual packages. Check all 152 resources against the input and verify both Shuffle profiles. Keep these packages and generated artwork local. Omit this option for distribution. The normal build does not embed this artwork.
+Setup and Mod-Only builds require the approved, prepared [Shuffle Animations](tools/ShuffleAnimations/README.md) 0.4.2 input directory. Pass it to `-ShuffleAnimationArt` or stage it in `artifacts/inputs/ShuffleAnimations`. Keep the source sheets, generated input files and game exports outside Git. A developer building only the four runtime libraries and desktop applications can still use `-PackageMode Binaries` without supplying the atlas.
+
+The build embeds 149 lead resources, two indexes and the story data in one `BepInEx/plugins/ShuffleAnimations.dll`. The package check verifies its registration, version, reviewed resource fingerprint and, when specified, the source commit. For future art changes, review the resource inventory before updating the fingerprint in `packaging/release/CheckShuffleAnimations.cs`. Confirm identical DLL hashes in both packages, their installation receipts and the signed build review. Test both games with the launcher setting on and off. The standalone launcher ZIP remains a launcher-only update.
 
 ## Reproduce historical public downloads
 

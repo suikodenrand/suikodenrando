@@ -11,7 +11,7 @@ param(
     [string]$PopTrackerPackPath,
     [string]$PublicArrowMediaDirectory,
     [string]$SourceCommit,
-    [string]$LocalShuffleAnimationArt,
+    [Alias('LocalShuffleAnimationArt')][string]$ShuffleAnimationArt,
     [string]$UpdatePublicKey,
     [switch]$DownloadDependencies,
     [switch]$StageOnly
@@ -77,9 +77,14 @@ function Invoke-Dotnet([string[]]$Arguments) {
     & $Dotnet @Arguments
     if ($LASTEXITCODE -ne 0) { throw "dotnet command failed with exit code $LASTEXITCODE." }
 }
-if ($LocalShuffleAnimationArt) {
-    if ($UpdatePublicKey) { throw 'The local animation atlas is excluded from update-enabled packages.' }
-    $atlas = (Resolve-Path -LiteralPath $LocalShuffleAnimationArt).ProviderPath
+if ($PackageMode -ne 'Binaries' -and -not $ShuffleAnimationArt) {
+    $ShuffleAnimationArt = Join-Path $repo 'artifacts/inputs/ShuffleAnimations'
+}
+if ($ShuffleAnimationArt) {
+    if (-not (Test-Path -LiteralPath $ShuffleAnimationArt -PathType Container)) {
+        throw 'Setup and Mod-Only require the prepared Shuffle Animations 0.4.2 atlas. See -ShuffleAnimationArt in BUILDING.md.'
+    }
+    $atlas = (Resolve-Path -LiteralPath $ShuffleAnimationArt).ProviderPath
 }
 $media = @()
 $runtimeBin = 'src/SuikodenRandomizer.Unified/bin/Release'
@@ -116,7 +121,7 @@ try {
     foreach ($name in @('SuikodenRandomizer.dll', 'SuikodenRandomizer.Core.dll', 'SuikodenRandomizer.Suikoden2.Core.dll', 'SuikodenRandomizer.Shared.dll')) {
         Copy-Item -LiteralPath (Join-Path $repo "$runtimeBin/$name") -Destination (Join-Path $runtime $name)
     }
-    if ($LocalShuffleAnimationArt) {
+    if ($ShuffleAnimationArt) {
         Invoke-Dotnet (@('build', 'tools/ShuffleAnimations/ShuffleAnimations.csproj',
             "-p:GamePath=$game", "-p:PreviewArt=$atlas") + $common)
         $compiled = Join-Path $repo 'tools/ShuffleAnimations/bin/Release/net6.0/ShuffleAnimations.dll'
@@ -139,7 +144,6 @@ try {
             '--runtime-dir', $runtime, '--launcher-dir', $launcher,
             '--dotnet', $Dotnet, '--dependencies', $DependenciesDirectory,
             '--output', (Join-Path $output 'packages'))
-        if ($LocalShuffleAnimationArt) { $arguments += '--local-shuffle-animations' }
         if ($MakeNsis) { $arguments += @('--makensis', $MakeNsis) }
         if ($SourceCommit) { $arguments += @('--runtime-source-commit', $SourceCommit, '--launcher-source-commit', $SourceCommit) }
         if ($DownloadDependencies) { $arguments += '--download-dependencies' }
@@ -150,8 +154,9 @@ try {
     }
     $report = [ordered]@{version='1.1.0'; packageMode=$PackageMode; runtime=$runtime;
         launcher=$launcher; sourceCommit=$SourceCommit; gameModified=$false; published=$false}
-    if ($LocalShuffleAnimationArt) {
-        $report['localShuffleAnimations'] = '0.4.2'
+    if ($ShuffleAnimationArt) {
+        $report['shuffleAnimations'] = '0.4.2'
+        $report['shuffleAnimationsSha256'] = Get-Sha256 (Join-Path $runtime 'ShuffleAnimations.dll')
     }
     if ($UpdatePublicKey) {
         $report.updatePublicKey = $UpdatePublicKey

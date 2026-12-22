@@ -3,6 +3,10 @@ Suikoden I & II HD Remaster | Steam | Windows x64
 Launcher 1.1.0
 Choose Discord in the launcher to open the community server invite.
 
+Shuffle Animations 0.4.2 is included for both games. Select Shuffle and
+open Plugins to change the setting for the selected game. New Shuffle
+profiles have it enabled by default.
+
 UPDATES
 If you have 1.0.1 or earlier, install this version using the instructions
 below. Open Updates in the new launcher to check GitHub for later releases.

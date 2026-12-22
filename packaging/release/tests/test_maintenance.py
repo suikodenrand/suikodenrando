@@ -14,6 +14,7 @@ POWERSHELL = shutil.which('powershell.exe')
 CECIL = os.environ.get('STARS_TEST_CECIL')
 EXE = 'Suikoden I and II HD Remaster.exe'
 PLUGIN = 'BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.dll'
+ANIMATIONS = 'BepInEx/plugins/ShuffleAnimations.dll'
 BATTLE = 'BepInEx/plugins/SuikodenRandomizer.S1BattlePreview.dll'
 PARKED_BATTLE = 'BepInEx/SuikodenRandomizer.S1BattlePreview.dll'
 GAME_CONFIG = 'BepInEx/config/agilen.starsofdestiny.cfg'
@@ -56,7 +57,7 @@ class SetupMaintenanceTests(unittest.TestCase):
         self.files = {name: b'placeholder' for name in (
             'winhttp.dll','.doorstop_version','doorstop_config.ini','changelog.txt','dotnet/coreclr.dll',
             'BepInEx/core/BepInEx.Unity.IL2CPP.dll','BepInEx/core/BepInEx.Core.dll',
-            PLUGIN,EDITOR,'BepInEx/plugins/Suikoden_Fix.dll',LAUNCHER,
+            PLUGIN,ANIMATIONS,EDITOR,'BepInEx/plugins/Suikoden_Fix.dll',LAUNCHER,
             *[f'StarsOfDestiny Launcher/{name}' for name in ('dotnet10-Core-LICENSE.txt',
               'dotnet10-Core-THIRD-PARTY-NOTICES.txt','dotnet10-WindowsDesktop-LICENSE.txt')],
             'StarsOfDestiny Setup/Install.ps1','StarsOfDestiny Setup/Restore.ps1','StarsOfDestiny Setup/Restore.cmd',
@@ -111,24 +112,28 @@ class SetupMaintenanceTests(unittest.TestCase):
                 self.assertIn(name, log)
             self.assertEqual(snapshot(self.game), before)
 
-    def test_animation_upgrade_repair_and_removal_are_scoped_to_the_package(self):
-        name = 'BepInEx/plugins/ShuffleAnimations.dll'
-        marker = 'StarsOfDestiny Setup/LOCAL-RC.txt'
+    def test_bundled_animations_upgrade_repair_and_removal(self):
+        self.assertEqual((self.game/ANIMATIONS).read_bytes(), self.files[ANIMATIONS])
+        write(self.game, ANIMATIONS, b'0.4.0 fixture')
+        write(self.game, 'StarsOfDestiny Setup/LOCAL-RC.txt', b'old marker')
+        self.run_setup('Repair')
+        self.assertEqual((self.game/ANIMATIONS).read_bytes(), self.files[ANIMATIONS])
+        self.assertFalse((self.game/'StarsOfDestiny Setup/LOCAL-RC.txt').exists())
+        (self.game/ANIMATIONS).unlink()
+        self.run_setup('Repair')
+        self.assertEqual((self.game/ANIMATIONS).read_bytes(), self.files[ANIMATIONS])
+        self.run_setup('Uninstall')
+        self.assertFalse((self.game/ANIMATIONS).exists())
+        self.assertFalse((self.game/'winhttp.dll').exists())
+
+    def test_missing_animation_entry_stops_setup_before_writing(self):
         manifest = self.stage/'payload-manifest.json'
         document = json.loads(manifest.read_text(encoding='utf8'))
-        for relative in (name, marker):
-            path = 'Game Files/' + relative
-            write(self.stage, path, b'1.1.0 fixture')
-            document['files'].append(dict(path=path, sha256=hashlib.sha256(b'1.1.0 fixture').hexdigest()))
+        document['files'] = [r for r in document['files'] if r['path'] != 'Game Files/' + ANIMATIONS]
         manifest.write_text(json.dumps(document), encoding='utf8')
-        write(self.game, name, b'0.4.0 fixture')
-        self.run_setup('Repair')
-        self.assertEqual((self.game/name).read_bytes(), b'1.1.0 fixture')
-        self.assertTrue((self.game/marker).is_file())
-        self.run_setup('Uninstall')
-        self.assertFalse((self.game/name).exists())
-        self.assertFalse((self.game/marker).exists())
-        self.assertFalse((self.game/'winhttp.dll').exists())
+        before = snapshot(self.game)
+        self.assertIn('ShuffleAnimations.dll', self.run_setup('Repair', expect=1))
+        self.assertEqual(snapshot(self.game), before)
 
     def test_repair_restores_missing_and_damaged_files_with_existing_settings(self):
         self.set_user_data()

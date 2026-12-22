@@ -41,6 +41,7 @@ $pluginNames = @(
     'SuikodenRandomizer.Shared.dll'
 )
 $retiredSupportFiles = @(
+    "$supportFolder\LOCAL-RC.txt"
     "$supportFolder\Install.cmd"
     "$supportFolder\Licenses\Source\BepInEx-source-5362580.zip"
     "$supportFolder\Licenses\Source\Il2CppInterop-source-56bf1da.zip"
@@ -315,7 +316,7 @@ function Get-PayloadFiles($Manifest) {
     }
     $required = @('winhttp.dll', 'doorstop_config.ini', 'dotnet\coreclr.dll', 'BepInEx\core\BepInEx.Unity.IL2CPP.dll')
     $required += $pluginNames | ForEach-Object { "$pluginFolder\$_" }
-    $required += @("BepInEx\plugins\$fixDll") + $desktopFiles
+    $required += @("BepInEx\plugins\$fixDll", "BepInEx\plugins\$shuffleAnimationDll") + $desktopFiles
     # Older restore transactions can still reference the archived preview.
     $required += $configNames | Where-Object { $_ -ne [IO.Path]::GetFileName($atbConfig) } | ForEach-Object { "BepInEx\config\$_" }
     $required += @("$supportFolder\Install.ps1", "$supportFolder\Restore.ps1", "$supportFolder\Restore.cmd")
@@ -400,7 +401,7 @@ function Get-InstallPlan([object[]]$Files, [string]$Root) {
             $originalHash = Get-Hash $destination
             if ($originalHash -ieq $file.Hash) { continue }
             if ($target -eq 'doorstop_config.ini' -and (Test-DoorstopConfig $destination)) { continue }
-            if (-not $repairLoader -and $target -ne "BepInEx\plugins\$fixDll" -and
+            if (-not $repairLoader -and $target -notin @("BepInEx\plugins\$fixDll", "BepInEx\plugins\$shuffleAnimationDll") -and
                 $target -notin $desktopFiles -and
                 -not $target.StartsWith("$supportFolder\", [StringComparison]::OrdinalIgnoreCase) -and
                 ($pluginNames | ForEach-Object { "$pluginFolder\$_" }) -notcontains $target) {

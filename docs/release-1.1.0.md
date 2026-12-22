@@ -15,7 +15,7 @@ Your current save keeps its campaign choices. You can keep playing it as usual. 
 - Choose **Original**, **Hard**, **Expert** or **Custom**. Endgame boss scaling is a separate choice for Shuffle. Optional stronger variants have distinct colors and titles.
 - The battle target list displays levels and current and maximum HP. Identical enemies have separate health values.
 - Generate a spoiler report for a seed or a saved campaign. Use the saved campaign when comparing an existing playthrough with changed defaults.
-- Shuffle Animations 0.4.2 works with the matching launcher and runtime when installed. It follows the cast in the loaded campaign. In Suikoden I it addresses the tea scene, the tied bandits at Rockland and the get-up sequence after Continue. Keep the optional component disabled for original movement.
+- Windows Setup and the Mod-Only ZIP include **Shuffle Animations 0.4.2**. New Shuffle profiles use it automatically. Existing profiles keep your choice. Open **Plugins → Shuffle Animations** to change it for the selected game. It follows your campaign’s cast, including the tea scene, the tied bandits at Rockland and the get-up sequence after Continue in Suikoden I.
 
 ## Suikoden I
 

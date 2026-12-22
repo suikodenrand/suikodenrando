@@ -85,10 +85,14 @@ public sealed record UpdateTarget(UpdatePackage? Package, string Guidance)
             receipt.Version != installed.ToString() || receipt.Hashes == null)
             throw new InvalidDataException("The installation receipt does not match this launcher.");
         // Receipt paths are untrusted. Only inspect the fixed inventory.
-        foreach (string name in new[] { Launcher, "StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe",
+        string[] files = { Launcher, "StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe",
             RuntimeFolder + "/SuikodenRandomizer.dll", RuntimeFolder + "/SuikodenRandomizer.Core.dll",
-            RuntimeFolder + "/SuikodenRandomizer.Shared.dll", RuntimeFolder + "/SuikodenRandomizer.Suikoden2.Core.dll" })
-            if (!receipt.Hashes.TryGetValue(name, out string? expected) || Hash(Path.Combine(game, name)) != expected)
+            RuntimeFolder + "/SuikodenRandomizer.Shared.dll", RuntimeFolder + "/SuikodenRandomizer.Suikoden2.Core.dll" };
+        // Older installations predate the bundled plugin. Verify the shared copy even if disabled in a profile.
+        if (installed >= new Version(1, 1, 0)) files = [.. files, "BepInEx/plugins/ShuffleAnimations.dll"];
+        foreach (string name in files)
+            if (!receipt.Hashes.TryGetValue(name, out string? expected) || !File.Exists(Path.Combine(game, name)) ||
+                Hash(Path.Combine(game, name)) != expected)
                 throw new InvalidDataException("An installed component has changed. Review your files before updating. " + name);
     }
 

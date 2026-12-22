@@ -13,6 +13,8 @@ Stars of Destiny randomizes the Windows Steam edition of **Suikoden I & II HD Re
 | Mod-only ZIP | For an existing BepInEx 6.0.0-be.697+5362580 installation, Unity IL2CPP Windows x64. Includes the launcher and plugins. Follow the manual instructions in the archive. |
 | Standalone launcher | For a separate matching plugins installation. Supplies the launcher without the game plugins or loader. |
 
+Windows Setup and the Mod-only ZIP both include **Shuffle Animations 0.4.2**. Select your game and **Shuffle**, then open **Plugins** to switch it on or off. The animations are enabled by default for new Shuffle profiles.
+
 Back up your saves and campaign profiles together. Close the game and launcher before updating. If you are coming from 1.0.1 or earlier, install the new version through your usual channel first. See [launcher updates](docs/launcher-updates.md) for future releases.
 
 ## Play

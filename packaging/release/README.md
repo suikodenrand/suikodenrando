@@ -1,6 +1,6 @@
 # Release packaging
 
-Stars of Destiny 1.1.0 bundles the combined runtime and matching single-file launcher. Setup includes Repair and Uninstall; the mod-only ZIP requires BepInEx separately. Build with the approved public pickup media as documented in BUILDING.md.
+Stars of Destiny 1.1.0 bundles the combined runtime, matching single-file launcher and Shuffle Animations 0.4.2. Setup includes Repair and Uninstall. The Mod-Only ZIP requires BepInEx separately. Build with the approved pickup media and prepared animation atlas as documented in BUILDING.md.
 
 `build.py` assembles packages from already-built project binaries. It never
 installs into or launches the game. Start with the repository's
@@ -19,7 +19,8 @@ to `-SourceCommit`, the verified tracker pack to `-PopTrackerPackPath`, the
 approved pickup media and the permanent publisher's public key via
 `-UpdatePublicKey`. Only the owner controls the signing key. Compare the
 embedded public key to the approved one. Check each `update-install.json`
-against the installed launcher, editor and four runtime DLLs.
+against the installed launcher, editor, four runtime DLLs and top-level
+`BepInEx/plugins/ShuffleAnimations.dll`. Each receipt covers seven files.
 
 Review the matching standalone launcher ZIP and checksum alongside Setup
 and the mod-only ZIP. On the owner's signing machine use
@@ -32,7 +33,7 @@ Never ship a local test build or temporary signing material.
 
 Use the original 0.14.6 plugins-only download for r2. For the published r2 through r4 payloads, follow the [historical build instructions](../../BUILDING.md#reproduce-historical-public-downloads) from their source tags. This checkout stages the current launcher in the game root and the standalone dialogue editor in `StarsOfDestiny Launcher`.
 
-Requirements are Python 3.12 or later, the .NET SDK pinned in global.json, the four combined runtime DLLs, the
+Requirements are Python 3.12 or later, the .NET SDK pinned in global.json, the four combined runtime DLLs, Shuffle Animations 0.4.2, the
 two self-contained `win-x64` desktop EXEs, and the .NET runtime notices.
 NSIS 3.11 is additionally required to compile the full setup.
 
@@ -56,13 +57,18 @@ Use `/CHECKONLY=1` to preview the operation. End the command with `/D=` and
 the absolute fixture game path without quotes, following NSIS syntax.
 Silent setup leaves Start Menu shortcuts alone.
 
-`--runtime-dir` must contain exactly the required four file names (other
+`--runtime-dir` must contain the five required file names (other
 files in that directory are not copied):
 
 - `SuikodenRandomizer.dll`
 - `SuikodenRandomizer.Core.dll`
 - `SuikodenRandomizer.Suikoden2.Core.dll`
 - `SuikodenRandomizer.Shared.dll`
+- `ShuffleAnimations.dll`
+
+Both packages use the same animation bytes. The assembler checks the plugin identity,
+version, all 152 embedded resources and the declared runtime source commit when supplied.
+The standalone launcher archive continues to contain only the desktop tools and notices.
 
 For a custom rebuild, pass the same reviewed ATB SHA-256 to the launcher's
 `ReviewedAtbSha256` MSBuild property and this script's

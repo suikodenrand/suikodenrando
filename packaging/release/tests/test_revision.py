@@ -17,24 +17,57 @@ spec.loader.exec_module(release)
 
 
 class DistributionRevisionChecks(unittest.TestCase):
-    def test_animation_atlas_is_explicit_and_local_only(self):
-        args = SimpleNamespace()
-        self.assertIsNone(release.local_animations(args))
-        args.local_shuffle_animations = True
-        args.update_receipts = True
-        with self.assertRaisesRegex(ValueError, 'Local artwork'):
-            release.local_animations(args)
-        args.update_receipts = False
+    def test_animation_plugin_is_required_and_checked_before_staging(self):
         with tempfile.TemporaryDirectory() as folder:
-            args.runtime_dir = Path(folder)
+            args = SimpleNamespace(runtime_dir=Path(folder), dotnet='dotnet', runtime_source_commit='a' * 40)
             with self.assertRaises(FileNotFoundError):
-                release.local_animations(args)
+                release.read_animations(args)
             (args.runtime_dir / 'ShuffleAnimations.dll').write_bytes(b'fixture')
             with patch.object(release, 'pe_file_version', return_value='0.4.0.0'):
                 with self.assertRaisesRegex(ValueError, '0.4.2'):
-                    release.local_animations(args)
-            with patch.object(release, 'pe_file_version', return_value='0.4.2.0'):
-                self.assertEqual(release.local_animations(args), b'fixture')
+                    release.read_animations(args)
+            with patch.object(release, 'pe_file_version', return_value='0.4.2.0'), patch.object(release.subprocess, 'run') as check:
+                check.return_value = SimpleNamespace(returncode=1, stdout=b'', stderr=b'wrong atlas')
+                with self.assertRaisesRegex(ValueError, 'wrong atlas'):
+                    release.read_animations(args)
+                check.return_value.returncode = 0
+                self.assertEqual(release.read_animations(args), b'fixture')
+                self.assertEqual(check.call_args.kwargs['input'], b'fixture')
+                self.assertEqual(check.call_args.args[0][-1], args.runtime_source_commit)
+
+    def test_both_packages_ship_one_animation_dll_and_cover_it_in_update_receipts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            desktop = {'StarsOfDestiny.Launcher.exe': b'launcher',
+                       'StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe': b'editor'}
+            args = SimpleNamespace(runtime_dir=root, dependencies=root, launcher_files=desktop,
+                                   animation_data=b'embedded atlas fixture')
+            for dll in release.RUNTIME_NAMES:
+                (root / dll).write_bytes(dll.encode())
+            with ZipFile(root / release.FIX, 'w') as archive:
+                archive.writestr('Suikoden_Fix.dll', b'fix')
+            launcher = SimpleNamespace(installed_publish=lambda files: files)
+            for setup in (True, False):
+                for receipts in (True, False):
+                    args.update_receipts = receipts
+                    with self.subTest(setup=setup, receipts=receipts), patch.dict('sys.modules', {'package_launcher': launcher}), \
+                            patch.object(release, 'FIX_DLL_HASH', release.digest(b'fix')):
+                        stage = release.Stage(root / f'{setup}-{receipts}')
+                        release.common(stage, args, setup=setup)
+                        stage.verify()
+                        base = stage.directory / 'Game Files' if setup else stage.directory
+                        target = base / 'BepInEx/plugins/ShuffleAnimations.dll'
+                        self.assertEqual(list(stage.directory.rglob('ShuffleAnimations.dll')), [target])
+                        self.assertEqual(target.read_bytes(), args.animation_data)
+                        self.assertFalse(list(stage.directory.rglob('LOCAL-RC.txt')))
+                        kind = 'Setup' if setup else 'Manual'
+                        path = base / f'StarsOfDestiny {kind}/update-install.json'
+                        self.assertEqual(path.exists(), receipts)
+                        if receipts:
+                            receipt = json.loads(path.read_bytes())
+                            self.assertEqual(receipt['package'], kind)
+                            self.assertEqual(len(receipt['hashes']), 7)
+                            self.assertEqual(receipt['hashes']['BepInEx/plugins/ShuffleAnimations.dll'], release.sha(target))
 
     def test_default_and_revised_names_are_distinct(self):
         base = SimpleNamespace(package_revision=None)

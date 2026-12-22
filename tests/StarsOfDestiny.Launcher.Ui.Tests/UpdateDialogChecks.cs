@@ -58,6 +58,7 @@ internal static partial class Program
             Encoding.UTF8.GetBytes(Path.GetFullPath(game).ToUpperInvariant()))) + ".txt");
         var hashes = new Dictionary<string, string>();
         foreach (string file in new[] { "StarsOfDestiny.Launcher.exe", "StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe",
+            "BepInEx/plugins/ShuffleAnimations.dll",
             "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.dll", "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Core.dll",
             "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Shared.dll", "BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Suikoden2.Core.dll" })
         {
@@ -77,6 +78,10 @@ internal static partial class Program
         CheckRestart(installed, $"Updated to {installed}. Installed files verified.");
         CheckRestart(new Version(installed.Major, installed.Minor, installed.Build + 1),
             $"Setup did not complete. Still running {installed}.");
+        string animations = Path.Combine(game, "BepInEx/plugins/ShuffleAnimations.dll");
+        File.Delete(animations);
+        CheckRestart(installed, "Update incomplete. Check Updates or run Repair before playing.");
+        File.Copy(type.Assembly.Location, animations);
         File.AppendAllText(Path.Combine(game, "StarsOfDestiny.Launcher.exe"), "changed");
         CheckRestart(installed, "Update incomplete. Check Updates or run Repair before playing.");
 

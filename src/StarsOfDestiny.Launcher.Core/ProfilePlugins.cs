@@ -72,9 +72,9 @@ public sealed class ProfilePlugins
         Add(Fix, "Suikoden Fix", "Use display, audio and quality-of-life fixes.");
         if (_files.ContainsKey(Atlas))
         {
-            Add(Atlas, "ShuffleAnimations", "Hero movement and shuffled story scenes. Takes priority over FlikRunPreview.");
+            Add(Atlas, "Shuffle Animations", "Use your shuffled heroes for movement and story scenes in this game.");
             if (_files.ContainsKey(ForcedFlik))
-                Add(ForcedFlik, "FlikRunPreview", "Forces Flik. Only runs when ShuffleAnimations is off.");
+                Add(ForcedFlik, "FlikRunPreview", "Forces Flik. Only runs when Shuffle Animations is off.");
         }
         foreach (string key in _files.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
             if (!choices.Any(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))

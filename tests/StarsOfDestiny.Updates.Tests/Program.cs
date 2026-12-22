@@ -241,6 +241,34 @@ try
     Check(true, "six matching installed files");
     Put(required[2], "modified");
     await Reject<InvalidDataException>(() => { UpdateTarget.ValidateReceipt(gameRoot, UpdatePackage.Setup, current); return Task.CompletedTask; }, "changed runtime stops setup");
+    Put(required[2], required[2]);
+    const string animation = "BepInEx/plugins/ShuffleAnimations.dll";
+    var bundled = new Version(1, 1, 0);
+    foreach (var kind in new[] { UpdatePackage.Setup, UpdatePackage.Manual })
+    {
+        var hashes = required.ToDictionary(item => item, item => Sha(Bytes(item)));
+        void Receipt() => Put($"StarsOfDestiny {kind}/update-install.json", JsonSerializer.Serialize(new
+        {
+            schema = "stars-install-v1",
+            package = kind.ToString(),
+            version = bundled.ToString(),
+            hashes
+        }));
+        Task Verify() { UpdateTarget.ValidateReceipt(gameRoot, kind, bundled); return Task.CompletedTask; }
+        Put(animation, animation);
+        Receipt();
+        await Reject<InvalidDataException>(Verify, $"{kind} receipt missing animations");
+        hashes.Add(animation, Sha(Bytes(animation)));
+        Receipt();
+        await Verify();
+        Put(animation, "wrong plugin");
+        await Reject<InvalidDataException>(Verify, $"{kind} wrong animations");
+        File.Delete(Path.Combine(gameRoot, animation));
+        await Reject<InvalidDataException>(Verify, $"{kind} missing animations");
+        Put(animation, animation);
+        await Verify();
+    }
+    UpdateTarget.ValidateReceipt(gameRoot, UpdatePackage.Launcher, bundled);
     Put("GameAssembly.dll", "unsupported fixture");
     await Reject<InvalidDataException>(() => { UpdateTarget.ValidateGame(gameRoot); return Task.CompletedTask; }, "unsupported game");
     Put("StarsOfDestiny Manual/payload-manifest.json", "{}");
