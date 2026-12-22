@@ -4,11 +4,14 @@
 
 Back up your saves, matching campaign files and settings together. Close the launcher and game before replacing files. Keep the launcher, editor and all four randomizer libraries at the same version. The manual package needs BepInEx 6.0.0-be.697+5362580 for Windows x64 IL2CPP. Setup includes the loader.
 
-Your current save keeps its campaign choices. Choose a new game to try a different shuffle. Keep a backup from before the upgrade if you plan to return to an older version. Older versions may reject an extra rune slot holding a passive or technique rune.
+Your current save keeps its campaign choices. You can keep playing it as usual. To try a different shuffle, start a new game or create a separate copy with **Save bindings**. Older versions may reject an extra rune slot holding a passive or technique rune. Keep a backup from before the upgrade if you plan to return to an older version.
 
 ## Shuffle in both games
 
 - Open **Presets** to choose a built-in configuration or save your own. **Characters only** keeps native enemy stats and rewards with the optional combat modifiers off. Changing difficulty alone preserves other selected options. The game's own difficulty still applies.
+- In **Save bindings → Import / rebuild save…**, select a preset and seed, preview the changes and choose a different manual slot. The copy keeps your story progress, levels, XP, items and equipment. Rebuilding stats can replace previous growth rolls and stat-stone bonuses. If the extra protagonist rune slot is occupied, remove that extra rune at a Rune Master and save again before importing.
+- **Use replacement base stats** rebuilds both sides of a protagonist swap at their saved levels. **Shuffle protagonist stats** uses the seed even if the protagonist stays in place. Both options start off. When you select both, the seeded stats take priority.
+- **Quality of Life → Equipment and runes → Unlock all gear and rune slots** relaxes class, level and affinity requirements and lets you remove fixed starting gear and ordinary runes. Enable it separately for each game. Soul Eater, Bright Shield and Black Sword stay protected. Turning the option off restores the normal restrictions on the next launch. It leaves saved equipment changes in place.
 - Choose **Original**, **Hard**, **Expert** or **Custom**. Endgame boss scaling is a separate choice for Shuffle. Optional stronger variants have distinct colors and titles.
 - The battle target list displays levels and current and maximum HP. Identical enemies have separate health values.
 - Generate a spoiler report for a seed or a saved campaign. Use the saved campaign when comparing an existing playthrough with changed defaults.
@@ -25,9 +28,11 @@ Your current save keeps its campaign choices. Choose a new game to try a differe
 
 In Shuffle, once Riou has Bright Shield, equip a spell rune at a Rune Master. Open **Runes** outside battle, highlight Riou or his right-hand row, and press **Left** or **Right** to switch between the two runes. Confirm the rune to choose a spell. Field spells such as Drops of Kindness use the usual charges.
 
-When a new recruit sends equipment to the shared inventory, you can preview it and use **Optimize** right away without saving and reloading.
+With **Unlock all gear and rune slots** enabled, a hero with zero affinity for a battle spell gets the spell's full base power. This also applies to Shining Light. Other affinity grades, spell charges and the chance of a spell backfiring stay the same. Magic and enemy defenses still affect damage. Blacksmiths can also remove fixed ordinary weapon runes.
 
-Movement changes address a loss of control after diagonal dashing with a shuffled protagonist. The North Swallow Pass chest fix and the save-loading safeguards from 1.0.4 remain in place.
+Equipment transferred to the bag during recruitment is now registered immediately. This addresses an error when previewing equipment or using **Optimize** before the next reload.
+
+Loading a save after returning to the title screen now refreshes missing character graphics. This addresses a freeze when loading a second time. Movement changes address a loss of control after diagonal dashing with a shuffled protagonist. The North Swallow Pass chest fix and the save-loading safeguards from 1.0.4 remain in place.
 
 ## Comparing battles and getting help
 
@@ -39,4 +44,4 @@ GitHub issues and attachments are public. Read **Privacy.txt** and review the ZI
 
 ## Testing limits
 
-The candidate still needs in-game verification of save reloads, rune removal, boss immunity, HP labels and the Suikoden II cold-load path. A successful reload does not rule out an intermittent crash. Keep a separate backup of any affected slot.
+In-game testing covered field healing in both games, the Suikoden I Continue sequence and repeated Suikoden II loads. Coverage is limited for newly transferred equipment, unusual rune and weapon combinations, and endgame scaling. Keep a separate backup before rebuilding a save or trying new equipment restrictions.
