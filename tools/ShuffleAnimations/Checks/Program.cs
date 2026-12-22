@@ -333,6 +333,13 @@ try
         File.Copy(file, Path.Combine(host, Path.GetFileName(file)));
     const string custom = "ShuffleAnimations.dll", flik = "FlikRunPreview.dll";
     File.Copy(addOn, Path.Combine(folder, custom));
+    foreach (int game in new[] { 1, 2 })
+    {
+        var bundled = new ProfilePlugins(new CampaignProfile(root, game, PlayMode.Shuffle));
+        var choice = bundled.Choices.Single(item => item.Key == custom);
+        Check(bundled.Enabled(custom) && choice.Installed && choice.Name == "Shuffle Animations");
+        Check(!choice.Description.Contains("Flik", StringComparison.Ordinal) && bundled.Choices.All(item => item.Key != flik));
+    }
     File.WriteAllText(Path.Combine(folder, flik), "old preview");
     foreach (int game in new[] { 1, 2 })
     {
@@ -361,6 +368,6 @@ try
         var plain = new ProfilePlugins(new CampaignProfile(root, game, PlayMode.PluginsOnly));
         Check(plain.Choices.All(p => p.Key != custom) && plain.Choices.Any(p => p.Key == flik));
     }
-    Console.WriteLine("Both private Shuffle profiles staged the right DLLs through five changes. Preserved preferences, source preview and save marker.");
+    Console.WriteLine("Both Shuffle profiles defaulted to the bundled plugin and staged the right DLLs through five changes. Preserved preferences, source preview and save marker.");
 }
 finally { Directory.Delete(root, true); }
