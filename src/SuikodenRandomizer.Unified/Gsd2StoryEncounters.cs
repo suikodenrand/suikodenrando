@@ -241,7 +241,7 @@ internal static partial class Gsd2StoryEncounters
     // Unity's object copy can share managed children, so replace the entire list
     // and clone every modified move before publishing the encounter.
     private static void ScaleMoves(GSD2.MONSTER_DATA copy, GSD2.MONSTER_DATA actor, bool boss,
-        bool scaleSpecies, ToranEncounterPlan.SecondOffense offense)
+        bool scaleSpecies, ToranEncounterPlan.SecondBoost boost)
     {
         if (actor.attack_data is not { Count: 4 } moves) return;
         Il2CppReferenceArray<GSD2.MONSTER_ATTACK_DATA>? result = null;
@@ -252,7 +252,7 @@ internal static partial class Gsd2StoryEncounters
             ushort power = scaleSpecies
                 ? ToranEncounterPlan.MovePower(move.attack, actor.level, copy.level, boss, move.attack_type, move.attack_zokusei)
                 : move.attack;
-            power = offense.Move(power, copy.level, move.attack_type, move.attack_zokusei,
+            power = boost.Move(power, copy.level, move.attack_type, move.attack_zokusei,
                 move.kaisu != 0 || (move.attack_seishitsu & 0xe00) != 0);
             if (power == move.attack) continue;
             result ??= new Il2CppReferenceArray<GSD2.MONSTER_ATTACK_DATA>(moves.ToArray());
@@ -393,14 +393,10 @@ internal static partial class Gsd2StoryEncounters
                 values[0] = actor.para[0];
                 values[1] = actor.para[1];
             }
-            var offense = regional && vary && regular && copy.level is >= 1 and <= 99
+            var boost = regional && vary && regular && copy.level is >= 1 and <= 99
                 ? ToranEncounterPlan.SecondBonuses(state.Rules, state.Seed, actor.id, false) : default;
-            if (offense != default)
-            {
-                values[0] = offense.Increase(values[0], copy.level, true);
-                values[1] = offense.Increase(values[1], copy.level, false);
-            }
-            if (scaledMoves || offense != default) ScaleMoves(copy, actor, !regular, scaledMoves, offense);
+            if (boost != default) copy.hp = boost.Apply(copy.hp, values, copy.level);
+            if (scaledMoves || boost != default) ScaleMoves(copy, actor, !regular, scaledMoves, boost);
             if (tier != ToranEncounterPlan.Tier.Ordinary)
             {
                 state.Tiers[i] = tier;

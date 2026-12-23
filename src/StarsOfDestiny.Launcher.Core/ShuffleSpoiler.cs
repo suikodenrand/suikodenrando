@@ -329,6 +329,15 @@ public static class ShuffleSpoiler
         return string.Join(Environment.NewLine, parts);
     }
 
+    public static string SecondEnemySummary(SevenSealsDifficulty profile, bool wider)
+    {
+        var (physical, magic, other) = EncounterDifficulty.SecondEnemyBonuses(profile);
+        if (other == 0) return "";
+        var range = EncounterDifficulty.ProfilePercent(profile, false, wider);
+        return $"Physical power +{physical.Minimum}–{physical.Maximum}%. Magic power +{magic.Minimum}–{magic.Maximum}%. " +
+            $"Early attacks have limits. HP and other stats roll {range.Minimum}–{range.Maximum}% of base, then gain another {other}%.";
+    }
+
     private static ShuffleSection Settings(ShuffleSpoilerInput input, string policy)
     {
         var r = input.Rules.Options;
@@ -355,9 +364,17 @@ public static class ShuffleSpoiler
         table.Row(true, "Joining weapon level", r.ShuffleRecruitWeaponLevels ? "Randomized" : input.WeaponPolicy);
         if (r.UsesProfileStats)
         {
-            table.Row(true, "Encounter curve", r.Difficulty + " · HD difficulty is separate. Shuffled opponents keep their own physical and magical attacks.");
+            string regular = input.Game == 2 && ToranEncounterPlan.RegionalShuffle(r)
+                ? SecondEnemySummary(r.Difficulty, r.WiderStats) : "";
+            table.Row(true, "Encounter curve", r.Difficulty + " · HD difficulty is separate." +
+                (regular.Length == 0 ? " Shuffled opponents keep their own physical and magical attacks." : ""));
             foreach (bool boss in new[] { false, true })
             {
+                if (!boss && regular.Length > 0)
+                {
+                    table.Row(true, "Enemy scaling", regular + " Levels stay local.");
+                    continue;
+                }
                 var percent = EncounterDifficulty.ProfilePercent(r.Difficulty, boss, r.WiderStats);
                 string late = boss && r.ScalesEndgameBosses ? $" Supported bosses scale above living party median 60. Maximum base HP then reaches {ToranEncounterPlan.HpLimit(r, true, 99, input.Game == 2):N0} per actor." : " Levels stay local.";
                 table.Row(true, boss ? "Boss scaling" : "Enemy scaling", $"{percent.Minimum}–{percent.Maximum}% of base stats.{late}");

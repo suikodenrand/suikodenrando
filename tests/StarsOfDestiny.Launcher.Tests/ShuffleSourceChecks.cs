@@ -68,6 +68,23 @@ internal static class ShuffleSourceChecks
         Check(ShuffleSpoilerSource.Read(workspace).WeaponPolicy == "Donor", "Randomized weapon roll did not override joining policy.");
         workspace.SetBoolean(prefix + "story.ShuffleRecruitWeaponLevels", false);
         var preview = ShuffleSpoilerSource.Read(workspace);
+        foreach (var (mode, physical, magic, extra, wider) in new[]
+        {
+            (SevenSealsDifficulty.Hard, "20–30", "15–25", 10, "90–130"),
+            (SevenSealsDifficulty.Expert, "30–40", "25–35", 20, "100–140")
+        })
+        {
+            foreach (bool permanent in new[] { false, true })
+            {
+                var difficultyRules = new StoryRandomizerRules(OpenWorldFeatures.Enemies, permanent, 1, 1, false,
+                    EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, mode, extras: CampaignExtras.WiderStats);
+                string summary = ShuffleSpoiler.DescribeRebuild(preview with { Rules = difficultyRules });
+                bool active = game == 2 && !permanent;
+                Check(summary.Contains($"Physical power +{physical}%") == active &&
+                    summary.Contains($"Magic power +{magic}%") == active && summary.Contains($"another {extra}%") == active &&
+                    summary.Contains(wider + "%"), "Wrong difficulty or game in the Shuffle binding preview.");
+            }
+        }
         Check(preview.IsPreview && preview.SaveIdentity is null && preview.Profile.Seed == "preview"
             && !preview.Profile.IncludesProtagonist && preview.Rules.PermanentLosses && preview.ShuffleChests == true
             && preview.Rules.Options.EnemyDifficulty?.Adaptive == true && preview.Rules.Options.ExperienceMultiplier == 3

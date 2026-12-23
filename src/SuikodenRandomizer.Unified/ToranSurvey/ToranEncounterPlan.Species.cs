@@ -72,31 +72,39 @@ internal static partial class ToranEncounterPlan
 
     // CalcMonsterDamage uses the physical move's own power, or the sum of
     // spell power and MAG. Apply each bonus once to each contributing term.
-    internal readonly record struct SecondOffense(int Physical, int Magic)
+    internal readonly record struct SecondBoost(int Physical, int Magic, int Other)
     {
+        // POW and MAG each use only their own power roll. Keep the profile's
+        // existing rounding and native zeros for HP, DEF, MDEF, AGI, SPD and LUK.
+        internal ushort Apply(ushort hp, Span<ushort> attributes, int level)
+        {
+            if (this == default) return hp;
+            attributes[0] = Increase(attributes[0], level, true);
+            attributes[1] = Increase(attributes[1], level, false);
+            for (int i = 2; i < attributes.Length; i++)
+                attributes[i] = ScaleStat(attributes[i], 100 + Other, 999);
+            return ScaleStat(hp, 100 + Other, EncounterDifficulty.BaseHpLimit);
+        }
+
         internal ushort Increase(ushort value, int level, bool physical, bool special = false)
         {
             int bonus = physical ? Physical : Magic;
             if (bonus == 0 || value == 0) return value;
-            // At the pass, a level 3 basic can gain at most 6 power, a
-            // special 3 and the two terms of a spell at most 2 each.
-            int budget = physical ? (special ? level : 2 * level) : (level + 1) / 2;
+            // Let ordinary early attacks and spells use their seeded bonuses.
+            // Limit outliers and keep a tighter budget on physical specials.
+            int budget = level * (physical ? special ? 3 : 4 : 2);
             budget += 3 * Math.Max(0, level - 10);
             int extra = Math.Min(budget, (value * bonus + 50) / 100);
-            // Through the pass, avoid adding a new one-hit knockout against
-            // a 16 DEF, 22 HP recruit (29 - 16 + 8 = 21). Already stronger
-            // native moves keep their base power. Ease out after level 5.
+            // At levels 1–3 the bonus cannot cross 29 power (21 damage
+            // at most against 16 DEF before criticals). Levels 4 and 5
+            // resume growth. Keep stronger native moves at their base power.
             if (physical && level < 20)
             {
-                int ceiling = level switch
-                {
-                    <= 3 => 11 + 6 * level,
-                    <= 5 => 29,
-                    <= 10 => 29 + 8 * (level - 5),
-                    _ => 69 + 12 * (level - 10)
-                };
+                int ceiling = 11 + 6 * level + 6 * Math.Max(0, level - 10);
                 int room = Math.Max(0, ceiling - value);
-                extra = Math.Min(extra, (3 * room + 3) / 4);
+                // Allow 75–100% of the remaining room as the physical roll
+                // rises from 20 to 40. Round up to avoid losing the last point.
+                extra = Math.Min(extra, (room * (40 + Physical) + 79) / 80);
             }
             return (ushort)Math.Min(Math.Max(999, (int)value), value + extra);
         }
@@ -109,16 +117,13 @@ internal static partial class ToranEncounterPlan
         }
     }
 
-    internal static SecondOffense SecondBonuses(OpenWorldOptions rules, string seed, string actor, bool boss)
+    internal static SecondBoost SecondBonuses(OpenWorldOptions rules, string seed, string actor, bool boss)
     {
         if (boss || !RegionalShuffle(rules) || rules.Difficulty == SevenSealsDifficulty.Original) return default;
         var roll = Digest(seed, "s2-regular-offense-v1", actor);
-        return rules.Difficulty switch
-        {
-            SevenSealsDifficulty.Hard => new(Between(roll, 0, 10, 21), Between(roll, 2, 5, 16)),
-            SevenSealsDifficulty.Expert => new(Between(roll, 0, 20, 36), Between(roll, 2, 15, 26)),
-            _ => default
-        };
+        var (physical, magic, other) = EncounterDifficulty.SecondEnemyBonuses(rules.Difficulty);
+        return new(Between(roll, 0, physical.Minimum, physical.Maximum + 1),
+            Between(roll, 2, magic.Minimum, magic.Maximum + 1), other);
     }
 
     // S2 physical damage subtracts DEF from the move's own power. Type 2 includes

@@ -30,7 +30,7 @@ Your current save keeps its campaign choices. You can keep playing it as usual. 
 
 On Original, Hard and Expert, shuffled groups keep the original number of enemies at each level. Each replacement keeps its own strengths, with HP and defenses adjusted to the encounter level. Levels 1–13 retain more physical attack power, including physical special moves.
 
-Hard and Expert also strengthen regular enemies’ physical attacks and spells, even with the original enemy groups. Early fights have smaller attack bonuses. These changes take effect in new battles on existing Shuffle saves. Bosses have separate settings.
+With Permanent Death off, regular enemies get stronger even if you keep the original enemy groups. Hard adds 20–30% physical power and 15–25% magic power, then increases rolled HP and other non-attack stats by 10%. Expert adds 30–40% physical power, 25–35% magic power and 20% to rolled HP and other non-attack stats. Early attacks have limits. These changes take effect in new battles on existing Shuffle saves. Bosses have separate settings.
 
 In Shuffle, once Riou has Bright Shield, equip a spell rune at a Rune Master. Open **Runes** outside battle, highlight Riou or his right-hand row, and press **Left** or **Right** to switch between the two runes. Confirm the rune to choose a spell. Field spells such as Drops of Kindness use the usual charges.
 

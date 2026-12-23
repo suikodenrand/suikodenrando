@@ -1,3 +1,4 @@
+using StarsOfDestiny.Launcher.Core;
 using SuikodenRandomizer.Core.Discovery;
 using System;
 using System.Globalization;
@@ -99,7 +100,10 @@ internal sealed partial class MainForm
 
         Control Description(bool boss)
         {
-            var range = EncounterDifficulty.ProfilePercent(current, boss, _workspace!.GetBoolean(prefix + "WiderStats"));
+            bool wider = _workspace!.GetBoolean(prefix + "WiderStats");
+            string regular = !boss && prefix == "s2.story."
+                ? ShuffleSpoiler.SecondEnemySummary(current, wider) : "";
+            var range = EncounterDifficulty.ProfilePercent(current, boss, wider);
             string percent = range.Minimum == range.Maximum ? $"{range.Minimum}%" : $"{range.Minimum}–{range.Maximum}%";
             var group = SettingsGroup(story ? boss ? "Supported bosses" : "Ordinary enemies" :
                 boss ? "Bosses and guardians" : "Ordinary enemies and palace guards");
@@ -107,9 +111,20 @@ internal sealed partial class MainForm
             info.Controls.Add(SettingsNote(boss
                 ? story ? "Bosses keep their original levels unless you enable endgame scaling."
                     : $"Bosses keep their original levels through party level {OpenWorldOptions.EndgameLevel}. Guardians scale with your party and the seals collected."
+                : regular.Length > 0 ? "Enemies keep the original encounter levels."
                 : "Enemies keep the level of the original encounter. Each opponent brings its own STR and MAG, even when shuffled.", 410));
-            info.Controls.Add(SettingsNote($"{percent} of " + (boss ? "level-adjusted boss" : "original enemy") +
-                (GameId == "s2" ? " HP and non-attack stats." : " HP, DEX, PROT, SPD and LCK."), 410));
+            string stats = $"{percent} of " + (boss ? "level-adjusted boss" : "original enemy") +
+                (GameId == "s2" ? " HP and non-attack stats." : " HP, DEX, PROT, SPD and LCK.");
+            var description = SettingsNote(stats, 410);
+            if (regular.Length > 0)
+            {
+                // Permanent Death can change on Characters without rebuilding the tabs.
+                void RefreshStats() => description.Text = _workspace.GetBoolean(prefix + StoryRandomizerRules.PermanentLossesKey)
+                    ? stats : regular;
+                RefreshStats();
+                page.VisibleChanged += (_, _) => { if (page.Visible) RefreshStats(); };
+            }
+            info.Controls.Add(description);
             if (boss)
             {
                 int maximum = EncounterDifficulty.EndgameBossHpLimit(current);

@@ -110,13 +110,23 @@ internal static partial class S2CombatChecks
             moves[2].kaisu == 3 && moves[2].status_prob == 20 && moves[3].attack == 90,
             "Attack profile changed the wrong field, skipped magic or compounded on retry.");
         if (difficulty != Difficulty.Original)
-            Require(moves[0].attack is > 24 and <= 29 && moves[1].attack is > 12 and <= 14 &&
-                selected.para[1] is > 12 and <= 14 && moves[2].attack <= 27, "Early power limits.");
+        {
+            Require(moves[0].attack is >= 28 and <= 29 && moves[1].attack is >= 14 and <= 16 &&
+                selected.para[1] == moves[1].attack && moves[2].attack is >= 28 and <= 29, "Early power limits.");
+            var profile = shuffle
+                ? ToranEncounterPlan.SpeciesStats(options, seed, actor.id, 3, 3, actor.hp, actor.para.ToArray(), true, false, null)
+                : ToranEncounterPlan.SecondProfile(options, seed, actor.id, 3, actor.hp, actor.para.ToArray(), false, null).Stats;
+            int factor = difficulty == Difficulty.Hard ? 110 : 120;
+            int Expected(int i) => (profile[i] * factor + 50) / 100;
+            Require(selected.hp == Expected(0) && Enumerable.Range(3, 5).All(i => selected.para[i - 1] == Expected(i)),
+                "The second HP or non-attack bonus was skipped or applied twice on retry.");
+        }
         else Require(moves[0].attack == 24 && moves[1].attack == 12 && (shuffle || sys.battle_data == original),
             "Original difficulty added offense.");
         Gsd2StoryEncounters.Release(chapter);
         Require(sys.battle_data == original && actor.attack_data[0].attack == 24 && actor.attack_data[1].attack == 12 &&
-            actor.para[1] == 12, "Offense persisted in native assets.");
+            actor.hp == 35 && actor.para.ToArray().SequenceEqual(new ushort[] { 18, 12, 6, 7, 8, 9, 10 }),
+            "Difficulty persisted in native assets.");
     }
 
     private static void CheckSecondCurves()
@@ -124,25 +134,47 @@ internal static partial class S2CombatChecks
         var hard = SecondRules(Difficulty.Hard, true);
         var expert = SecondRules(Difficulty.Expert, true);
         var original = SecondRules(Difficulty.Original, true);
-        var strongest = new ToranEncounterPlan.SecondOffense(35, 25);
-        for (int level = 1; level <= 5; level++)
+        var strongest = new ToranEncounterPlan.SecondBoost(40, 35, 20);
+        for (int level = 1; level <= 3; level++)
             for (ushort power = 1; power <= 50; power++)
             {
                 int boosted = strongest.Increase(power, level, true);
                 Require(boosted >= power && boosted <= Math.Max(29, (int)power) &&
                     (power >= 30 || boosted - 16 + 8 < 22), "New early one-hit knockout or weakened native move.");
             }
+        Require(strongest.Move(16, 2, 2, 16, true) == 22 && strongest.Move(6, 2, 2, 33, false) == 8 &&
+            strongest.Move(29, 4, 1, 16, false) == 35 && strongest.Move(36, 5, 1, 16, false) == 41 &&
+            strongest.Move(52, 5, 1, 16, false) == 52, "Early limits swallowed the increase or reduced stronger moves.");
+        var permanent = OpenWorldOptions.ForStory(OpenWorldFeatures.Enemies, true, 1, 1,
+            EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, Difficulty.Expert);
+        Require(ToranEncounterPlan.SecondBonuses(permanent, "seed", "a", false) == default,
+            "Permanent Death picked up standard Shuffle bonuses.");
+        ushort[] extremes = [0, 0, 0, 999, 5, 10, 30];
+        Require(strongest.Apply(29999, extremes, 55) == 30000 &&
+            extremes.SequenceEqual(new ushort[] { 0, 0, 0, 999, 6, 12, 36 }) &&
+            strongest.Apply(0, new ushort[7], 1) == 0, "Native zeros or HP/stat limits changed.");
         foreach (string seed in Enumerable.Range(1, 256).Select(i => $"curve-{i}"))
         {
             var h = ToranEncounterPlan.SecondBonuses(hard, seed, "a", false);
             var e = ToranEncounterPlan.SecondBonuses(expert, seed, "a", false);
-            Require(h is { Physical: >= 10 and <= 20, Magic: >= 5 and <= 15 } &&
-                e is { Physical: >= 20 and <= 35, Magic: >= 15 and <= 25 } &&
+            Require(h is { Physical: >= 20 and <= 30, Magic: >= 15 and <= 25, Other: 10 } &&
+                e is { Physical: >= 30 and <= 40, Magic: >= 25 and <= 35, Other: 20 } &&
+                e.Physical == h.Physical + 10 && e.Magic == h.Magic + 10 &&
                 e.Move(0, 10, 2, 33, false) == 0 && e.Move(45, 8, 2, 0, false) == 45 &&
                 ToranEncounterPlan.SecondBonuses(original, seed, "a", false) == default &&
                 ToranEncounterPlan.SecondBonuses(expert, seed, "a", true) == default &&
                 ToranEncounterPlan.SecondBonuses(SecondRules(Difficulty.Custom, true), seed, "a", false) == default,
                 "Boss, Custom, Original, no-power control or offense range.");
+            foreach (var boost in new[] { h, e })
+            {
+                ushort[] stats = [100, 100, 100, 100, 100, 100, 100];
+                Require(boost.Apply(1000, stats, 40) == 1000 + 10 * boost.Other &&
+                    stats[0] == boost.Move(100, 40, 1, 16, false) && stats[0] == 100 + boost.Physical &&
+                    stats[1] == boost.Move(100, 40, 2, 33, false) && stats[1] == 100 + boost.Magic &&
+                    stats.Skip(2).All(v => v == 100 + boost.Other), "Wrong power or HP and other stat multiplier.");
+            }
+            Require(ToranEncounterPlan.SecondBonuses(SecondRules(Difficulty.Expert, true, CampaignExtras.WiderStats), seed, "a", false) == e,
+                "Wider ranges changed the extra bonus.");
         }
         foreach (ushort hp in new ushort[] { 0, 1, 40, 220, 1700, ushort.MaxValue })
         {

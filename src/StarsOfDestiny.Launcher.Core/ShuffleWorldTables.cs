@@ -221,9 +221,8 @@ internal static partial class ShuffleWorldTables
             }
             if (second && vary && !boss)
             {
-                var offense = ToranEncounterPlan.SecondBonuses(options, seed, replacement ?? id, false);
-                strength.Stats[1] = offense.Increase(strength.Stats[1], strength.Level, true);
-                strength.Stats[2] = offense.Increase(strength.Stats[2], strength.Level, false);
+                var boost = ToranEncounterPlan.SecondBonuses(options, seed, replacement ?? id, false);
+                strength.Stats[0] = boost.Apply(strength.Stats[0], strength.Stats.AsSpan(1), strength.Level);
             }
             return TierStrength(options, strength, tier, boss, options.ScalesEndgameBosses && median > OpenWorldOptions.EndgameLevel, second);
         }
