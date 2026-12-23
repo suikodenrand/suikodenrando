@@ -17,8 +17,34 @@ internal static class ShuffleSourceChecks
         try
         {
             foreach (int game in new[] { 1, 2 }) CheckGame(root.FullName, game);
+            CheckSecondDifficulty();
         }
         finally { root.Delete(true); }
+    }
+
+    private static void CheckSecondDifficulty()
+    {
+        var mixed = new StoryRandomizerRules(OpenWorldFeatures.Enemies, false, 1, 1, false,
+            EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, SevenSealsDifficulty.Expert,
+            extras: CampaignExtras.MixedFormations);
+        var report = ShuffleWorldTables.Build(2, "2", mixed.Options, null).Single(t => t.Id == "battles");
+        var greenhill = report.Rows.Single(r => r.Cells[0] == "ve03_00[8]").Cells;
+        if (!greenhill[1].Contains("we_01[4]") || !greenhill[1].Contains("wh_00[13]"))
+            throw new InvalidDataException("Missing S2 game files hid the alternate level-preserving formation.");
+
+        var data = new ShuffleBattleData();
+        var actor = new ShuffleBattleData.Actor("vb17_00_00", 1, 3, 40, [18, 12, 6, 7, 8, 9, 10], 15, 0, [], [], []);
+        data.Banks.Add("vb17_00", new("vb17_00", [new("row", [1, 0, 0, 0, 0, 0], 0, 0, [], 0)], [null, actor]));
+        foreach (var profile in new[] { SevenSealsDifficulty.Original, SevenSealsDifficulty.Hard, SevenSealsDifficulty.Expert })
+        {
+            var rules = new StoryRandomizerRules(OpenWorldFeatures.None, false, 1, 1, false,
+                EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, profile);
+            var table = ShuffleWorldTables.Build(2, "pass-power", rules.Options, null, battles: data).Single(t => t.Id == "foes");
+            var cells = table.Rows.Single().Cells;
+            if (cells[2] != "3" || (cells[4] == "18") != (profile == SevenSealsDifficulty.Original) ||
+                (cells[5] == "12") != (profile == SevenSealsDifficulty.Original))
+                throw new InvalidDataException("S2 base attack preview or local level disagreed with the selected difficulty.");
+        }
     }
 
     private static void CheckGame(string root, int game)

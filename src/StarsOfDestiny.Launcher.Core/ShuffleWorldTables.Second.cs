@@ -27,7 +27,7 @@ internal static partial class ShuffleWorldTables
             $"Enemy shuffle {On(rules.ShuffleEnemies)} · Stats {StatsLabel(rules, false)}. " +
             "Read from the installed Windows game. The game picks a formation at battle time. Row numbers start at zero.",
             bosses.Headers);
-        var pairs = new HashSet<(Actor Basis, Actor Opponent, bool Boss, bool Vary, Tier Tier, ToranEncounterPlan.Trait Trait)>();
+        var pairs = new HashSet<(Actor Basis, Actor Opponent, bool Boss, bool Vary, bool Changed, Tier Tier, ToranEncounterPlan.Trait Trait)>();
         foreach (var bank in data.Banks.Values.OrderBy(b => b.Id, StringComparer.Ordinal))
         {
             bool regular = Gsd2EncounterPlan.IsRegularBank(bank.Id);
@@ -40,7 +40,9 @@ internal static partial class ShuffleWorldTables
                 bool normal = regular && Gsd2EncounterPlan.MatchesRegularRow(bank.Id, row, local.Shape);
                 Gsd2EncounterPlan.Formation? target = null;
                 if (normal && rules.ShuffleEnemies)
-                    target = Gsd2EncounterPlan.Regular(seed, bank.Id, bank.Monster(1).Id, row, local.Shape, rules.MixedFormations);
+                    target = rules.MixedFormations && ToranEncounterPlan.RegionalShuffle(rules)
+                        ? Gsd2EncounterPlan.BalancedRegular(seed, bank.Id, bank.Monster(1).Id, row, local, code => bank.Monster(code).Level)
+                        : Gsd2EncounterPlan.Regular(seed, bank.Id, bank.Monster(1).Id, row, local.Shape, rules.MixedFormations);
                 else if (boss && rules.ShuffleBosses && Gsd2EncounterPlan.IsShuffleBoss(bank.Id, rules.MoreBosses))
                     target = Gsd2EncounterPlan.Boss(seed, bank.Id, rules.MoreBosses);
 
@@ -66,7 +68,7 @@ internal static partial class ShuffleWorldTables
                     variant |= tier != Tier.Ordinary;
                     var trait = ToranEncounterPlan.AbilityFor(rules.VariantAbilities, tier, seed, true, bank.Id, row,
                         opponent.Id, local.Members.Min(id => bank.Monster(id).Level), boss, original.Codes.Count(id => id != 0) > 1, opponent.NormalAttack);
-                    pairs.Add((basis, opponent, boss, vary, tier, trait));
+                    pairs.Add((basis, opponent, boss, vary, target.HasValue, tier, trait));
                     after.Add(TraitName(Name(opponent), tier, trait) + " ×" + Number(formation.Codes.Count(c => c == code)) +
                         (target.HasValue ? " · " + basis.Id : ""));
                 }
@@ -83,7 +85,7 @@ internal static partial class ShuffleWorldTables
 
         var stats = new ShuffleSection("foes", "Enemy stats",
             "Opening actors by local slot. Ranges use living party medians from 1 to 99. HP is shown before HD difficulty and external multipliers. " +
-            "Potch is per enemy before party and campaign bonuses.",
+            "Physical moves have their own attack power. Magic uses spell power and MAG. Potch is per enemy before party and campaign bonuses.",
             "Original slot", "Seed opponent", "Level", "Base HP", "POW", "MAG", "DEF", "MDEF", "AGI", "SPD", "LCK", "Potch", "Original → seed ID");
         var drops = new ShuffleSection("drops", "Drops",
             $"Item shuffle {On(rules.ShuffleEnemyDrops)} · Chance shuffle {On(rules.ShuffleDropRarity)}. " +
@@ -91,14 +93,14 @@ internal static partial class ShuffleWorldTables
             (rules.Variants(false) || rules.Variants(true) ? "Veterans and elites improve weights of 1–5 after any rarity shuffle." : ""),
             "Original slot", "Seed opponent", "Drop slot", "Original item", "Seed item", "Use byte", "Rate", "Original → seed ID");
         var plan = new Gsd2DropPlan(seed);
-        foreach (var (basis, opponent, boss, vary, tier, trait) in pairs.OrderBy(p => p.Basis.Id, StringComparer.Ordinal)
+        foreach (var (basis, opponent, boss, vary, changed, tier, trait) in pairs.OrderBy(p => p.Basis.Id, StringComparer.Ordinal)
             .ThenBy(p => p.Opponent.Id, StringComparer.Ordinal).ThenBy(p => p.Tier).ThenBy(p => p.Vary))
         {
             string original = Name(basis);
             string label = TraitName(Name(opponent), tier, trait);
             string id = Change(basis.Id, opponent.Id);
             var values = Stats(seed, rules, basis.Id, basis.Level, [basis.Hp, .. basis.Stats],
-                [opponent.Hp, .. opponent.Stats], boss, vary, tier, true);
+                [opponent.Hp, .. opponent.Stats], boss, vary, tier, true, changed ? opponent.Id : null, opponent.Level);
             // Native get_monster_okane uses the active actor's flag after
             // the local slot's potch is copied to the battle definition.
             int originalCoins = basis.Potch * ((basis.Flags & 2) != 0 ? 10 : 1);

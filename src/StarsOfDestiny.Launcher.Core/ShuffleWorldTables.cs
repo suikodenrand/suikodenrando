@@ -187,7 +187,7 @@ internal static partial class ShuffleWorldTables
     // A single preview for both engines. Include the actual attacker even if
     // profiles leave the slot's HP, level and defenses completely unchanged.
     private static string[] Stats(string seed, OpenWorldOptions options, string id, byte level, ushort[] stats,
-        ushort[] attacker, bool boss, bool vary, Tier tier, bool second)
+        ushort[] attacker, bool boss, bool vary, Tier tier, bool second, string? replacement = null, byte nativeLevel = 0)
     {
         var difficulty = boss ? options.BossDifficulty : options.EnemyDifficulty;
         Strength At(int median)
@@ -211,10 +211,19 @@ internal static partial class ShuffleWorldTables
                 for (int i = 0; i < stats.Length; i++)
                     strength.Stats[i] = ToranEncounterPlan.StoryStat(stats[i], range, rolls[i + 1], hp: i == 0);
             }
-            if (options.UsesProfileStats)
+            if (second && replacement is not null && nativeLevel is >= 1 and <= 99 && ToranEncounterPlan.RegionalShuffle(options))
+                strength = new(strength.Level, ToranEncounterPlan.SpeciesStats(options, seed, replacement, nativeLevel,
+                    strength.Level, attacker[0], attacker[1..], true, boss, median));
+            else if (options.UsesProfileStats)
             {
                 strength.Stats[1] = attacker[1];
                 strength.Stats[second ? 2 : 5] = attacker[second ? 2 : 5];
+            }
+            if (second && vary && !boss)
+            {
+                var offense = ToranEncounterPlan.SecondBonuses(options, seed, replacement ?? id, false);
+                strength.Stats[1] = offense.Increase(strength.Stats[1], strength.Level, true);
+                strength.Stats[2] = offense.Increase(strength.Stats[2], strength.Level, false);
             }
             return TierStrength(options, strength, tier, boss, options.ScalesEndgameBosses && median > OpenWorldOptions.EndgameLevel, second);
         }
@@ -376,8 +385,21 @@ internal static partial class ShuffleWorldTables
                 string stats = options.UsesProfileStats ? StatsLabel(options, false) :
                     !options.ShuffleEnemyStats ? "Off" : options.EnemyDifficulty?.Adaptive == true ? "Adaptive" : "Seeded";
                 string shapeAfter = target is { } picked ? Gsd2EncounterPlan.RegularBanks.Single(x => x.Bank == picked.Bank).Shapes.Split(' ')[picked.Row] : shape;
+                string groups = string.Join(" + ", shape.ToCharArray());
+                string replacement = string.Join(" + ", shapeAfter.ToCharArray());
+                // Without the game files we only know multiplicities. Report
+                // both possibilities if distinct levels could require a retry.
+                if (options.MixedFormations && ToranEncounterPlan.RegionalShuffle(options) && shape != shapeAfter &&
+                    shape.Length > 1 && !Gsd2EncounterPlan.KeepsLevels(new(shape, Enumerable.Range(1, shape.Length)
+                        .Select(code => (byte)code).ToArray()), shapeAfter, code => code))
+                {
+                    var fallback = Gsd2EncounterPlan.Regular(seed, bank, first, i, shape);
+                    result += " or " + (fallback is { } other ? Formation(other.Bank, other.Row) : "another compatible group");
+                    status = "Depends on original levels. Load game data for the exact group.";
+                    replacement += " or " + (fallback.HasValue ? groups : "a different grouping");
+                }
                 table.Row(target.HasValue || options.ShuffleEnemyStats || options.UsesProfileStats, original, result,
-                    Change(string.Join(" + ", shape.ToCharArray()), string.Join(" + ", shapeAfter.ToCharArray())), status, stats);
+                    Change(groups, replacement), status, stats);
             }
         }
         return table;

@@ -192,7 +192,12 @@ internal static partial class Gsd2StoryEncounters
                 variants = stats = false;
             if (!regular && difficulty is not null && !IsStoryBossFormation(bank.id, source, rules.StoryProfiles)) variants = stats = false;
             if (shuffle && regular && bank.monster_data is { Count: > 1 } actors && actors[1] is { } first)
-                donor = Gsd2EncounterPlan.Regular(run.CampaignSeed, bank.id, first.id, row, Layout(source).Shape, rules.MixedFormations);
+            {
+                var local = Layout(source);
+                donor = rules.MixedFormations && ToranEncounterPlan.RegionalShuffle(rules) && run.Profile.Mode == "Shuffle"
+                    ? Gsd2EncounterPlan.BalancedRegular(run.CampaignSeed, bank.id, first.id, row, local, code => actors[code].level)
+                    : Gsd2EncounterPlan.Regular(run.CampaignSeed, bank.id, first.id, row, local.Shape, rules.MixedFormations);
+            }
             else if (shuffle && !regular) donor = Gsd2EncounterPlan.Boss(run.CampaignSeed, bank.id, rules.MoreBosses);
             _battle = new(run, chapter, system, bank, row, request[0] == 0, stats, donor, difficulty, level) { Variants = variants };
             if (donor is { } choice)
@@ -235,7 +240,8 @@ internal static partial class Gsd2StoryEncounters
     // S2 moves carry their own power as well as the definition's POW/MAG.
     // Unity's object copy can share managed children, so replace the entire list
     // and clone every modified move before publishing the encounter.
-    private static void ScaleMoves(GSD2.MONSTER_DATA copy, GSD2.MONSTER_DATA actor, bool boss)
+    private static void ScaleMoves(GSD2.MONSTER_DATA copy, GSD2.MONSTER_DATA actor, bool boss,
+        bool scaleSpecies, ToranEncounterPlan.SecondOffense offense)
     {
         if (actor.attack_data is not { Count: 4 } moves) return;
         Il2CppReferenceArray<GSD2.MONSTER_ATTACK_DATA>? result = null;
@@ -243,8 +249,11 @@ internal static partial class Gsd2StoryEncounters
         {
             var move = moves[i];
             if (move is null || move.attack == 0 || move.attack_prob == 0) continue;
-            ushort power = ToranEncounterPlan.MovePower(move.attack, actor.level, copy.level, boss,
-                move.attack_type, move.attack_zokusei);
+            ushort power = scaleSpecies
+                ? ToranEncounterPlan.MovePower(move.attack, actor.level, copy.level, boss, move.attack_type, move.attack_zokusei)
+                : move.attack;
+            power = offense.Move(power, copy.level, move.attack_type, move.attack_zokusei,
+                move.kaisu != 0 || (move.attack_seishitsu & 0xe00) != 0);
             if (power == move.attack) continue;
             result ??= new Il2CppReferenceArray<GSD2.MONSTER_ATTACK_DATA>(moves.ToArray());
             result[i] = new GSD2.MONSTER_ATTACK_DATA
@@ -321,8 +330,8 @@ internal static partial class Gsd2StoryEncounters
         state.Abilities = null;
         bool allow = state.Rules.VariantAbilities && state.Variants;
         int area = allow ? local.Members.Min(id => (int)state.Original.monster_data[id].level) : 0;
-        bool scaleSpecies = changed && state.Run.Profile.Mode == "Shuffle" &&
-            ToranEncounterPlan.RegionalShuffle(state.Rules);
+        bool regional = state.Run.Profile.Mode == "Shuffle" && ToranEncounterPlan.RegionalShuffle(state.Rules);
+        bool scaleSpecies = changed && regional;
         var definitions = new Il2CppReferenceArray<GSD2.MONSTER_DATA>(assets.Count);
         var difficulty = state.Difficulty;
         bool qualified = regular || IsStoryBossFormation(bank.id, incoming, state.Rules.StoryProfiles);
@@ -370,19 +379,28 @@ internal static partial class Gsd2StoryEncounters
                 for (int stat = 0; stat < values.Length; stat++)
                     values[stat] = ToranEncounterPlan.StoryStat(values[stat], range, seedRoll[stat + 2]);
             }
+            bool scaledMoves = false;
             if (scaleSpecies && slot >= 0 && actor.para is { Count: 7 } nativeStats && actor.level is >= 1 and <= 99)
             {
                 var scaled = ToranEncounterPlan.SpeciesStats(state.Rules, state.Seed, actor.id,
                     actor.level, copy.level, actor.hp, nativeStats.ToArray(), true, !regular, state.PartyLevel);
                 copy.hp = scaled[0];
                 Array.Copy(scaled, 1, values, 0, values.Length);
-                ScaleMoves(copy, actor, !regular);
+                scaledMoves = true;
             }
             else if (state.Rules.UsesProfileStats && actor.Pointer != basis.Pointer)
             {
                 values[0] = actor.para[0];
                 values[1] = actor.para[1];
             }
+            var offense = regional && vary && regular && copy.level is >= 1 and <= 99
+                ? ToranEncounterPlan.SecondBonuses(state.Rules, state.Seed, actor.id, false) : default;
+            if (offense != default)
+            {
+                values[0] = offense.Increase(values[0], copy.level, true);
+                values[1] = offense.Increase(values[1], copy.level, false);
+            }
+            if (scaledMoves || offense != default) ScaleMoves(copy, actor, !regular, scaledMoves, offense);
             if (tier != ToranEncounterPlan.Tier.Ordinary)
             {
                 state.Tiers[i] = tier;

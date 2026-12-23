@@ -16,15 +16,101 @@ internal static partial class ToranEncounterPlan
         ushort[] stats = [hp, .. attributes];
         var traits = Digest(seed, second ? "s2-profile-v1" : "balance-v5-traits-0", actor);
         var range = EncounterDifficulty.ProfilePercent(rules.Difficulty, boss, rules.WiderStats);
+        bool regional = second && !boss && RegionalShuffle(rules);
         for (int i = 0; i < stats.Length; i++)
         {
             bool magic = i == (second ? 2 : 5);
             bool attack = i == 1 || magic;
             int percent = attack ? 100 : TraitPercent(traits, i, range);
             int limit = i == 0 ? HpLimit(rules, boss, median, second) : 999;
-            stats[i] = SpeciesValue(stats[i], nativeLevel, target, i, second, boss, percent, limit);
+            stats[i] = regional && i is 0 or 3 or 4
+                ? SecondDurability(stats[i], nativeLevel, target, i, percent, limit)
+                : SpeciesValue(stats[i], nativeLevel, target, i, second, boss, percent, limit);
         }
         return stats;
+    }
+
+    // Smooth the extremes of the replacement's own growth before assigning
+    // difficulty and tier. These are broad trends in ordinary S2 encounters.
+    // No original occupant, party level, equipment or story flag enters here.
+    private static ushort SecondDurability(ushort value, int nativeLevel, int level, int stat, int percent, int limit)
+    {
+        if (value == 0) return 0;
+        // HD regular encounters rise sharply at the last palace. Measure
+        // species HP relative to the same curve at both ends of the move.
+        static int TypicalHp(int at) => at switch
+        {
+            1 => 10,
+            2 => 25,
+            3 => 34,
+            4 => 40,
+            <= 10 => 10 * at - 2,
+            <= 35 => 98 + 4 * (at - 10),
+            <= 50 => 198 + 5 * (at - 35),
+            <= 53 => 273 + 25 * (at - 50),
+            <= 56 => 348 + 50 * (at - 53),
+            <= 58 => 498 + 400 * (at - 56),
+            _ => 1298 + 20 * (at - 58)
+        };
+        int typical = stat switch
+        {
+            3 => 4 + 8 * level / 5,
+            4 => 2 + 2 * level,
+            _ => TypicalHp(level)
+        };
+        long source = stat == 0 ? TypicalHp(nativeLevel) : Growth(nativeLevel, stat, true, false);
+        long projected = 100L * value * (stat == 0 ? typical : Growth(level, stat, true, false));
+        long reference = typical * source;
+        // Keep 65–145% of typical HP untouched, then keep a quarter of
+        // the excess. Allow a wider range for frail or armored species.
+        long near = Math.Clamp(projected, (stat == 0 ? 65 : 50) * reference, 145 * reference);
+        long adjusted = Math.Clamp(projected + 3 * near, (stat == 0 ? 200 : 100) * reference, 720 * reference);
+        long divisor = 40000 * source;
+        int cap = stat == 0 ? limit : Math.Min(limit, SpeciesLimit(level, stat, true, false));
+        return (ushort)Math.Clamp((adjusted * percent + divisor / 2) / divisor, 1L, cap);
+    }
+
+    // CalcMonsterDamage uses the physical move's own power, or the sum of
+    // spell power and MAG. Apply each bonus once to each contributing term.
+    internal readonly record struct SecondOffense(int Physical, int Magic)
+    {
+        internal ushort Increase(ushort value, int level, bool physical, bool special = false)
+        {
+            int bonus = physical ? Physical : Magic;
+            if (bonus == 0 || value == 0) return value;
+            // At the pass, a level 3 basic can gain at most 6 power, a
+            // special 3 and the two terms of a spell at most 2 each.
+            int budget = physical ? (special ? level : 2 * level) : (level + 1) / 2;
+            budget += 3 * Math.Max(0, level - 10);
+            int extra = Math.Min(budget, (value * bonus + 50) / 100);
+            // Preserve naturally strong hits. Leave a level 3 physical move
+            // below the normal one-hit threshold for 16 DEF and 22 HP.
+            if (physical && level < 20)
+            {
+                int ceiling = level <= 10 ? 11 + 6 * level : 71 + 12 * (level - 10);
+                extra = Math.Min(extra, Math.Max(0, ceiling - value));
+            }
+            return (ushort)Math.Min(Math.Max(999, (int)value), value + extra);
+        }
+
+        internal ushort Move(ushort value, int level, byte type, ushort flags, bool limited)
+        {
+            bool physical = (flags & 0x10) != 0;
+            if (!physical && (flags & 0x20) == 0) return value;
+            return Increase(value, level, physical, type != 1 || limited);
+        }
+    }
+
+    internal static SecondOffense SecondBonuses(OpenWorldOptions rules, string seed, string actor, bool boss)
+    {
+        if (boss || !RegionalShuffle(rules) || rules.Difficulty == SevenSealsDifficulty.Original) return default;
+        var roll = Digest(seed, "s2-regular-offense-v1", actor);
+        return rules.Difficulty switch
+        {
+            SevenSealsDifficulty.Hard => new(Between(roll, 0, 10, 21), Between(roll, 2, 5, 16)),
+            SevenSealsDifficulty.Expert => new(Between(roll, 0, 20, 36), Between(roll, 2, 15, 26)),
+            _ => default
+        };
     }
 
     // S2 physical damage subtracts DEF from the move's own power. Type 2 includes

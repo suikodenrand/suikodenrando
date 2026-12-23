@@ -53,7 +53,11 @@ internal static partial class S2CombatChecks
         {
             Paths.ConfigPath = directory.FullName;
             Gsd2StoryEncounters.Release();
-            if (example is null) ReplayPass();
+            if (example is null)
+            {
+                ReplayPass();
+                CheckShuffleBalance();
+            }
             Play(example, seed);
         }
         finally
@@ -94,7 +98,8 @@ internal static partial class S2CombatChecks
         var selected = sys.battle_data.monster_data[7];
         Require(selected.level == 3 && selected.attack_data[0].attack == 24 && selected.para[0] == 18,
             $"Knight power should be 24 at level 3 while POW stays 18. Observed {selected.attack_data[0].attack} and {selected.para[0]}.");
-        if (example != null) Require(selected.hp == 49, "Pass campaign should have matched the observed maximum.");
+        // 410 HP at level 53 projects to 40 at level 3, before the 85–115% roll.
+        Require(selected.hp is >= 34 and <= 46, "Knight HP fell outside the level 3 Shuffle range.");
 
         var live = Monster(selected.id, 3, selected.hp, 18, 572);
         live.para = selected.para;

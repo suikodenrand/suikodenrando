@@ -10,7 +10,7 @@ The game's own HD difficulty and the optional Suikoden Fix multipliers still app
 
 ## Difficulty
 
-| Profile | Ordinary encounters | Supported bosses |
+| Profile | Regular HP and defensive stats | Supported boss HP and defensive stats |
 | --- | --- | --- |
 | Original, the default | 100% | 100% |
 | Hard | 105–115% | 108–118% |
@@ -18,6 +18,16 @@ The game's own HD difficulty and the optional Suikoden Fix multipliers still app
 | Custom | Your enemy settings | Your boss settings |
 
 Choose **Characters only** in Presets to keep native encounters and rewards. Difficulty alone preserves optional shuffles and multipliers. In Suikoden I Shuffle, replacements use the new opponent’s own stats scaled to the encounter level. Turn off enemy shuffle to keep the original lineups. **Wider difficulty ranges** extends both ends by 15 percentage points. On Original that gives 85–115%. Custom retains your manual switches, ranges and adaptive settings.
+
+In Suikoden II Shuffle, Original, Hard and Expert keep the original number of enemies at each level on each visit. **Mix formation types** can change which species share those levels. The game may pick a different group for an existing seed if a replacement would lose or duplicate a stronger enemy. Shuffled enemies use their own stats, with extreme HP and defense values moderated for the encounter level. The party's current level and equipment do not drive this adjustment.
+
+Hard and Expert also strengthen regular attacks and spells, even when enemy shuffling is off. These are power bonuses before armor, resistances and rounding. The seed determines each enemy's bonus. Early fights limit the increase, especially for special moves. **Wider difficulty ranges** leaves these attack bonuses alone.
+
+| Suikoden II Shuffle | Physical power | Magic power |
+| --- | --- | --- |
+| Original | No bonus | No bonus |
+| Hard | +10–20% | +5–15% |
+| Expert | +20–35% | +15–25% |
 
 In Shuffle, enable **Endgame boss scaling** to let supported bosses on built-in profiles grow above a living party median of 60. A level 75 boss becomes 76 at median 61. Levels stop at 99. Late boss base HP limits are 30,000, 35,400 and 39,000 on Original, Hard and Expert respectively, subject to Suikoden II's 32,767 combat limit. Seven Seals has its own guardian rules.
 

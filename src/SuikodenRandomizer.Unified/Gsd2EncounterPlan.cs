@@ -86,7 +86,11 @@ internal static partial class Gsd2EncounterPlan
         return new(donors[Array.IndexOf(pool, bank)], 0);
     }
 
-    internal static Formation? Regular(string seed, string bank, string firstMonster, int row, string shape, bool mixed = false)
+    internal static Formation? Regular(string seed, string bank, string firstMonster, int row, string shape, bool mixed = false) =>
+        ChooseRegular(seed, bank, firstMonster, row, shape, mixed, null);
+
+    private static Formation? ChooseRegular(string seed, string bank, string firstMonster, int row, string shape,
+        bool mixed, Func<string, bool>? accept)
     {
         if (!MatchesRegularRow(bank, row, shape)) return null;
         var choices = new List<Formation>();
@@ -95,10 +99,56 @@ internal static partial class Gsd2EncounterPlan
             if (entry.Bank == bank || entry.FirstMonster == firstMonster) continue;
             var candidates = Shapes[entry.Bank];
             for (int index = 0; index < candidates.Length; index++)
-                if (ToranEncounterPlan.CompatibleShape(shape, candidates[index], mixed)) choices.Add(new(entry.Bank, index));
+                if (ToranEncounterPlan.CompatibleShape(shape, candidates[index], mixed) && (accept is null || accept(candidates[index])))
+                    choices.Add(new(entry.Bank, index));
         }
         if (choices.Count == 0) return null;
         var hash = Digest(seed, "encounters", bank + "/" + row.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return choices[(int)(BinaryPrimitives.ReadUInt32LittleEndian(hash) % (uint)choices.Count)];
+    }
+
+    // A species shares one monster definition. If five weak enemies and one
+    // strong enemy merge into six copies, the midpoint can lose the strong
+    // slot entirely. Keep the existing seed choice whenever its levels fit.
+    internal static Formation? BalancedRegular(string seed, string bank, string firstMonster, int row,
+        ToranEncounterPlan.Lineup local, Func<byte, byte> level)
+    {
+        var selected = Regular(seed, bank, firstMonster, row, local.Shape, true);
+        if (selected is not { } pick || local.Members.Length <= 1) return selected;
+        string shape = Shapes[pick.Bank][pick.Row];
+        if (shape == local.Shape || KeepsLevels(local, shape, level)) return pick;
+        // A rare layout can be unique to its bank. Try a different mix
+        // with the same levels if no exact match exists.
+        return Regular(seed, bank, firstMonster, row, local.Shape) ??
+            ChooseRegular(seed, bank, firstMonster, row, local.Shape, true, candidate => KeepsLevels(local, candidate, level));
+    }
+
+    internal static bool KeepsLevels(ToranEncounterPlan.Lineup local, string shape, Func<byte, byte> level)
+    {
+        if (!ToranEncounterPlan.CompatibleShape(local.Shape, shape, true)) return false;
+        // The native IDs are immaterial here. SourceSlot uses the sorted
+        // multiplicities, including its tie rule, just as it will at load.
+        var donor = new ToranEncounterPlan.Lineup(shape, new byte[shape.Length]);
+        Span<byte> expected = stackalloc byte[6];
+        Span<byte> actual = stackalloc byte[6];
+        int total = 0;
+        for (int i = 0; i < local.Members.Length; i++)
+        {
+            int count = local.Shape[i] - '0';
+            expected.Slice(total, count).Fill(level(local.Members[i]));
+            total += count;
+        }
+        int next = 0;
+        for (int i = 0; i < shape.Length; i++)
+        {
+            donor.Members[i] = (byte)(i + 1);
+            int count = shape[i] - '0';
+            byte code = (byte)(ToranEncounterPlan.SourceSlot(local, donor, i) + 1);
+            actual.Slice(next, count).Fill(level(code));
+            next += count;
+        }
+        expected[..total].Sort();
+        actual[..total].Sort();
+        return expected[..total].SequenceEqual(actual[..total]);
     }
 }
