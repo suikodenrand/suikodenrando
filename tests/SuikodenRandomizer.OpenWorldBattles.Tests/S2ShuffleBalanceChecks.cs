@@ -124,6 +124,14 @@ internal static partial class S2CombatChecks
         var hard = SecondRules(Difficulty.Hard, true);
         var expert = SecondRules(Difficulty.Expert, true);
         var original = SecondRules(Difficulty.Original, true);
+        var strongest = new ToranEncounterPlan.SecondOffense(35, 25);
+        for (int level = 1; level <= 5; level++)
+            for (ushort power = 1; power <= 50; power++)
+            {
+                int boosted = strongest.Increase(power, level, true);
+                Require(boosted >= power && boosted <= Math.Max(29, (int)power) &&
+                    (power >= 30 || boosted - 16 + 8 < 22), "New early one-hit knockout or weakened native move.");
+            }
         foreach (string seed in Enumerable.Range(1, 256).Select(i => $"curve-{i}"))
         {
             var h = ToranEncounterPlan.SecondBonuses(hard, seed, "a", false);

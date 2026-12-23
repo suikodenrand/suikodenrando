@@ -83,12 +83,20 @@ internal static partial class ToranEncounterPlan
             int budget = physical ? (special ? level : 2 * level) : (level + 1) / 2;
             budget += 3 * Math.Max(0, level - 10);
             int extra = Math.Min(budget, (value * bonus + 50) / 100);
-            // Preserve naturally strong hits. Leave a level 3 physical move
-            // below the normal one-hit threshold for 16 DEF and 22 HP.
+            // Through the pass, avoid adding a new one-hit knockout against
+            // a 16 DEF, 22 HP recruit (29 - 16 + 8 = 21). Already stronger
+            // native moves keep their base power. Ease out after level 5.
             if (physical && level < 20)
             {
-                int ceiling = level <= 10 ? 11 + 6 * level : 71 + 12 * (level - 10);
-                extra = Math.Min(extra, Math.Max(0, ceiling - value));
+                int ceiling = level switch
+                {
+                    <= 3 => 11 + 6 * level,
+                    <= 5 => 29,
+                    <= 10 => 29 + 8 * (level - 5),
+                    _ => 69 + 12 * (level - 10)
+                };
+                int room = Math.Max(0, ceiling - value);
+                extra = Math.Min(extra, (3 * room + 3) / 4);
             }
             return (ushort)Math.Min(Math.Max(999, (int)value), value + extra);
         }
