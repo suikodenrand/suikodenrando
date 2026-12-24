@@ -42,8 +42,12 @@ try {
 
     if ($FormatOnly) { return }
 
+    $testOptions = @('-c', 'Release')
     if ($PublicChecks) {
         Write-Host 'Checking the public source without the locally generated game inputs.'
+        Invoke-Checked python @('-B', 'eng/public_combat.py')
+        $testOptions = @('-c', 'PublicChecks', '-p:Optimize=true',
+            "-p:CustomAfterMicrosoftCommonTargets=$PSScriptRoot/PublicCombat.targets")
         Invoke-Checked dotnet @('build', 'src/StarsOfDestiny.CtbEditor/StarsOfDestiny.CtbEditor.csproj', '-c', 'Release', '--nologo')
     }
     else {
@@ -79,7 +83,7 @@ try {
 
     foreach ($project in $testProjects) {
         Write-Host "Running $($project.BaseName)"
-        Invoke-Checked dotnet @('run', '--project', $project.FullName, '-c', 'Release')
+        Invoke-Checked dotnet (@('run', '--project', $project.FullName) + $testOptions)
     }
 
     Invoke-Checked python @('-m', 'unittest', 'discover', '-s', 'packaging/release/tests', '-v')

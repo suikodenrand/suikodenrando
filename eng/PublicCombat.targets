@@ -1,0 +1,12 @@
+<Project>
+  <!-- Imported only by the isolated public test command. -->
+  <ItemGroup Condition="'$(Configuration)' == 'PublicChecks' and '$(MSBuildProjectName)' == 'SuikodenRandomizer.Core'">
+    <EmbeddedResource Remove="../StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-weapons.json;../StarsOfDestiny.Launcher.Core/SaveBindings/Data/s1-donor-stats.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../artifacts/public-checks/first.json" LogicalName="S1.Stats" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../artifacts/public-checks/first-weapons.json" LogicalName="S1.Weapons" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'PublicChecks' and '$(MSBuildProjectName)' == 'SuikodenRandomizer.Suikoden2.Core'">
+    <EmbeddedResource Remove="../StarsOfDestiny.Launcher.Core/SaveBindings/Data/S2DonorStats.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../artifacts/public-checks/second.json" LogicalName="S2.Stats" />
+  </ItemGroup>
+</Project>

@@ -142,6 +142,10 @@ For broader native coverage, record these checks separately in each game:
 
 For native campaign verification, use a disposable profile. In both titles, start Shuffle with Permanent Death on, lose a recruited fighter and save. Turn the option off, reload the save and confirm the casualty persists. Then start a fresh ordinary Shuffle and confirm the roster is inactive and protagonist shuffle is available. Launch an existing legacy Nuzlocke fixture and repeat the load check in its original profile. In Seven Seals, start a fresh roster campaign and confirm that a saved Field Exchange campaign still follows recruitment-site rules when loaded. These observations require a game session.
 
+### Public combat tests
+
+`-PublicChecks` generates synthetic levels, weapons, stats and spell thresholds under `artifacts/public-checks`. Test binaries use the separate `PublicChecks` configuration. These tests check how a shuffle applies the numbers. Use the full local check with the pinned inputs to validate the actual game tables. Production builds never import `eng/PublicCombat.targets`.
+
 ## Build release packages
 
 The product version is 1.1.0. Use a clean commit including release notes. Choose fresh output and dependency directories. The PowerShell script checks the game build, approved pickup media and the matching desktop runtimes. Install NSIS 3.11 and put the files listed in `packaging/release/dependencies.json` in the dependency folder or explicitly request `-DownloadDependencies`.
