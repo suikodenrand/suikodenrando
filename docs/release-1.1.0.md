@@ -19,6 +19,8 @@ Your current save keeps its campaign choices. You can keep playing it as usual. 
 - Generate a spoiler report for a seed or a saved campaign. Use the saved campaign when comparing an existing playthrough with changed defaults.
 - Windows Setup and the Mod-Only ZIP include **Shuffle Animations 0.4.2**. New Shuffle profiles use it automatically. Existing profiles keep your choice. Open **Plugins → Shuffle Animations** to change it for the selected game. It follows your campaign’s cast, including the tea scene, the tied bandits at Rockland and the get-up sequence after Continue in Suikoden I.
 
+With Permanent Death off, regular enemies get stronger even if you keep the original enemy groups. Hard adds 20–30% physical power and 15–25% magic power, then increases rolled HP and other non-attack stats by 10%. Expert adds 30–40% physical power, 25–35% magic power and 20% to rolled HP and other non-attack stats. Early attacks have limits. These changes take effect in new battles on existing Shuffle saves. Bosses have separate settings.
+
 ## Suikoden I
 
 - Shuffled opponents use their own stats scaled for the encounter. Boss protection against instant death is preserved.
@@ -29,8 +31,6 @@ Your current save keeps its campaign choices. You can keep playing it as usual. 
 ## Suikoden II
 
 On Original, Hard and Expert, shuffled groups keep the original number of enemies at each level. Each replacement keeps its own strengths, with HP and defenses adjusted to the encounter level. Levels 1–13 retain more physical attack power, including physical special moves.
-
-With Permanent Death off, regular enemies get stronger even if you keep the original enemy groups. Hard adds 20–30% physical power and 15–25% magic power, then increases rolled HP and other non-attack stats by 10%. Expert adds 30–40% physical power, 25–35% magic power and 20% to rolled HP and other non-attack stats. Early attacks have limits. These changes take effect in new battles on existing Shuffle saves. Bosses have separate settings.
 
 In Shuffle, once Riou has Bright Shield, equip a spell rune at a Rune Master. Open **Runes** outside battle, highlight Riou or his right-hand row, and press **Left** or **Right** to switch between the two runes. Confirm the rune to choose a spell. Field spells such as Drops of Kindness use the usual charges.
 

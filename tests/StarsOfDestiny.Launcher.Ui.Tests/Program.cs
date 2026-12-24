@@ -937,25 +937,22 @@ internal static partial class Program
                 Pick("Shuffle");
                 var story = Field<SettingsWorkspace>(form, "_workspace");
                 string id = gameIndex == 0 ? "s1" : "s2";
-                if (gameIndex == 1)
+                TabPage DifficultyPage() => tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Difficulty");
+                var previous = story.Get(id + ".story.Difficulty");
+                foreach (var (name, physical, magic, other) in new[]
                 {
-                    TabPage DifficultyPage() => tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Difficulty");
-                    var previous = story.Get("s2.story.Difficulty");
-                    foreach (var (name, physical, magic, other) in new[]
-                    {
-                        ("Hard", "20–30", "15–25", 10), ("Expert", "30–40", "25–35", 20)
-                    })
-                    {
-                        tabs.SelectedTab = DifficultyPage();
-                        var button = Descendants<Button>(DifficultyPage()).Single(b => b.Text == name);
-                        typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(button, [EventArgs.Empty]);
-                        var label = Descendants<Label>(DifficultyPage()).Single(x => x.Text.Contains($"Physical power +{physical}%"));
-                        Check(label.Text.Contains($"Magic power +{magic}%") && label.Text.Contains($"another {other}%") &&
-                            label.Parent!.ClientRectangle.Contains(label.Bounds), "S2 power or stat bonus missing or clipped.");
-                    }
-                    story.Set("s2.story.Difficulty", previous);
-                    Call(form, "RebuildPages");
+                    ("Hard", "20–30", "15–25", 10), ("Expert", "30–40", "25–35", 20)
+                })
+                {
+                    tabs.SelectedTab = DifficultyPage();
+                    var button = Descendants<Button>(DifficultyPage()).Single(b => b.Text == name);
+                    typeof(Button).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(button, [EventArgs.Empty]);
+                    var label = Descendants<Label>(DifficultyPage()).Single(x => x.Text.Contains($"Physical power +{physical}%"));
+                    Check(label.Text.Contains($"Magic power +{magic}%") && label.Text.Contains($"another {other}%") &&
+                        label.Parent!.ClientRectangle.Contains(label.Bounds), id + " power or stat bonus missing or clipped.");
                 }
+                story.Set(id + ".story.Difficulty", previous);
+                Call(form, "RebuildPages");
                 var characters = tabs.TabPages.Cast<TabPage>().Single(page => page.Text == "Characters");
                 tabs.SelectedTab = characters;
                 var permanent = Descendants<CheckBox>(characters).Single(box => box.Text == "Permanent Death");
@@ -1296,7 +1293,7 @@ internal static partial class Program
         Preset("Hard");
         Check(story.Get(prefix + "Difficulty") == "Hard" && Descendants<Label>(Page()).Any(label => label.Text.Contains("105–115%")), "Hard did not show the new Shuffle ranges.");
         Check(!Descendants<Label>(Page()).Any(label => label.Text.Contains("Physical power +")),
-            "Permanent Death advertised standard S2 power bonuses.");
+            "Permanent Death advertised standard Shuffle power bonuses.");
         Preset("Expert");
         Check(story.Get(prefix + "Difficulty") == "Expert" && Descendants<Label>(Page()).Any(label => label.Text.Contains("120–130%")), "Expert boss range missing.");
         Preset("Custom");

@@ -37,6 +37,7 @@ internal static partial class Program
         finally { dir.Delete(true); }
 
         CheckSpeciesScaling();
+        CheckFirstShuffleBalance();
         foreach (var tier in new[] { Tier.Ordinary, Tier.Veteran, Tier.Elite })
         {
             int last = int.MaxValue;

@@ -70,12 +70,19 @@ internal static partial class ToranEncounterPlan
         return (ushort)Math.Clamp((adjusted * percent + divisor / 2) / divisor, 1L, cap);
     }
 
-    // CalcMonsterDamage uses the physical move's own power, or the sum of
-    // spell power and MAG. Apply each bonus once to each contributing term.
-    internal readonly record struct SecondBoost(int Physical, int Magic, int Other)
+    internal readonly record struct EnemyBoost(int Physical, int Magic, int Other)
     {
-        // POW and MAG each use only their own power roll. Keep the profile's
-        // existing rounding and native zeros for HP, DEF, MDEF, AGI, SPD and LUK.
+        // S1 uses STR and MAG directly. Index 0 is HP, followed by noryoku.
+        // Do not also increase a move or multiply the resulting damage.
+        internal ushort FirstStat(ushort value, int index, int level) => index switch
+        {
+            1 => Increase(value, level, true, firstGame: true),
+            5 => Increase(value, level, false),
+            _ => ScaleStat(value, 100 + Other, index == 0 ? EncounterDifficulty.BaseHpLimit : 999)
+        };
+
+        // S2 CalcMonsterDamage uses the physical move's own power, or the sum
+        // of spell power and MAG. Apply each bonus once to each contributing term.
         internal ushort Apply(ushort hp, Span<ushort> attributes, int level)
         {
             if (this == default) return hp;
@@ -86,7 +93,7 @@ internal static partial class ToranEncounterPlan
             return ScaleStat(hp, 100 + Other, EncounterDifficulty.BaseHpLimit);
         }
 
-        internal ushort Increase(ushort value, int level, bool physical, bool special = false)
+        internal ushort Increase(ushort value, int level, bool physical, bool special = false, bool firstGame = false)
         {
             int bonus = physical ? Physical : Magic;
             if (bonus == 0 || value == 0) return value;
@@ -95,12 +102,13 @@ internal static partial class ToranEncounterPlan
             int budget = level * (physical ? special ? 3 : 4 : 2);
             budget += 3 * Math.Max(0, level - 10);
             int extra = Math.Min(budget, (value * bonus + 50) / 100);
-            // At levels 1–3 the bonus cannot cross 29 power (21 damage
-            // at most against 16 DEF before criticals). Levels 4 and 5
-            // resume growth. Keep stronger native moves at their base power.
+            // Leave stronger native attacks alone. S1 STR follows the regular
+            // species limit with two extra points of room. S2 move power has
+            // a different scale and still tops out at 29 at level 3.
             if (physical && level < 20)
             {
-                int ceiling = 11 + 6 * level + 6 * Math.Max(0, level - 10);
+                int ceiling = firstGame ? SpeciesLimit(level, 1, false, false) + 2 : 11 + 6 * level;
+                ceiling += 6 * Math.Max(0, level - 10);
                 int room = Math.Max(0, ceiling - value);
                 // Allow 75–100% of the remaining room as the physical roll
                 // rises from 20 to 40. Round up to avoid losing the last point.
@@ -117,11 +125,11 @@ internal static partial class ToranEncounterPlan
         }
     }
 
-    internal static SecondBoost SecondBonuses(OpenWorldOptions rules, string seed, string actor, bool boss)
+    internal static EnemyBoost EnemyBonuses(OpenWorldOptions rules, string seed, string actor, bool boss, bool second)
     {
         if (boss || !RegionalShuffle(rules) || rules.Difficulty == SevenSealsDifficulty.Original) return default;
-        var roll = Digest(seed, "s2-regular-offense-v1", actor);
-        var (physical, magic, other) = EncounterDifficulty.SecondEnemyBonuses(rules.Difficulty);
+        var roll = Digest(seed, second ? "s2-regular-offense-v1" : "s1-regular-offense-v1", actor);
+        var (physical, magic, other) = EncounterDifficulty.ShuffleEnemyBonuses(rules.Difficulty);
         return new(Between(roll, 0, physical.Minimum, physical.Maximum + 1),
             Between(roll, 2, magic.Minimum, magic.Maximum + 1), other);
     }

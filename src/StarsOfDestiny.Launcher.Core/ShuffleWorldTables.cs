@@ -146,7 +146,9 @@ internal static partial class ShuffleWorldTables
         foreach (var ((id, boss, vary, attack, tier), names) in appearances.OrderBy(x => x.Key.Slot).ThenBy(x => x.Key.Boss).ThenBy(x => x.Key.Vary))
         {
             var actor = Monsters[id];
-            var values = Stats(seed, options, actor.Id, (byte)actor.Level, actor.Stats, Monsters[attack].Stats, boss, vary, tier, false);
+            var opponent = Monsters[attack];
+            var values = Stats(seed, options, actor.Id, (byte)actor.Level, actor.Stats, opponent.Stats, boss, vary, tier,
+                false, !boss && attack != id ? opponent.Id : null, (byte)opponent.Level);
             var label = string.Join(", ", names) + (vary && !options.UsesProfileStats &&
                 (boss ? options.BossDifficulty : options.EnemyDifficulty)?.Adaptive == true ? " (adaptive)" : "");
             stats.Row(values.Any(v => v.Contains('→')), [MonsterLabel(id), label, .. values, actor.Id]);
@@ -211,18 +213,22 @@ internal static partial class ShuffleWorldTables
                 for (int i = 0; i < stats.Length; i++)
                     strength.Stats[i] = ToranEncounterPlan.StoryStat(stats[i], range, rolls[i + 1], hp: i == 0);
             }
-            if (second && replacement is not null && nativeLevel is >= 1 and <= 99 && ToranEncounterPlan.RegionalShuffle(options))
+            if (replacement is not null && nativeLevel is >= 1 and <= 99 && ToranEncounterPlan.RegionalShuffle(options))
                 strength = new(strength.Level, ToranEncounterPlan.SpeciesStats(options, seed, replacement, nativeLevel,
-                    strength.Level, attacker[0], attacker[1..], true, boss, median));
+                    strength.Level, attacker[0], attacker[1..], second, boss, median));
             else if (options.UsesProfileStats)
             {
                 strength.Stats[1] = attacker[1];
                 strength.Stats[second ? 2 : 5] = attacker[second ? 2 : 5];
             }
-            if (second && vary && !boss)
+            if (vary && !boss)
             {
-                var boost = ToranEncounterPlan.SecondBonuses(options, seed, replacement ?? id, false);
-                strength.Stats[0] = boost.Apply(strength.Stats[0], strength.Stats.AsSpan(1), strength.Level);
+                var boost = ToranEncounterPlan.EnemyBonuses(options, seed, replacement ?? id, boss, second);
+                if (second)
+                    strength.Stats[0] = boost.Apply(strength.Stats[0], strength.Stats.AsSpan(1), strength.Level);
+                else if (boost != default)
+                    for (int i = 0; i < strength.Stats.Length; i++)
+                        strength.Stats[i] = boost.FirstStat(strength.Stats[i], i, strength.Level);
             }
             return TierStrength(options, strength, tier, boss, options.ScalesEndgameBosses && median > OpenWorldOptions.EndgameLevel, second);
         }

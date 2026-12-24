@@ -241,7 +241,7 @@ internal static partial class Gsd2StoryEncounters
     // Unity's object copy can share managed children, so replace the entire list
     // and clone every modified move before publishing the encounter.
     private static void ScaleMoves(GSD2.MONSTER_DATA copy, GSD2.MONSTER_DATA actor, bool boss,
-        bool scaleSpecies, ToranEncounterPlan.SecondBoost boost)
+        bool scaleSpecies, ToranEncounterPlan.EnemyBoost boost)
     {
         if (actor.attack_data is not { Count: 4 } moves) return;
         Il2CppReferenceArray<GSD2.MONSTER_ATTACK_DATA>? result = null;
@@ -394,7 +394,7 @@ internal static partial class Gsd2StoryEncounters
                 values[1] = actor.para[1];
             }
             var boost = regional && vary && regular && copy.level is >= 1 and <= 99
-                ? ToranEncounterPlan.SecondBonuses(state.Rules, state.Seed, actor.id, false) : default;
+                ? ToranEncounterPlan.EnemyBonuses(state.Rules, state.Seed, actor.id, false, second: true) : default;
             if (boost != default) copy.hp = boost.Apply(copy.hp, values, copy.level);
             if (scaledMoves || boost != default) ScaleMoves(copy, actor, !regular, scaledMoves, boost);
             if (tier != ToranEncounterPlan.Tier.Ordinary)

@@ -17,9 +17,33 @@ internal static class ShuffleSourceChecks
         try
         {
             foreach (int game in new[] { 1, 2 }) CheckGame(root.FullName, game);
+            CheckFirstDifficulty();
             CheckSecondDifficulty();
         }
         finally { root.Delete(true); }
+    }
+
+    private static void CheckFirstDifficulty()
+    {
+        foreach (var (profile, ivyStr, ivyMag, sirenStr, sirenMag) in new[]
+        {
+            (SevenSealsDifficulty.Original, 53, 31, 73, 45),
+            (SevenSealsDifficulty.Hard, 69, 36, 85, 53),
+            (SevenSealsDifficulty.Expert, 74, 39, 87, 58)
+        })
+        {
+            var rules = new StoryRandomizerRules(OpenWorldFeatures.Enemies, false, 1, 1, false,
+                EncounterDifficulty.StoryEnemies, EncounterDifficulty.StoryBosses, profile,
+                extras: CampaignExtras.MixedFormations | CampaignExtras.WiderStats | CampaignExtras.EnemyVariants);
+            var table = ShuffleWorldTables.Build(1, "179", rules.Options, null).Single(t => t.Id == "foes");
+            foreach (var (name, str, mag) in new[] { ("Killer Ivy", ivyStr, ivyMag), ("Siren", sirenStr, sirenMag) })
+            {
+                var cells = table.Rows.Single(r => r.Cells[10] == "va8_map_00_battle_00_monster_data_01" &&
+                    r.Cells[1].Contains(name)).Cells;
+                Check(cells[2] == "9" && cells[4] == $"95 → {str}" && cells[8] == $"18 → {mag}",
+                    $"S1 {profile} preview did not match the visiting {name} at level 9.");
+            }
+        }
     }
 
     private static void CheckSecondDifficulty()
@@ -79,7 +103,7 @@ internal static class ShuffleSourceChecks
                 var difficultyRules = new StoryRandomizerRules(OpenWorldFeatures.Enemies, permanent, 1, 1, false,
                     EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, mode, extras: CampaignExtras.WiderStats);
                 string summary = ShuffleSpoiler.DescribeRebuild(preview with { Rules = difficultyRules });
-                bool active = game == 2 && !permanent;
+                bool active = !permanent;
                 Check(summary.Contains($"Physical power +{physical}%") == active &&
                     summary.Contains($"Magic power +{magic}%") == active && summary.Contains($"another {extra}%") == active &&
                     summary.Contains(wider + "%"), "Wrong difficulty or game in the Shuffle binding preview.");

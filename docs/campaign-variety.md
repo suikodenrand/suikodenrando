@@ -10,7 +10,7 @@ The game's own HD difficulty and the optional Suikoden Fix multipliers still app
 
 ## Difficulty
 
-| Profile | Regular HP and non-attack stats before Suikoden II bonuses | Supported boss HP and non-attack stats |
+| Profile | Regular HP and non-attack stats before Shuffle bonuses | Supported boss HP and non-attack stats |
 | --- | --- | --- |
 | Original, the default | 100% | 100% |
 | Hard | 105–115% | 108–118% |
@@ -21,7 +21,7 @@ Choose **Characters only** in Presets to keep native encounters and rewards. Dif
 
 In Suikoden II Shuffle, Original, Hard and Expert keep the original number of enemies at each level on each visit. **Mix formation types** can change which species share those levels. The game may pick a different group for an existing seed if a replacement would lose or duplicate a stronger enemy. Shuffled enemies use their own stats, with extreme HP and defense values moderated for the encounter level. The party's current level and equipment do not drive this adjustment.
 
-In **Suikoden II Shuffle** with Permanent Death off, Hard and Expert strengthen regular enemies even if you keep the original groups. Each enemy gets a seeded physical and magic power bonus. HP, DEF, MDEF, AGI, SPD and LCK gain an additional percentage after the roll in the first table and before Veteran or Elite bonuses.
+In **Shuffle** in both games with Permanent Death off, Hard and Expert strengthen regular enemies even if you keep the original groups. Each species gets seeded physical and magic power bonuses. The extra increase to HP and other stats applies after the roll in the first table and before any Veteran or Elite bonus. This affects HP, DEX, PROT, SPD and LCK in Suikoden I and HP, DEF, MDEF, AGI, SPD and LCK in Suikoden II.
 
 | Profile | Physical power | Magic power | Extra HP and other stats | Total HP and other stats with standard ranges |
 | --- | --- | --- | --- | --- |
@@ -31,7 +31,10 @@ In **Suikoden II Shuffle** with Permanent Death off, Hard and Expert strengthen 
 
 For example, an Expert enemy that rolls 120 HP gains another 24 HP, for 144 HP before variants. **Wider difficulty ranges** changes the initial roll only. Whole-number rounding and stat limits still apply.
 
-Power applies before defense and resistance. Magic uses both spell power and the enemy’s MAG. Early limits can reduce the bonus, especially on special moves. Physical bonuses can bring a level 3 attack up to 29 power, level 4 up to 35 and level 5 up to 41. Stronger base moves keep their power. A well-armored fighter can still take very little damage.
+Power applies before defense and resistance. Early limits can reduce the bonus. Stronger base attacks keep their power. A well-armored fighter can still take very little damage.
+
+- In **Suikoden I**, the bonuses increase STR and MAG at the encounter level. The physical bonus can bring STR up to 33 at level 3, 51 at level 5 and 87 at level 9.
+- In **Suikoden II**, magic uses both spell power and the enemy’s MAG. Physical bonuses can bring a level 3 move up to 29 power, level 4 up to 35 and level 5 up to 41. Physical special moves have a smaller early bonus.
 
 In Shuffle, enable **Endgame boss scaling** to let supported bosses on built-in profiles grow above a living party median of 60. A level 75 boss becomes 76 at median 61. Levels stop at 99. Late boss base HP limits are 30,000, 35,400 and 39,000 on Original, Hard and Expert respectively, subject to Suikoden II's 32,767 combat limit. Seven Seals has its own guardian rules.
 

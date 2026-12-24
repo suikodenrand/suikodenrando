@@ -101,8 +101,8 @@ internal sealed partial class MainForm
         Control Description(bool boss)
         {
             bool wider = _workspace!.GetBoolean(prefix + "WiderStats");
-            string regular = !boss && prefix == "s2.story."
-                ? ShuffleSpoiler.SecondEnemySummary(current, wider) : "";
+            string regular = !boss && story
+                ? ShuffleSpoiler.ShuffleEnemySummary(current, wider) : "";
             var range = EncounterDifficulty.ProfilePercent(current, boss, wider);
             string percent = range.Minimum == range.Maximum ? $"{range.Minimum}%" : $"{range.Minimum}–{range.Maximum}%";
             var group = SettingsGroup(story ? boss ? "Supported bosses" : "Ordinary enemies" :

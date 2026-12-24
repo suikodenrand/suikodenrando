@@ -66,9 +66,9 @@ public sealed class EncounterDifficulty
         return wider ? new(range.Minimum - 15, range.Maximum + 15) : range;
     }
 
-    // Ordinary Suikoden II Shuffle only. Power uses the level-adjusted attack.
+    // Regular Shuffle encounters in either game. Power uses the level-adjusted attack.
     // The other bonus applies to the existing profile roll before variant rank.
-    public static (EncounterRange Physical, EncounterRange Magic, int Other) SecondEnemyBonuses(SevenSealsDifficulty profile) =>
+    public static (EncounterRange Physical, EncounterRange Magic, int Other) ShuffleEnemyBonuses(SevenSealsDifficulty profile) =>
         profile switch
         {
             SevenSealsDifficulty.Hard => (new(20, 30), new(15, 25), 10),

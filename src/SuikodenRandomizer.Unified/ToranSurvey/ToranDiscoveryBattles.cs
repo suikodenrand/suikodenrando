@@ -529,6 +529,18 @@ internal static partial class ToranDiscoveryBattles
                     if (ToranEncounterPlan.IsAttackAttribute(index))
                         attributes[index] = originalStats[index];
             }
+            // Only active, ordinary Shuffle slots qualify. Apply after species
+            // scaling (or the local profile roll on fallback), before rank.
+            if (state.Regional && varyStory && attributes.Count == 6 && copy.level is >= 1 and <= 99)
+            {
+                var boost = ToranEncounterPlan.EnemyBonuses(state.Rules, state.Seed, source.id, state.StoryBoss, second: false);
+                if (boost != default)
+                {
+                    copy.hp = boost.FirstStat(copy.hp, 0, copy.level);
+                    for (int stat = 0; stat < attributes.Count; stat++)
+                        attributes[stat] = boost.FirstStat(attributes[stat], stat + 1, copy.level);
+                }
+            }
             if (tier != ToranEncounterPlan.Tier.Ordinary)
             {
                 int limit = ToranEncounterPlan.HpLimit(state.Rules, original.party_flg != 100, state.PartyLevel, false);

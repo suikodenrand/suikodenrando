@@ -104,7 +104,7 @@ internal sealed partial class MainForm
             "ShuffleEnemies" => "Swap eligible regular encounter formations. This is separate from changing enemy levels and stats.",
             "ShuffleBosses" => "Swap eligible boss encounters. Scripted fights can keep their original boss.",
             "EndgameBossScaling" => "When enabled, supported bosses scale above a living party median of 60, up to level 99. Custom keeps its own ranges.",
-            "Difficulty" when id == "s2.story.Difficulty" => "Hard and Expert increase regular enemies’ HP and other stats. With Permanent Death off, they also boost physical and magic power. Early attacks have limits. Boss scaling and variants are separate.",
+            "Difficulty" when id is "s1.story.Difficulty" or "s2.story.Difficulty" => "Hard and Expert increase regular enemies’ HP and other stats. With Permanent Death off, they also boost physical and magic power. Early attacks have limits. Boss scaling and variants are separate.",
             "Difficulty" when id != "world.Difficulty" => "Original keeps native stats. Optional shuffles, variants, wider ranges and endgame scaling are independent.",
             "Difficulty" => $"Original, Hard and Expert keep ordinary enemy levels and scale guardians. Above party level {OpenWorldOptions.EndgameLevel}, bosses also scale up to level 99. Choose Custom for sliders and regional presets.",
             "GraduatedExperience" => "The highest defeated enemy above the party median sets a per-fighter XP ceiling. Gaps of 1, 2, 3 and 4+ levels allow 1,250, 1,500, 1,750 and 2,000 base XP. Add 1,000 for each level a fighter trails the median and 500 per party level above 20. The ceiling ends at 30.",

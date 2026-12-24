@@ -329,9 +329,9 @@ public static class ShuffleSpoiler
         return string.Join(Environment.NewLine, parts);
     }
 
-    public static string SecondEnemySummary(SevenSealsDifficulty profile, bool wider)
+    public static string ShuffleEnemySummary(SevenSealsDifficulty profile, bool wider)
     {
-        var (physical, magic, other) = EncounterDifficulty.SecondEnemyBonuses(profile);
+        var (physical, magic, other) = EncounterDifficulty.ShuffleEnemyBonuses(profile);
         if (other == 0) return "";
         var range = EncounterDifficulty.ProfilePercent(profile, false, wider);
         return $"Physical power +{physical.Minimum}–{physical.Maximum}%. Magic power +{magic.Minimum}–{magic.Maximum}%. " +
@@ -364,8 +364,8 @@ public static class ShuffleSpoiler
         table.Row(true, "Joining weapon level", r.ShuffleRecruitWeaponLevels ? "Randomized" : input.WeaponPolicy);
         if (r.UsesProfileStats)
         {
-            string regular = input.Game == 2 && ToranEncounterPlan.RegionalShuffle(r)
-                ? SecondEnemySummary(r.Difficulty, r.WiderStats) : "";
+            string regular = ToranEncounterPlan.RegionalShuffle(r)
+                ? ShuffleEnemySummary(r.Difficulty, r.WiderStats) : "";
             table.Row(true, "Encounter curve", r.Difficulty + " · HD difficulty is separate." +
                 (regular.Length == 0 ? " Shuffled opponents keep their own physical and magical attacks." : ""));
             foreach (bool boss in new[] { false, true })

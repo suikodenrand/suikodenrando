@@ -102,7 +102,7 @@ internal static partial class S2CombatChecks
         Require(Gsd2StoryEncounters.Ready(chapter) && Gsd2StoryEncounters.Ready(chapter), "Power retry failed.");
         var selected = sys.battle_data.monster_data[5];
         var moves = selected.attack_data;
-        var bonus = ToranEncounterPlan.SecondBonuses(options, seed, actor.id, false);
+        var bonus = ToranEncounterPlan.EnemyBonuses(options, seed, actor.id, false, second: true);
         Require(selected.level == 3 && moves[0].attack == bonus.Increase(24, 3, true) &&
             selected.para[0] == bonus.Increase(18, 3, true) && selected.para[1] == bonus.Increase(12, 3, false) &&
             moves[1].attack == bonus.Increase(12, 3, false) && moves[1].tech == 17 &&
@@ -134,7 +134,7 @@ internal static partial class S2CombatChecks
         var hard = SecondRules(Difficulty.Hard, true);
         var expert = SecondRules(Difficulty.Expert, true);
         var original = SecondRules(Difficulty.Original, true);
-        var strongest = new ToranEncounterPlan.SecondBoost(40, 35, 20);
+        var strongest = new ToranEncounterPlan.EnemyBoost(40, 35, 20);
         for (int level = 1; level <= 3; level++)
             for (ushort power = 1; power <= 50; power++)
             {
@@ -147,7 +147,7 @@ internal static partial class S2CombatChecks
             strongest.Move(52, 5, 1, 16, false) == 52, "Early limits swallowed the increase or reduced stronger moves.");
         var permanent = OpenWorldOptions.ForStory(OpenWorldFeatures.Enemies, true, 1, 1,
             EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, Difficulty.Expert);
-        Require(ToranEncounterPlan.SecondBonuses(permanent, "seed", "a", false) == default,
+        Require(ToranEncounterPlan.EnemyBonuses(permanent, "seed", "a", false, second: true) == default,
             "Permanent Death picked up standard Shuffle bonuses.");
         ushort[] extremes = [0, 0, 0, 999, 5, 10, 30];
         Require(strongest.Apply(29999, extremes, 55) == 30000 &&
@@ -155,15 +155,15 @@ internal static partial class S2CombatChecks
             strongest.Apply(0, new ushort[7], 1) == 0, "Native zeros or HP/stat limits changed.");
         foreach (string seed in Enumerable.Range(1, 256).Select(i => $"curve-{i}"))
         {
-            var h = ToranEncounterPlan.SecondBonuses(hard, seed, "a", false);
-            var e = ToranEncounterPlan.SecondBonuses(expert, seed, "a", false);
+            var h = ToranEncounterPlan.EnemyBonuses(hard, seed, "a", false, second: true);
+            var e = ToranEncounterPlan.EnemyBonuses(expert, seed, "a", false, second: true);
             Require(h is { Physical: >= 20 and <= 30, Magic: >= 15 and <= 25, Other: 10 } &&
                 e is { Physical: >= 30 and <= 40, Magic: >= 25 and <= 35, Other: 20 } &&
                 e.Physical == h.Physical + 10 && e.Magic == h.Magic + 10 &&
                 e.Move(0, 10, 2, 33, false) == 0 && e.Move(45, 8, 2, 0, false) == 45 &&
-                ToranEncounterPlan.SecondBonuses(original, seed, "a", false) == default &&
-                ToranEncounterPlan.SecondBonuses(expert, seed, "a", true) == default &&
-                ToranEncounterPlan.SecondBonuses(SecondRules(Difficulty.Custom, true), seed, "a", false) == default,
+                ToranEncounterPlan.EnemyBonuses(original, seed, "a", false, second: true) == default &&
+                ToranEncounterPlan.EnemyBonuses(expert, seed, "a", true, second: true) == default &&
+                ToranEncounterPlan.EnemyBonuses(SecondRules(Difficulty.Custom, true), seed, "a", false, second: true) == default,
                 "Boss, Custom, Original, no-power control or offense range.");
             foreach (var boost in new[] { h, e })
             {
@@ -173,7 +173,7 @@ internal static partial class S2CombatChecks
                     stats[1] == boost.Move(100, 40, 2, 33, false) && stats[1] == 100 + boost.Magic &&
                     stats.Skip(2).All(v => v == 100 + boost.Other), "Wrong power or HP and other stat multiplier.");
             }
-            Require(ToranEncounterPlan.SecondBonuses(SecondRules(Difficulty.Expert, true, CampaignExtras.WiderStats), seed, "a", false) == e,
+            Require(ToranEncounterPlan.EnemyBonuses(SecondRules(Difficulty.Expert, true, CampaignExtras.WiderStats), seed, "a", false, second: true) == e,
                 "Wider ranges changed the extra bonus.");
         }
         foreach (ushort hp in new ushort[] { 0, 1, 40, 220, 1700, ushort.MaxValue })
