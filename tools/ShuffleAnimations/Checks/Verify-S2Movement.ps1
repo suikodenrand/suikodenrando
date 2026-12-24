@@ -9,6 +9,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $hero = (Resolve-Path -LiteralPath $Atlas).Path
+$catalogPath = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../src/SuikodenRandomizer.Core/Suikoden2/Gsd2CharacterCatalog.cs").Path
 $TestBin = (Resolve-Path -LiteralPath $TestBin).Path
 $native = [Reflection.Assembly]::LoadFrom("$TestBin/FakeNative.dll")
 $assembly = [Reflection.Assembly]::LoadFrom("$TestBin/SuikodenRandomizer.Suikoden2.NpcAdapters.Tests.dll")
@@ -28,7 +29,7 @@ const assert=require("node:assert/strict"), fs=require("node:fs");
 const {Source}=require("./src/cel.cjs"), {read}=require("./src/atlas.cjs");
 const src=new Source(), editions=read("editions");
 const roles=src.q.cast.filter(a=>a.game===2&&a.pool==="shuffle");
-const catalog=fs.readFileSync("../sod-next/source/src/SuikodenRandomizer.Core/Suikoden2/Gsd2CharacterCatalog.cs","utf8");
+const catalog=fs.readFileSync(process.argv[2],"utf8");
 const expected=[...catalog.matchAll(/new Gsd2Character\((\d+), "[^"]*", 1\)/g)]
     .map(t=>Number(t[1])).filter(id=>id>=2&&id<=79);
 assert.deepEqual(roles.map(r=>r.id).sort((a,b)=>a-b),expected);
@@ -71,7 +72,7 @@ for(const a of roles){
 const orig={};
 for(const id of [964,965])orig["m"+id]=src.d.ops[src.byId.get(id)].sequences.map(v=>v.timer_table.map(t=>[t.pattern_no,t.timer]));
 console.log(JSON.stringify({entries:result,...orig,page0,walk,dash,hold,checked}));
-'@ | node - | ConvertFrom-Json -Depth 10
+'@ | node - $catalogPath | ConvertFrom-Json -Depth 10
     if ($LASTEXITCODE -ne 0 -or $sample.entries.Count -ne 74) { throw 'Export or assignment coverage failed.' }
 } finally {
     Pop-Location

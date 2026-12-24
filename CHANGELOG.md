@@ -1,12 +1,16 @@
 # Changelog
 
-## 1.1.0 release candidate
+## 1.1.0
 
-- Added [Variant Abilities](docs/campaign-variety.md#variant-abilities) in both games, with 18 abilities, named enemies, separate boss choices and early-game limits.
+- Choose a Shuffle preset or save your own. Apply a preset and seed to a separate copy of an existing save with **Save bindings**.
+- Use a replacement hero’s base stats or shuffle protagonist stats. Shuffled-character Unite attacks are on by default in both games.
+- See each enemy’s level and remaining HP in battle. Veterans and Elites can draw from [18 Variant Abilities](docs/campaign-variety.md#variant-abilities), with names that reveal their abilities.
+- Tune regular enemies with Hard and Expert, choose endgame boss scaling separately and preview your campaign in a spoiler report.
+- Unlock ordinary gear and rune slots for every hero. Use a second rune outside battle alongside Soul Eater or Bright Shield.
+- Play with Shuffle Animations 0.4.2 in both games. Windows Setup and the Mod-Only ZIP include it.
+- Review individual hits, party equipment and enemy stats in the combat logs. The launcher can prepare an optional diagnostic ZIP for bug reports.
 
-- Added Shuffle presets, separate endgame scaling, variant titles, live enemy HP and improved battle diagnostics.
-- Included Shuffle Animations 0.4.2 in Windows Setup and the Mod-Only ZIP for both games. You can change it under Plugins.
-- Expanded story rune choices and addressed defeat recovery, shuffled story animations and Seven Seals travel. See the [upgrade notes and testing limits](docs/release-1.1.0.md).
+See the [upgrade instructions and feature guide](docs/release-1.1.0.md) before updating an existing campaign.
 
 ## 1.0.4
 

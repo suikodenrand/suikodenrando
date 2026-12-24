@@ -31,4 +31,6 @@ Open **StarsOfDestiny.Launcher.exe** next to the game executable. Choose a game,
 
 [Build from source](BUILDING.md) · [Contribute](CONTRIBUTING.md) · [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-You need your own supported copy of the game to build the native-facing components. The source excludes game binaries, local resource inputs, saves and generated interop assemblies. The launcher includes a community Discord link. When reporting a problem, include the version, game, mode, seed, settings and steps that led to it. Keep personal saves and local paths private.
+You need your own supported copy of the game to build the native-facing components. The source excludes game binaries, local resource inputs, saves and generated interop assemblies. The launcher includes a community Discord link.
+
+Choose **Report a Bug** in the launcher and describe what happened. Include the version, game, mode, settings and steps to reproduce the problem. **Your campaign seed and diagnostic ZIP are optional.** GitHub issues and attachments are public. Review the ZIP before sharing it and keep personal saves and local paths private.
