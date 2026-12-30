@@ -157,6 +157,12 @@ public static class SettingsCatalog
                 string raw = documents[setting.FileName].Get(setting.Section, setting.Key, setting.DefaultValue);
                 _ = Normalize(setting, setting.Kind == SettingKind.Seed ? DecodeSeed(raw) : raw);
             }
+            catch (ArgumentException) when (setting.Id is "s1.start" or "s2.start")
+            {
+                string game = setting.FileName == S1File ? "Suikoden I" : "Suikoden II";
+                string choices = string.Join(" or ", setting.Choices!.Select(ShuffleLabels.Start));
+                errors.Add($"{game} has an invalid starting point. Under “New game starts”, choose {choices}.");
+            }
             catch (ArgumentException exception) { errors.Add(setting.Id + ": " + exception.Message); }
             catch (InvalidOperationException exception) { errors.Add(setting.Id + ": " + exception.Message); }
         }
@@ -179,7 +185,7 @@ public static class SettingsCatalog
             if (Enabled(file, StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey)
                 && (!documents[file].Get("Shuffle", "Mode", "Shuffle").Equals("Shuffle", StringComparison.OrdinalIgnoreCase)
                     || Enabled(file, "Shuffle", file == S1File ? "IncludeTir" : "IncludeProtagonist")))
-                errors.Add($"Keep a roster with permanent losses requires Shuffle character roles with {hero} in his original role.");
+                errors.Add($"Permanent Death requires Shuffle with {hero} in his original role. Turn off Include {hero} in character shuffle.");
         }
         bool Enabled(string file, string section, string key) =>
             bool.TryParse(documents[file].Get(section, key, Find(file, section, key)?.DefaultValue ?? "false"), out bool enabled) && enabled;
@@ -216,7 +222,8 @@ public static class SettingsCatalog
     {
         foreach (var game in new[] { (Prefix: "s1", File: S1File), (Prefix: "s2", File: S2File) })
         {
-            yield return new(game.Prefix + ".seed", game.File, "Shuffle", "Seed", "agilen-080", SettingKind.Seed);
+            string seed = game.File == S1File ? AvatarShuffleProfile.DefaultSeed : Gsd2AvatarProfile.DefaultSeed;
+            yield return new(game.Prefix + ".seed", game.File, "Shuffle", "Seed", seed, SettingKind.Seed);
             yield return new(game.Prefix + ".mode", game.File, "Shuffle", "Mode", "Shuffle", SettingKind.Choice, new[] { "Shuffle", "FixedChosen", "FixedRandom" });
             yield return new(game.Prefix + ".companions", game.File, "Shuffle", "Companions", "", SettingKind.Companions);
             yield return new(game.Prefix + ".joiningWeaponLevel", game.File, "Shuffle", "JoiningWeaponLevel", game.Prefix == "s1" ? "TirVariance" : "RiouVariance", SettingKind.Choice,

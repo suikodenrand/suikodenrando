@@ -1,3 +1,4 @@
+using SuikodenRandomizer.Core.Discovery;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,9 +33,9 @@ internal static class JoiningEquipmentBindingStore
 
     internal static JoiningEquipmentBinding? Read(string identity, string fingerprint, string seed)
     {
-        try
+        using (var file = CampaignBindingFiles.OpenReadIfPresent(PathFor(identity)))
         {
-            using var file = new FileStream(PathFor(identity), FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file is null) return null;
             if (file.Length > MaximumBytes) throw new InvalidDataException("Joining equipment binding exceeds its size bound.");
             using var document = JsonDocument.Parse(file, new JsonDocumentOptions { MaxDepth = 7 });
             var root = document.RootElement;
@@ -70,8 +71,12 @@ internal static class JoiningEquipmentBindingStore
                     Items = items.EnumerateArray().Select(item =>
                     {
                         Exact(item, "id", "equipped", "data");
-                        return new JoiningEquipmentItem { Id = item.GetProperty("id").GetUInt16(),
-                            Equipped = item.GetProperty("equipped").GetByte(), Data = item.GetProperty("data").GetByte() };
+                        return new JoiningEquipmentItem
+                        {
+                            Id = item.GetProperty("id").GetUInt16(),
+                            Equipped = item.GetProperty("equipped").GetByte(),
+                            Data = item.GetProperty("data").GetByte()
+                        };
                     }).ToArray()
                 };
                 inventory.Validate(); inventories.Add(role, inventory);
@@ -79,17 +84,9 @@ internal static class JoiningEquipmentBindingStore
             Validate(policy, fighters, roles, inventories);
             return new JoiningEquipmentBinding(policy, fighters, roles, inventories);
         }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
     }
 
-    internal static void CheckWritable()
-    {
-        Directory.CreateDirectory(Folder);
-        string probe = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".probe");
-        try { using var file = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None); file.WriteByte(0); file.Flush(true); }
-        finally { if (File.Exists(probe)) File.Delete(probe); }
-    }
+    internal static void CheckWritable() => BindingDirectory.CheckWritable(Folder);
 
     internal static void Write(string identity, string fingerprint, string seed, JoiningEquipmentBinding binding)
     {

@@ -15,32 +15,42 @@ public sealed record SaveSlotLayout(int ManualSlots, string Description);
 public static class NativeSaveSlots
 {
     public const int DefaultManualSlots = 16;
+    private const int MaximumManualSlots = 99;
 
-    // A profile can retain the old CFG and its last staged DLL even after Fix
-    // has been disabled or uninstalled. Match the launcher's next sync.
-    private static bool UsesFix(string root)
+    // SaveForPlay projects Shuffle's installed plugin choices into Permanent Death.
+    // Only an existing source CFG replaces the isolated profile's previous copy.
+    private static string? FixConfig(string root)
     {
         var install = SaveConversionScope.Installation(root);
-        if (install == null) return false;
+        if (install == null) return null;
+        string path = Path.Combine(Path.GetDirectoryName(root)!, SettingsCatalog.FixFile);
+        BindingJson.PlainPath(path, false);
         string marker = Path.Combine(install.FullName, "BepInEx", CampaignProfile.Marker);
         BindingJson.PlainPath(marker, false);
         if (File.Exists(marker))
         {
             var game = install.Parent?.Parent?.Parent;
-            if (game == null) return false;
+            if (game == null) return null;
             string mode = File.ReadAllText(marker).Trim();
             int id = mode switch { "s1/Shuffle" or "s1/PermanentDeath" => 1, "s2/Shuffle" or "s2/PermanentDeath" => 2, _ => 0 };
-            if (id == 0) return false;
-            var profile = new CampaignProfile(game.FullName, id, PlayMode.Shuffle);
-            if (mode.EndsWith("/PermanentDeath", StringComparison.Ordinal)) profile = profile.PermanentDeathProfile();
-            if (!profile.Root.Equals(install.FullName, StringComparison.OrdinalIgnoreCase)) return false;
-            try { return new ProfilePlugins(profile).UseFix; }
-            catch (System.Text.Json.JsonException error) { throw new InvalidDataException("Invalid plugin preferences for this profile.", error); }
+            if (id == 0) return null;
+            var shuffle = new CampaignProfile(game.FullName, id, PlayMode.Shuffle);
+            var target = mode == shuffle.Id ? shuffle : shuffle.PermanentDeathProfile();
+            if (!target.Root.Equals(install.FullName, StringComparison.OrdinalIgnoreCase)) return null;
+            if (target.PermanentDeath)
+            {
+                string source = Path.Combine(shuffle.Config, SettingsCatalog.FixFile);
+                BindingJson.PlainPath(source, false);
+                if (File.Exists(source)) path = source;
+            }
+            try { return File.Exists(path) && new ProfilePlugins(shuffle).UseFix ? path : null; }
+            catch (System.Text.Json.JsonException error) { throw new InvalidDataException("Invalid plugin preferences for the Shuffle profile.", error); }
         }
+        if (!File.Exists(path)) return null;
         string plugins = Path.Combine(install.FullName, "BepInEx", "plugins");
         BindingJson.PlainPath(plugins, false);
         return Directory.Exists(plugins) && Directory.EnumerateFiles(plugins, "Suikoden_Fix.dll",
-            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Any();
+            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Any() ? path : null;
     }
 
     public static SaveSlotLayout Read(string gameOrConfigFolder)
@@ -49,9 +59,8 @@ public static class NativeSaveSlots
         string root = new DirectoryInfo(full).Name.Equals("SuikodenRandomizer", StringComparison.OrdinalIgnoreCase)
             ? full : VanillaBindingPlan.ResolveConfigRoot(full);
         BindingJson.PlainPath(root, false);
-        string path = Path.Combine(Path.GetDirectoryName(root)!, "d3xMachina.suikoden_fix.cfg");
-        BindingJson.PlainPath(path, false);
-        if (!File.Exists(path) || !UsesFix(root)) return new(DefaultManualSlots, "Manual slots 1-16 (game default); Data0 is autosave.");
+        string? path = FixConfig(root);
+        if (path == null || new FileInfo(path).Length == 0) return new(DefaultManualSlots, "Manual slots 1–16 (game default); Data0 is autosave.");
         string text = BindingJson.TextBytes(BindingJson.Read(path, 512 * 1024));
         string section = ""; int? configured = null;
         foreach (string raw in text.Split('\n'))
@@ -62,14 +71,43 @@ public static class NativeSaveSlots
             if (section != "Misc") continue;
             int separator = line.IndexOf('=');
             if (separator < 0 || line[..separator].Trim() != "SaveSlots") continue;
-            if (configured is not null || !int.TryParse(line[(separator + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count))
-                throw new InvalidDataException("Suikoden Fix [Misc] SaveSlots is duplicated or invalid. Correct the setting before choosing an output slot.");
+            if (configured is not null || !int.TryParse(line[(separator + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) ||
+                count != -1 && count is < DefaultManualSlots or > MaximumManualSlots)
+                throw new InvalidDataException("Set Suikoden Fix [Misc] SaveSlots once to -1 for the game default or a number from 16 to 99.");
             configured = count;
         }
         int slots = Math.Max(DefaultManualSlots, configured ?? -1);
         return new(slots, configured is >= DefaultManualSlots
             ? $"Manual slots 1–{slots} (Suikoden Fix); Data0 is autosave."
             : "Manual slots 1–16 (game default); Data0 is autosave.");
+    }
+
+    // The launcher can still have unsaved changes while the editor is open.
+    // Only offer slots available both now and after applying those changes.
+    public static SaveSlotLayout ReadForRebuild(string folder, SettingsWorkspace? workspace, ProfilePlugins? plugins, bool stagePreset)
+    {
+        var saved = Read(folder);
+        if (saved.ManualSlots == DefaultManualSlots || workspace?.Campaign is not { Mode: PlayMode.Shuffle } campaign)
+            return saved;
+        string? root = SaveConversionScope.Installation(VanillaBindingPlan.ResolveConfigRoot(folder))?.FullName;
+        if (!campaign.Root.Equals(root, StringComparison.OrdinalIgnoreCase) &&
+            !campaign.PermanentDeathProfile().Root.Equals(root, StringComparison.OrdinalIgnoreCase)) return saved;
+
+        int pending = DefaultManualSlots;
+        if (plugins == null || plugins.UseFix)
+        {
+            // An absent Shuffle CFG leaves the existing Permanent Death CFG in place
+            // until the first Fix setting (including preset cheats) creates a file.
+            if (!stagePreset && workspace.Documents[SettingsCatalog.FixFile].Render().Length == 0 &&
+                !File.Exists(Path.Combine(campaign.Config, SettingsCatalog.FixFile))) return saved;
+            if (!int.TryParse(workspace.Get("fix.SaveSlots"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int slots) ||
+                slots != -1 && slots is < DefaultManualSlots or > MaximumManualSlots)
+                throw new InvalidDataException("Choose Game default or 16 to 99 save slots in the launcher.");
+            pending = Math.Max(DefaultManualSlots, slots);
+        }
+        return pending < saved.ManualSlots
+            ? new(pending, $"Use slots 1–{pending} with the pending launcher settings. Data0 is autosave.")
+            : saved;
     }
 
     internal static int ParseManualFile(string path)
@@ -79,7 +117,7 @@ public static class NativeSaveSlots
         return slot;
     }
 
-    internal static void ValidateOutput(string path, SaveSlotLayout layout)
+    public static void ValidateOutput(string path, SaveSlotLayout layout)
     {
         int slot = ParseManualFile(path);
         if (slot > layout.ManualSlots) throw new IOException($"Data{slot} is outside the configured manual slot range 1–{layout.ManualSlots}. Update Suikoden Fix's SaveSlots setting or choose a supported destination.");
@@ -88,13 +126,10 @@ public static class NativeSaveSlots
     public static int? FindUnsavedSlot(SaveSlotLayout layout, string saveFolder, string decodedOverrideFolder)
     {
         BindingJson.PlainPath(saveFolder, true); BindingJson.PlainPath(decodedOverrideFolder, false);
-        if (layout.ManualSlots < 1) throw new ArgumentOutOfRangeException(nameof(layout));
+        if (layout.ManualSlots is < DefaultManualSlots or > MaximumManualSlots) throw new ArgumentOutOfRangeException(nameof(layout));
         var written = new HashSet<int>();
         Scan(saveFolder, allowNative: true); Scan(decodedOverrideFolder, allowNative: false);
-        // The first gap is no greater than written.Count+1. This handles large
-        // configured counts without iterating over every possible slot number.
-        long last = Math.Min((long)layout.ManualSlots, (long)written.Count + 1);
-        for (long slot = 1; slot <= last; slot++) if (!written.Contains((int)slot)) return (int)slot;
+        for (int slot = 1; slot <= layout.ManualSlots; slot++) if (!written.Contains(slot)) return slot;
         return null;
 
         void Scan(string folder, bool allowNative)

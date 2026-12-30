@@ -27,7 +27,7 @@ internal static partial class Program
 
     private static void ReferenceLoadChecks()
     {
-        const string snapshot = "sod030-private-synthetic-load";
+        const string snapshot = "shuffle-reference-array-load";
         Gsd2Plugin.Seed = "f9f93352a2";
         Gsd2Plugin.Mode = "Shuffle";
         Gsd2Plugin.IncludeProtagonist = false;

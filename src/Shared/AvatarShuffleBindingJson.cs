@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace SuikodenRandomizer.Serialization;
 
-/// <summary>Strict net6-compatible metadata codec for a complete seeded combat-avatar campaign.</summary>
+/// <summary>Reads, writes and validates the avatar shuffle data tied to a save.</summary>
 public static class AvatarShuffleBindingJson
 {
     public const int MaximumPayloadBytes = 65536;

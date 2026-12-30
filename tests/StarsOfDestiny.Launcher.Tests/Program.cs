@@ -63,6 +63,51 @@ static string SavedReport(SettingsWorkspace world, string seed, int version,
 
 try
 {
+    Case("Disabled Shuffle, Permanent Death and legacy Nuzlocke cannot launch into campaign saves", () =>
+    {
+        void RequireBlocked(Action launch)
+        {
+            try { launch(); }
+            catch (InvalidOperationException error) when (error.Message.Contains("Enable Stars of Destiny")) { return; }
+            throw new InvalidOperationException("A disabled randomizer could open a campaign.");
+        }
+        foreach (int number in new[] { 1, 2 })
+        {
+            string game = NewGame();
+            var ordinary = new CampaignProfile(game, number, PlayMode.Shuffle);
+            var dedicated = ordinary.PermanentDeathProfile();
+            var workspace = SettingsWorkspace.LoadProfile(ordinary, () => false);
+            var plugins = new ProfilePlugins(ordinary);
+            workspace.SetBoolean("shared.enabled", false);
+            RequireBlocked(() => workspace.SaveForPlay(plugins));
+            workspace.SetBoolean($"s{number}.story.PermanentRosterLosses", true);
+            RequireBlocked(() => workspace.SaveForPlay(plugins));
+            Check(!Directory.Exists(dedicated.Root) && !File.Exists(Path.Combine(ordinary.Config, SettingsCatalog.SharedFile)),
+                "A blocked launch saved settings or created a new campaign.");
+            foreach (var profile in new[] { ordinary, dedicated, new CampaignProfile(game, number, PlayMode.Nuzlocke) })
+            {
+                profile.Initialize();
+                string shared = Path.Combine(profile.Config, SettingsCatalog.SharedFile);
+                File.WriteAllText(shared, "[General]\nEnabled = false\n");
+                string slot = Path.Combine(profile.Saves, "Data1");
+                File.WriteAllText(slot, profile.Id);
+                RequireBlocked(() => profile.Prepare(new ProfilePlugins(profile)));
+                Check(File.ReadAllText(slot) == profile.Id && !File.Exists(Path.Combine(profile.Root, "plugins.json")),
+                    "A blocked launch changed the profile.");
+            }
+            var staged = SettingsWorkspace.LoadProfile(ordinary, () => false);
+            staged.Set($"s{number}.seed", "Later");
+            staged.SaveForPlay(plugins, launch: false);
+            Check(!staged.GetBoolean("shared.enabled") && !staged.IsDirty, "Apply settings forced the randomizer on.");
+            staged.SetBoolean("shared.enabled", true);
+            Check(staged.SaveForPlay(plugins).Profile.Root == ordinary.Root, "Re-enabling Shuffle did not restore the launch path.");
+            var plain = new CampaignProfile(game, number, PlayMode.PluginsOnly);
+            var regular = SettingsWorkspace.LoadProfile(plain, () => false);
+            regular.SetBoolean("shared.enabled", false);
+            Check(regular.SaveForPlay(new ProfilePlugins(plain)).Profile.Saves == Path.Combine(game, "Save"),
+                "Plugins Only no longer uses regular saves.");
+        }
+    });
     Case("Save conversions respect mode, profile, Steam account and effective Fix slots", () => SaveConversionChecks.Run(NewGame()));
     foreach (int number in new[] { 1, 2 })
         Case($"S{number} rebuilds bind Shuffle presets and restore their full save bundles", () => RebuildPresetChecks.Run(NewGame(), number));
@@ -268,7 +313,7 @@ try
                     var input = ShuffleSpoilerSource.Read(workspace, path);
                     var matched = ShuffleSpoiler.Render(input, localGame);
                     Check(matched.Contains("Healing pond") && matched.Contains("Fire Wall [0/8]</td><td>Double-Edged Orb [32/82]") &&
-                        matched.Contains("Silver Hat [16/8]") && matched.Contains("ViktorCamp"), "SOD-027 spoiler diverged from the verified donor.");
+                        matched.Contains("Silver Hat [16/8]") && matched.Contains("Viktor’s camp"), "The Suikoden II spoiler doesn't match the expected locations and items from the game files.");
                 }
             }
         }
@@ -401,7 +446,7 @@ try
         old.Set("s1.mode", "FixedChosen");
         old.Set("s1.companions", "11,12,13,14,15");
         old.Set("s1.seed", "classic");
-        profile.StagePreset(old.ExportPreset());
+        profile.StagePreset(old.ExportConfiguration(), useSeed: true);
         profile.SetBoolean("s1.unites", true);
         Check(profile.Get("s1.seed") == "classic" && profile.Get("s1.mode") == "Shuffle"
             && !profile.ExportPreset().Contains("Companions") && !profile.ExportPreset().Contains(SettingsCatalog.AtbFile),
@@ -835,7 +880,7 @@ try
             loaded.Get("world.BossAdaptiveStatMax") == "42", "Difficulty preset did not restore the staged rules.");
     });
 
-    Case("SOD-023 Challenge keeps random weapon levels off and restores the prior choice outside Challenge", () =>
+    Case("Challenge disables random weapon levels and restores the previous setting when you leave it", () =>
     {
         const string weapon = "world.ShuffleRecruitWeaponLevels";
         var profile = new OpenWorldProfile(NewGame());
@@ -888,7 +933,7 @@ try
         Check(!world.ChallengeWeaponLock && world.GetBoolean(weapon), "A customized Near Vanilla campaign inherited Challenge's lock.");
     });
 
-    Case("SOD-025 Near Vanilla uses a separate preview and survives custom limits, export and reload", () =>
+    Case("Near Vanilla keeps its own preview through custom limits, export and reload", () =>
     {
         var profile = new OpenWorldProfile(NewGame());
         var world = SettingsWorkspace.LoadOpenWorld(profile, () => false);
@@ -919,7 +964,7 @@ try
             "Preset import lost the curve or manual edits.");
     });
 
-    Case("SOD-006 Seven Seals defaults to native XP and retains explicit campaign multipliers", () =>
+    Case("Seven Seals defaults to native XP and retains explicit campaign multipliers", () =>
     {
         const string xp = "world.ExperienceMultiplier";
         var profile = new OpenWorldProfile(NewGame());
@@ -944,7 +989,7 @@ try
         }
     });
 
-    Case("SOD-003 shuffled attackers keep their own STR and MAG in the Seven Seals preview", () =>
+    Case("Shuffled attackers keep their own STR and MAG in the Seven Seals preview", () =>
     {
         var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
         world.Set("s1.seed", "fe563cf1fd");
@@ -968,7 +1013,7 @@ try
         }
     });
 
-    Case("SOD-007 Seven Seals previews distinguish guardian rules, base stats, guard formations and staged XP", () =>
+    Case("Seven Seals previews distinguish guardian rules, base stats, guard formations and staged XP", () =>
     {
         var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
         world.Set("s1.seed", "TEO");
@@ -1014,7 +1059,7 @@ try
             "The earlier saved difficulty rules lost their level-normalized 100% roll.");
     });
 
-    Case("SOD-009 seed 32 shows Wooden Shield on a normal shelf and keeps the previous report separate", () =>
+    Case("Seed 32 shows Wooden Shield on a normal shelf and keeps the previous report separate", () =>
     {
         var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
         world.Set("s1.seed", "32");
@@ -1047,7 +1092,7 @@ try
             "Seed 32 must keep the old alternate-only stock for saves and offer the shield normally in new games.");
     });
 
-    Case("SOD-013 Seven Seals reports viable field invitations for local self-dependencies and cycles", () =>
+    Case("Seven Seals reports viable field invitations for local self-dependencies and cycles", () =>
     {
         var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(NewGame()), () => false);
         string Recruit(string report, int role) => report.Split("<section id=\"recruits\">")[1].Split("</section>")[0]
@@ -1243,7 +1288,7 @@ try
             schema = world.PresetSchema,
             configFiles = new Dictionary<string, string> { [SettingsCatalog.S1File] = "[OpenWorld]\nVaryEnemyAttacks = false\n" }
         });
-        world.StagePreset(oldPreset);
+        Reject(() => world.StagePreset(oldPreset));
         Check(!world.ExportPreset().Contains("VaryEnemyAttacks", StringComparison.OrdinalIgnoreCase) &&
             world.Documents[SettingsCatalog.S1File].Get("OpenWorld", "VaryEnemyAttacks", "") == "true",
             "Import changed or exposed a retired setting.");
@@ -1373,6 +1418,10 @@ try
             "An edit created a duplicate in an earlier section or changed a different key.");
     });
 
+    foreach (var (number, mode) in new[] { (1, PlayMode.Shuffle), (2, PlayMode.Shuffle), (1, PlayMode.OpenWorld) })
+        Case($"S{number} {mode} shares only selected settings and imports seeds by consent",
+            () => PresetSharingChecks.Run(NewGame(), number, mode));
+
     Case("Known preset keys are canonicalized and unknown keys retain their exact case", () =>
     {
         string game = NewGame();
@@ -1382,7 +1431,7 @@ try
             schema = "stars-of-destiny-settings-v1",
             configFiles = new System.Collections.Generic.Dictionary<string, string> { [SettingsCatalog.S1File] = text }
         });
-        workspace.StagePreset(Preset("[shuffle]\nseed=literal\n[Custom]\nX=1\nx=2"));
+        workspace.StagePreset(Preset("[shuffle]\nseed=literal\n[Custom]\nX=1\nx=2"), useSeed: true);
         var doc = workspace.Documents[SettingsCatalog.S1File];
         Check(workspace.Get("s1.seed") == "literal" && doc.Get("shuffle", "seed") == ""
             && doc.Get("Custom", "X") == "1" && doc.Get("Custom", "x") == "2", "Incorrect preset casing.");
@@ -1455,11 +1504,24 @@ try
     {
         string game = NewGame();
         var workspace = SettingsWorkspace.Load(game, () => false);
-        Check(workspace.Get("s1.seed") == "agilen-080" && !workspace.IsDirty, "Missing defaults changed state.");
+        Check(workspace.Get("s1.seed") == "stars-of-destiny" && workspace.Get("s2.seed") == "stars-of-destiny" &&
+            !workspace.IsDirty, "Missing seed settings did not use the packaged defaults.");
+        var world = SettingsWorkspace.LoadOpenWorld(new OpenWorldProfile(game), () => false);
+        Check(world.Get("s1.seed") == "stars-of-destiny" && !world.IsDirty, "Seven Seals used a different starting seed.");
         var saved = workspace.Save();
         Check(saved.ChangedFiles.Count == 0 && saved.BackupDirectory is null, "No-op save made a backup.");
         Check(Directory.GetFiles(Path.Combine(game, "BepInEx", "config"), "*", SearchOption.AllDirectories).Length == 0,
             "No-op save created a file.");
+    });
+
+    Case("Existing seeds survive the change to the starting seed", () =>
+    {
+        string game = NewGame();
+        foreach (string file in new[] { SettingsCatalog.S1File, SettingsCatalog.S2File })
+            File.WriteAllText(Config(game, file), "[Shuffle]\nSeed = agilen-080\n");
+        var workspace = SettingsWorkspace.Load(game, () => false);
+        Check(workspace.Get("s1.seed") == "agilen-080" && workspace.Get("s2.seed") == "agilen-080" &&
+            workspace.Save().ChangedFiles.Count == 0, "An explicit seed was treated as an empty setting.");
     });
 
     Case("Treasure apply resumes legacy pauses without changing new-campaign choices or saved policies", () =>
@@ -1804,11 +1866,7 @@ try
         workspace.Set("s1.joiningEquipment", "Donor");
         workspace.Set("s2.joiningEquipment", "MatchRole");
         workspace.Documents[SettingsCatalog.S1File].Set("Custom", "Unrelated", "preserved");
-        string preset = System.Text.Json.JsonSerializer.Serialize(new
-        {
-            schema = "stars-of-destiny-settings-v1",
-            configFiles = workspace.Documents.ToDictionary(pair => pair.Key, pair => pair.Value.Render())
-        });
+        string preset = workspace.ExportConfiguration();
         string target = NewGame();
         var imported = SettingsWorkspace.Load(target, () => false);
         imported.StagePreset(preset);
@@ -1839,13 +1897,13 @@ try
         var before = SettingsCatalog.FileNames.Select(name => workspace.Documents[name].Render()).ToArray();
         try
         {
-            workspace.StagePreset(Preset("[Preview]\nEnabled=false"));
+            workspace.StagePreset(Preset("[Preview]\nEnabled=false"), useSeed: true);
             throw new Exception("Preset would leave CTB enabled with the preview disabled.");
         }
         catch (InvalidDataException error) when (error.Message.Contains("CTB requires", StringComparison.Ordinal)) { }
         Check(SettingsCatalog.FileNames.Select(name => workspace.Documents[name].Render()).SequenceEqual(before),
             "Rejected preset lost a pending edit or partially imported an earlier file.");
-        workspace.StagePreset(Preset("[CTB]\rEnabled=true\rBreak=false"));
+        workspace.StagePreset(Preset("[CTB]\rEnabled=true\rBreak=false"), useSeed: true);
         Check(workspace.Get("s1.seed") == "preset-edit" && workspace.GetBoolean("atb.Enabled")
             && workspace.GetBoolean("ctb.Enabled") && !workspace.GetBoolean("ctb.Break"),
             "Partial import lost an inherited setting or missed an imported value.");

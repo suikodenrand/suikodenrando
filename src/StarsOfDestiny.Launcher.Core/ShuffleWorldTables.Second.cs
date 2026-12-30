@@ -53,7 +53,7 @@ internal static partial class ShuffleWorldTables
                 bool qualified = normal || boss &&
                     Gsd2EncounterPlan.StoryBossCallbacks(bank.Id, rules.StoryProfiles).Start != 0 &&
                     Gsd2EncounterPlan.StoryBossCallbacks(incoming.Id, rules.StoryProfiles).Start != 0;
-                bool vary = rules.UsesProfileStats ? qualified && (boss && rules.ScalesEndgameBosses || rules.WiderStats || rules.Difficulty != SevenSealsDifficulty.Original)
+                bool vary = rules.UsesProfileStats ? qualified && ProfileChangesStats(rules, boss)
                     : regular ? rules.ShuffleEnemyStats && normal
                     : rules.ShuffleBossStats && (rules.BossDifficulty is null ? Gsd2EncounterPlan.IsStatBoss(bank.Id) : qualified);
                 var before = local.Members.Select(code => Name(bank.Monster(code)) + " ×" + Number(original.Codes.Count(c => c == code)));

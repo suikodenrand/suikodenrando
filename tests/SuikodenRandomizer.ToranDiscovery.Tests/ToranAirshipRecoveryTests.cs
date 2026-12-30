@@ -156,7 +156,7 @@ internal static class ToranAirshipRecoveryTests
                     }
         }
         finally { folder.Delete(true); }
-        Console.WriteLine("SOD-011 passed Futch return, island aliases, older stranded records, failed transfers and south-gate reboarding.");
+        Console.WriteLine("Airship recovery checks passed for the return with Futch, island aliases, older stranded saves, failed transfers and reboarding at the south gate.");
     }
 
     private static int Index(int x, int y) => (y + 9) * 160 + x + 15;
@@ -241,6 +241,6 @@ internal static class ToranAirshipRecoveryTests
             field.f_work.map_info = new([new() { villageZX = (ushort)(x + 5), villageZY = (ushort)(y + 1) }]);
             Check(!Board(), "Boarded on a newly active entrance.");
         }
-        Console.WriteLine($"SOD-012 passed {candidates} chart overlaps with {approaches} reachable approaches ({continuous} continuous landings), redirects and controls.");
+        Console.WriteLine($"Airship landing checks passed for {candidates} chart overlaps with {approaches} reachable approaches ({continuous} continuous landings), redirects and controls.");
     }
 }

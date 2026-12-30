@@ -52,7 +52,7 @@ public sealed partial class Plugin : BasePlugin
             var assignment = bridge?.GetMethod("ScreenActor", flags);
             if (get is null || enable is null || session is null || cast is null || screen is null || assignment is null)
             {
-                Log.LogWarning("Shuffle Animations 0.4 needs the matching private host. Keeping the current graphics.");
+                Log.LogWarning("Update Shuffle Animations and Stars of Destiny together. The game will keep its current graphics.");
                 return;
             }
             _current = get.CreateDelegate<ReadLead>();

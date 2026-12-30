@@ -23,6 +23,8 @@ var directory = Directory.CreateTempSubdirectory("suikoden-open-party-").FullNam
 ToranCampaign.BindingDirectory = directory;
 try
 {
+    CampaignRecordChecks.CheckProfiles(directory);
+    AvatarBindingChecks.Run();
     DialogueChecks.Run(directory);
     StoryRuneChecks.Run(directory);
     PayoutChecks.Run();

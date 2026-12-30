@@ -21,7 +21,7 @@ internal static partial class Program
                 SecondRecovery(count);
             }
             Check(rolls == OldSrcBase.Rolls, "Elite recovery consumed native RNG.");
-            Console.WriteLine("SOD-035 passed passive recovery in both Shuffle games and Seven Seals, mixed formations, KO, retries, queue and ownership controls.");
+            Console.WriteLine("Passive recovery passed in Shuffle for both games and in Seven Seals, including mixed formations, KOs, retries, queue and ownership checks.");
         }
         finally
         {

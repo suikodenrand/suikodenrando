@@ -13,6 +13,7 @@ namespace SuikodenRandomizer.Core.Suikoden2;
 public sealed class Gsd2AvatarProfile
 {
     public const int CurrentVersion = 1;
+    public const string DefaultSeed = "stars-of-destiny";
     public const int MaximumSeedLength = 128;
     public const string CurrentProfileId = "gsd2-combat-avatar-shuffle-v1";
     public const string IncludeProtagonistProfileId = "gsd2-combat-avatar-shuffle-with-protagonist-v1";

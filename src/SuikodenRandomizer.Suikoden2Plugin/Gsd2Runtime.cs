@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using SuikodenRandomizer.Core.Discovery;
 using SuikodenRandomizer.Core.Suikoden2;
 
 namespace SuikodenRandomizer.Suikoden2Plugin;
@@ -730,8 +731,9 @@ internal sealed partial class Gsd2Runtime
     {
         string identity = Hash(json);
         string path = BindingPath(identity);
-        if (!File.Exists(path)) { RequireNoOrphanedStoryRules(identity); return null; }
-        var binding = ReadBinding(path);
+        using var stream = CampaignBindingFiles.OpenReadIfPresent(path);
+        if (stream is null) { RequireNoOrphanedStoryRules(identity); return null; }
+        var binding = ReadBinding(stream);
         ValidateStoryEquipment(binding);
         if (binding.Schema != 1 || binding.Game != "GSD2" || binding.SaveIdentity != identity || binding.Build != global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256 || !binding.Initialized)
             throw new InvalidDataException("Suikoden II campaign identity/build does not match this save.");
@@ -746,9 +748,8 @@ internal sealed partial class Gsd2Runtime
         return (binding, profile);
     }
 
-    private static Gsd2CampaignBinding ReadBinding(string path)
+    private static Gsd2CampaignBinding ReadBinding(Stream stream)
     {
-        using var stream = File.OpenRead(path);
         if (stream.Length > 4 * 1024 * 1024) throw new InvalidDataException("Suikoden II binding is too large.");
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         using var document = JsonDocument.Parse(reader.ReadToEnd());
@@ -766,7 +767,8 @@ internal sealed partial class Gsd2Runtime
 
     private static void RequireMatchingBinding(string path, string expected)
     {
-        if (BindingJson(ReadBinding(path)) != expected)
+        using var stream = File.OpenRead(path);
+        if (BindingJson(ReadBinding(stream)) != expected)
             throw new InvalidDataException("This native Suikoden II snapshot already belongs to a different campaign or policy state.");
     }
 

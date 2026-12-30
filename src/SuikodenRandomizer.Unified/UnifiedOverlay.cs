@@ -118,7 +118,7 @@ public sealed class UnifiedOverlay : MonoBehaviour
         _style ??= new GUIStyle { fontSize = 16, wordWrap = true, richText = false };
         _style.normal.textColor = Color.white;
         _style.padding.left = _style.padding.right = _style.padding.top = _style.padding.bottom = 0;
-        string hint = state.Faulted ? "Attention required" : mode == PanelView.Full ? "F6: Compact" : "F6: Hide";
+        string hint = state.Faulted ? "Randomizer error" : mode == PanelView.Full ? "F6: Compact" : "F6: Hide";
         string heading = "Stars of Destiny " + UnifiedPlugin.Version + " | " + state.DisplayName + " | " + hint;
 #if SOD_PLAYTEST
         heading += " | Private playtest P1";
@@ -130,7 +130,7 @@ public sealed class UnifiedOverlay : MonoBehaviour
             if (detailStart >= 0) body = body.Substring(0, detailStart);
         }
         else if (!state.Faulted)
-            body += "\n" + DialogueNative.Status(state.Game);
+            body += "\n" + DialogueNative.Status();
 
         const float margin = 14, padding = 12, gap = 6;
         float width = Math.Min(850, Screen.width - 2 * margin);

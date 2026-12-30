@@ -436,7 +436,7 @@ internal static class ToranAutomaticRecruitTests
             Check(run.Runtime.Error is null && shop[2].x == 30 && shop[2].y == 28 &&
                 shop[2].eventCom is [11, 1, 4, 0, 4, 2, 12, 67, 3, 3, 253, 253], $"Missing replacement smith on {seed}.");
         }
-        Console.WriteLine("SOD-013 / SOD-019 passed Garan timing and the two early smith routes in original rooms.");
+        Console.WriteLine("Recruitment checks passed for Garan timing and both early smith routes in the original rooms.");
     }
 
     internal static void CheckOriginalRooms(Dictionary<(string, int), EVENT_VL> rooms)

@@ -116,6 +116,10 @@ class DistributionRevisionChecks(unittest.TestCase):
                 self.assertEqual(manifest['shuffleAnimations'], '0.4.2')
                 self.assertIs(manifest['freshDefaults']['shuffleAnimations'], True)
                 self.assertIn(b'Shuffle Animations 0.4.2', archive.read('StarsOfDestiny Manual/Build information.txt'))
+                for guide in sorted((release.HERE / 'docs/manual').glob('*.txt')):
+                    with self.subTest(guide=guide.name):
+                        prefix = '' if guide.name in ('START HERE.txt', 'REQUIREMENTS.txt') else 'StarsOfDestiny Manual/'
+                        self.assertEqual(guide.read_bytes(), archive.read(prefix + guide.name))
                 verification = json.loads(archive.read('StarsOfDestiny Manual/Verification.json'))
                 for document in (manifest, verification):
                     self.assertEqual('1.1.0', document['packageVersion'])
@@ -152,10 +156,12 @@ class DistributionRevisionChecks(unittest.TestCase):
             self.assertEqual('1.1.0', manifest['launcherVersion'])
             notes = (release.REPO / f'docs/release-{release.VERSION}.md').read_bytes()
             self.assertEqual(notes, (Path(result['stage']) / 'Game Files/StarsOfDestiny Setup/Release notes.md').read_bytes())
-            relative = 'Game Files/StarsOfDestiny Setup/Build information.txt'
-            self.assertIn(relative, {entry['path'] for entry in manifest['files']})
-            self.assertEqual((release.HERE / 'docs/setup/Build information.txt').read_bytes(),
-                             (Path(result['stage']) / relative).read_bytes())
+            staged_paths = {entry['path'] for entry in manifest['files']}
+            for guide in sorted((release.HERE / 'docs/setup').glob('*.txt')):
+                with self.subTest(guide=guide.name):
+                    relative = 'Game Files/StarsOfDestiny Setup/' + guide.name
+                    self.assertIn(relative, staged_paths)
+                    self.assertEqual(guide.read_bytes(), (Path(result['stage']) / relative).read_bytes())
 
 
 if __name__ == '__main__':

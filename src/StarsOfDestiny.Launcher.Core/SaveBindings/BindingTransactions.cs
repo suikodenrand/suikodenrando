@@ -43,6 +43,16 @@ public static class BindingTransactions
     {
         Func<bool> running = gameRunning ?? IsGameRunning;
         RequireStopped(running);
+        try { return RestoreBackup(backupManifestPath, running); }
+        catch (Exception error) when (error is InvalidDataException or JsonException or FormatException)
+        {
+            BindingErrors.Explain(error, "The editor couldn’t verify this backup. Choose backup-manifest.json from the original backup folder. Keep the other files with it.");
+            throw;
+        }
+    }
+
+    private static ApplyResult RestoreBackup(string backupManifestPath, Func<bool> running)
+    {
         string path = Path.GetFullPath(backupManifestPath);
         byte[] manifestBytes = BindingJson.Read(path, 131072);
         var root = BindingJson.Parse(manifestBytes, 131072); // Reject duplicate/aliased fields before POCO deserialization.
@@ -91,7 +101,9 @@ public static class BindingTransactions
             string target = Path.GetFullPath(missing);
             if (!allowed.Contains(target) || !seen.Add(target)) throw new InvalidDataException("Backup absence records include an unrelated or repeated target.");
             BindingJson.PlainPath(target, false);
-            if (File.Exists(target) || Directory.Exists(target)) throw new IOException("A previously absent sidecar path now exists. Restore will not delete or overwrite it.");
+            if (File.Exists(target) || Directory.Exists(target))
+                throw BindingErrors.Explain(new IOException("A previously absent sidecar path now exists. Restore will not delete or overwrite it."),
+                    "A new file or folder appeared in this campaign after the backup. Restore stopped to protect it. Keep it in place and choose a backup that matches your current files.");
         }
         // The manifest must account for every recognized companion, including
         // absent companions, so an omitted sidecar cannot escape the guard.

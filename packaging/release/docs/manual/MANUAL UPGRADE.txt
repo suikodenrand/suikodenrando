@@ -1,109 +1,94 @@
 STARS OF DESTINY 1.1.0 - MOD-ONLY MANUAL UPGRADE
 
-Read this before copying into any game folder with existing mods or saves.
-This ZIP does not run conflict checks, back up replaced files or merge CFGs.
-BepInEx is an external prerequisite; see REQUIREMENTS.txt at the game root.
+If you installed with Setup, run the new Setup and choose Repair. If you
+installed separate plugins through Nexus, update those through Nexus and use
+the matching standalone launcher.
 
-Keep using the same distribution. If you installed through Setup, use the
-new Setup and choose Repair. If you use Nexus plugins, update those through
-Nexus and use the matching standalone launcher.
+Use these steps for a Mod-Only ZIP. It won't check for conflicts, make
+backups or merge your settings.
 
-1. Close the game and launcher. Keep a paired copy of Save and BepInEx/config
-   outside the game directory. Back up the current randomizer, launcher,
-   other mod files that will be replaced, and your current loader/runtime
-   if you plan to change it. Record files newly added by this upgrade.
-2. Extract this mod ZIP into a temporary folder outside the game directory.
-   Review the package's file list. Copy only individual packaged CFG files
-   that do not already exist into the game's BepInEx/config; keep every
-   existing CFG and campaign sidecar. Then remove BepInEx/config from the
-   EXTRACTED NEW MOD PACKAGE in that temporary folder before the bulk copy.
-   Do not remove the game's config folder. This lets you replace current
-   mod binaries without overwriting old configs. Apply desired new options
-   through the launcher after the upgrade.
-3. Check the external prerequisite. If matching BepInEx 6 IL2CPP Windows x64
-   build 697 is already working, keep it. This mod ZIP does not replace its
-   core, loader runtime or Doorstop files. If BepInEx is absent, install the
-   external package from REQUIREMENTS.txt first. If an older/different
-   loader is present, keep a complete backup and establish compatibility
-   before changing it. Do not mix different BepInEx/core, dotnet runtimes
-   or winhttp.dll versions. Seek help if another mod needs a different loader.
-4. Keep exactly the four current combined randomizer DLLs in
-   BepInEx/plugins/SuikodenRandomizer:
+1. Close the game and editors. Use Profile folder in the launcher to find
+   each profile. Close the launcher and copy each whole profile outside the
+   game directory. Keep Save and BepInEx/config together. Back up your
+   current plugins, launcher, settings, package manifest and any other files
+   you'll replace. Keep a list of the files you're adding so you can undo
+   the update.
+2. Extract the new ZIP into a temporary folder outside the game folder. Open
+   BepInEx/config in that temporary copy. Copy only missing settings files
+   into the game's BepInEx/config. Keep all existing files. Move the
+   temporary copy's BepInEx/config folder out of the way before step 5.
+   Leave the game's config folder where it is.
+3. Keep BepInEx 6 Unity IL2CPP Windows x64 build 697 if it's already
+   working. If it's missing, install it separately using REQUIREMENTS.txt.
+   If you have a different loader, back up all its files together and check
+   whether your other mods need it before changing anything. Never mix
+   BepInEx/core, dotnet and winhttp.dll from different versions.
+4. Check the plugins before you copy the new files. When you're done, the
+   BepInEx/plugins/SuikodenRandomizer folder should have these four DLLs.
+
      SuikodenRandomizer.dll
      SuikodenRandomizer.Core.dll
      SuikodenRandomizer.Suikoden2.Core.dll
      SuikodenRandomizer.Shared.dll
-   Keep one copy of the included BepInEx/plugins/ShuffleAnimations.dll
-   directly in plugins. Back up any earlier copy and replace it with
-   the bundled version. Move renamed or nested copies outside plugins.
-   To disable it, use the launcher's Plugins page in Shuffle.
-   Back up and remove the old standalone file, if present:
-   BepInEx/plugins/SuikodenRandomizer/SuikodenRandomizer.Suikoden2.dll
-   Back up and move other duplicate or renamed randomizer copies outside
-   the entire BepInEx/plugins tree. Renaming a folder inside plugins does
-   not disable its DLLs. Keep only one Suikoden_Fix.dll.
-   An old Fix build containing an embedded randomizer also conflicts. Keep
-   unrelated mods; seek help if you cannot identify a possible conflict.
-5. Copy the current mod plugins, launcher EXE and other files from
-   the extracted MOD PACKAGE into the game folder. Replace package-owned
-   files as intended, while keeping existing BepInEx/config files from step 2.
-   Include the StarsOfDestiny Manual support folder. The official launcher's
-   update check needs the matching update-install.json receipt. Put the
-   new launcher EXE beside the game EXE. Keep the old manifest
-   before copying. You can move old launcher runtime files and language
-   DLLs to your backup when their paths and SHA-256 hashes match that
-   manifest or your verified copy of the previous ZIP. Keep the existing
-   launcher-preferences.json, supporting tools and any files you cannot
-   verify. Re-create any custom shortcut that points to the old launcher.
-   This mod copy must not remove or overwrite the separately installed
-   BepInEx/core, root dotnet, winhttp.dll or Doorstop configuration/version.
-6. Keep existing settings, profile folders and saves together. The launcher
-   preserves older profiles and uses standard turn-based battles.
-7. Open the updated launcher with the game closed and review settings before
-   launch. New-campaign choices do not rewrite an existing campaign's seed,
-   mapping, weapon or joining-inventory policy. Existing settings may retain their old values;
-   choose Riou's weapon level +/-3 for new S2 campaigns if desired.
 
-CHEST SETTINGS
-The new-campaign "Shuffle treasure chests" checkbox is in Randomization.
-Existing saves retain their chest policy. Applying settings clears the
-legacy S1 Treasure/Enabled=false pause so saved shuffles resume. An unchecked
-box keeps original rewards for new campaigns.
+   Move the old SuikodenRandomizer.Suikoden2.dll and any duplicates to your
+   backup outside BepInEx/plugins. BepInEx still loads files in renamed
+   folders. Keep one Suikoden_Fix.dll. An older version of Suikoden Fix
+   with a built-in randomizer can also conflict. Leave unrelated mods alone.
 
-JOINING INVENTORY UPGRADE
-JoiningEquipment=MatchRole is the fresh default for new campaigns in all
-three modes and both games. It uses the original role's full starting
-inventory and comparable wearable gear. Donor retains replacement inventory.
-Existing campaigns without saved equipment metadata retain Donor behavior;
-this upgrade does not reset or retrofit their inventory. Keep all campaign
-sidecars with the matching saves. The joining-weapon policy stays separate.
+   The new ZIP includes BepInEx/plugins/ShuffleAnimations.dll. Back up the
+   old copy before replacing it. Move any duplicate copies outside plugins.
+   To turn off Shuffle Animations, open Plugins in Shuffle.
 
-PREVIOUS FULL-PACKAGE OR INSTALLER USERS
-Keep your working matching BepInEx files. This ZIP does not remove BepInEx
-from an existing game folder; it only stops redistributing those files.
-Do not delete dobby.dll or .doorstop_version from your installed loader to
-imitate the mod ZIP's contents: the external prerequisite retains its own files.
-Keep existing SRR-Backups and StarsOfDestiny Setup recovery files. A manual
-copy does not create a FullPreview transaction and is not covered by an old
-Restore.cmd transaction. To undo the manual upgrade, restore your manual
-backup first before considering an earlier installer transaction.
+5. Copy the files from the temporary folder into the game folder. Keep the
+   settings from step 2. Copy the whole StarsOfDestiny Manual folder. The
+   launcher uses the update-install.json file inside it to check for updates.
+   Put StarsOfDestiny.Launcher.exe next to the game EXE. Leave BepInEx/core,
+   dotnet, winhttp.dll and the Doorstop files alone.
 
-UNCHANGED SAVE RULES
-Keep Save and BepInEx/config paired when restoring a campaign. Never delete
-binding sidecars to force a new seed, weapon or inventory policy onto an old save.
-Starting New Game may replace the autosave. Manual mod rollback does not
-rewind gameplay progress or undo settings changed since your backup.
+   You can move old launcher runtime and language files to your backup if
+   their paths and SHA-256 hashes match the previous package manifest or
+   verified ZIP. Keep launcher-preferences.json, other tools and any files
+   you can't identify. Update any shortcut that opens the old launcher.
+
+6. With the game closed, open StarsOfDestiny.Launcher.exe next to the game
+   EXE. Check your game, mode and settings before launching. Upgrading keeps
+   your previous choices. Choose Apply settings to save any changes.
+
+WHAT HAPPENS TO MY CURRENT RUN?
+Your save keeps its seed, cast, chest rewards, recruit items and weapon
+upgrades. Keep the whole profile together. Deleting its campaign files can
+make the save unusable. Back up your current progress before starting a new
+game or going back to an older release. New Game can replace your autosave.
+
+If you last played before joining equipment was added in 0.14.4, recruits in
+that campaign still bring their own items. New Shuffle campaigns use the
+original role's starting inventory by default. You can change this under
+Characters. Joining weapon level is a separate choice. See Features and
+defaults.txt for both options.
+
+Shuffle treasure chests starts off for a new campaign. Applying settings
+also resumes an existing Suikoden I chest shuffle if an older version had
+paused it.
+
+IF YOU PREVIOUSLY USED SETUP
+Keep the installed loader, including dobby.dll and .doorstop_version. Keep
+SRR-Backups and StarsOfDestiny Setup. Restore.cmd can undo an earlier Setup
+installation, but it can't undo files you copied yourself afterward. Undo
+the manual copy from your own backup first.
 
 MANUAL UNDO AND REMOVAL
-Restore exact overwritten mod files from your backup. Use your added-file
-record and this MOD PACKAGE's file list to remove newly introduced mod files.
-Back up configurations or other files changed since installation before
-removing or replacing them. If an original file existed before copying this
-ZIP, restore its backup instead of simply deleting it.
+Close the game, launcher and editors. Back up anything you've changed since
+installation, including your profiles. Use the file list you kept and
+StarsOfDestiny Manual/payload-manifest.json to identify what you added.
+Remove only those new files. For anything you replaced, put the previous
+copy back from your backup.
 
-This package's undo does not uninstall external BepInEx. Leave its core,
-root dotnet runtime, winhttp.dll, .doorstop_version and doorstop_config.ini
-in place. Other mods may require them. Do not delete the entire BepInEx
-folder; it can contain shared loader files, other mods and campaign data.
-If you separately changed BepInEx itself, restore that loader/runtime only
-from its own complete matching backup. Ask for help if ownership is unclear.
+This won't rewind your gameplay or later settings changes. If you need to
+restore a campaign, restore its matching Save and BepInEx/config together.
+
+Leave BepInEx/core, dotnet, winhttp.dll, .doorstop_version and
+doorstop_config.ini in place. Other mods may need them. Never delete the
+entire BepInEx folder. If you changed the loader too, restore it from its
+own complete backup. If you aren't sure which files belong to which mod,
+stop and ask before removing anything.

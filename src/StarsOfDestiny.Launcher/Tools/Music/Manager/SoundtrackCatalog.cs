@@ -72,9 +72,9 @@ internal static class SoundtrackCatalog
         var row = Find(entry);
         if (!string.IsNullOrWhiteSpace(row?.ConfirmedUsage)) return row.ConfirmedUsage;
         var original = MusicDescriptions.Find(entry.Game, entry.Bank);
-        if (row?.SoundtrackEntryKind == "Exact audio alias") return original?.Usage ?? "Alternate bank with identical audio";
+        if (row?.SoundtrackEntryKind == "Exact audio alias" && !string.IsNullOrWhiteSpace(original?.Usage)) return original.Usage;
         if (!string.IsNullOrWhiteSpace(row?.SoundtrackUsage)) return row.SoundtrackUsage;
-        return original?.Usage ?? "Outside the matched soundtrack listing";
+        return string.IsNullOrWhiteSpace(original?.Usage) ? "Location unknown" : original.Usage;
     }
 
     internal static bool Matches(MusicCatalogEntry entry, string query)
@@ -112,15 +112,12 @@ internal static class SoundtrackCatalog
             lines.Add($"Soundtrack: Disc {row.SoundtrackDisc}, track {row.SoundtrackTrack:00} (#{order:000})");
             lines.Add(row.SoundtrackDisplayTitle ?? row.SoundtrackTitle);
             if (!string.IsNullOrWhiteSpace(row.SoundtrackChapter)) lines.Add(row.SoundtrackChapter);
-            if (row.SoundtrackEntryKind == "Exact audio alias") lines.Add("Alternate bank: identical recording; scene/cue use can differ.");
+            if (row.SoundtrackEntryKind == "Exact audio alias") lines.Add("Another track uses this same recording.");
         }
         else if (row.SoundtrackRelatedGlobalOrder is int related)
-            lines.Add($"Reviewed variant, grouped with soundtrack #{related:000}; not a separate soundtrack entry.");
-        else lines.Add("Extra / unmatched: no confirmed position in the supplied main soundtrack.");
-        if (row.Reviewed) lines.Add(row.ReviewUncertain ? "Reviewed by you; title, location or notes still contain uncertainty." : "Identification reviewed by you.");
-        if (!string.IsNullOrWhiteSpace(row.ConfirmedTitle)) lines.Add("Your title: " + row.ConfirmedTitle);
-        if (!string.IsNullOrWhiteSpace(row.ConfirmedUsage)) lines.Add("Your location / use: " + row.ConfirmedUsage);
-        if (!string.IsNullOrWhiteSpace(row.ReviewNotes)) lines.Add("Review notes: " + row.ReviewNotes);
+            lines.Add($"Grouped with track #{related:000} on the soundtrack.");
+        else lines.Add("No soundtrack number listed.");
+        if (!string.IsNullOrWhiteSpace(row.ReviewNotes)) lines.Add(row.ReviewNotes);
         return string.Join("\n", lines) + "\n\n";
     }
 

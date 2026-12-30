@@ -44,7 +44,7 @@ internal static class DialogueNative
         try
         {
             _enabled = config.Bind("Dialogue", "ReplaceCharacterMentions", true,
-                "Test feature: use the active campaign's replacement names in supported English dialogue and backlog. Unknown or ambiguous messages keep their original text.");
+                "Use the active campaign's replacement names in supported English dialogue and backlog. Unknown or ambiguous messages keep their original text.");
             var plans = new List<DialogueRewritePlan>();
             var aliases = new List<DialogueMessageAlias>();
             LoadCatalog("GSD2", plans, aliases);
@@ -52,9 +52,9 @@ internal static class DialogueNative
             _gate = new DialogueRewriteGate(new DialogueRewriteCatalog(plans, aliases));
             UnifiedPlugin.ApplyPatches(harmony, new[] { typeof(DialogueRawTextPatch) }.Concat(DialogueS2.PatchTypes).Concat(DialogueS1.PatchTypes));
             _installed = true;
-            UnifiedPlugin.HostLog.LogInfo("[DIALOGUE] English name replacement test feature ready; "
+            UnifiedPlugin.HostLog.LogInfo("[DIALOGUE] English name replacement ready. "
                 + plans.Count(p => p.Key.Game == "GSD2") + " S2 plans and "
-                + plans.Count(p => p.Key.Game == "GSD1") + " S1 plans; " + aliases.Count
+                + plans.Count(p => p.Key.Game == "GSD1") + " S1 plans, " + aliases.Count
                 + " one-hop aliases. Enabled=" + _enabled.Value + ". Only admitted dialogue scopes can change returned text.");
         }
         catch (Exception error)
@@ -117,22 +117,25 @@ internal static class DialogueNative
         catch (Exception error) { result = original; WarnOnce("lookup", error); }
     }
 
-    internal static string Status(ActiveGame game)
+    internal static string Status()
     {
-        if (!_installed) return "Dialogue names: unavailable" + (_failure is null ? "." : " (" + _failure + ").");
-        if (!Enabled) return "Dialogue names: off.";
-        string eligibility;
+        if (!_installed) return "Shuffled names in dialogue: unavailable.";
+        if (!Enabled) return "Shuffled names in dialogue: off.";
         try
         {
-            eligibility = global::TextMasterData.CurrentLanguage == global::TextMasterData.Lang.English
-                ? "eligible for supported English dialogue"
-                : "inactive in the current language";
+            return global::TextMasterData.CurrentLanguage == global::TextMasterData.Lang.English
+                ? "Shuffled names in dialogue: on for supported English lines."
+                : "Shuffled names in dialogue: English only.";
         }
-        catch { eligibility = "enabled, current language unavailable"; }
-        long changed = game == ActiveGame.Gsd2 ? Interlocked.Read(ref _s2Changed) : Interlocked.Read(ref _s1Changed);
-        return "Dialogue names: " + eligibility + ". Rewritten lookups this session: " + changed + ".";
+        catch { return "Shuffled names in dialogue: waiting for the game language."; }
     }
-    internal static void TraceStatus(ActiveGame game) => UnifiedPlugin.HostLog.LogInfo("[DIALOGUE] " + game + " " + Status(game));
+
+    internal static void TraceStatus(ActiveGame game)
+    {
+        long changed = game == ActiveGame.Gsd2 ? Interlocked.Read(ref _s2Changed) : Interlocked.Read(ref _s1Changed);
+        UnifiedPlugin.HostLog.LogInfo("[DIALOGUE] " + game + " " + Status()
+            + " Rewritten lookups this session: " + changed + "." + (_failure is null ? "" : " " + _failure));
+    }
 
     private static void WarnOnce(string stage, Exception error)
     {

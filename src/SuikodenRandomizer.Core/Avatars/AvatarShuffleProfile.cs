@@ -12,6 +12,7 @@ namespace SuikodenRandomizer.Core.Avatars;
 public sealed class AvatarShuffleProfile
 {
     public const int CurrentVersion = 1;
+    public const string DefaultSeed = "stars-of-destiny";
     public const string CurrentProfileId = "combat-avatar-shuffle-v1";
     public const string IncludeTirProfileId = "combat-avatar-shuffle-with-tir-v1";
     public const string ToranDiscoveryProfileId = "toran-shipwright-shuffle-v1";

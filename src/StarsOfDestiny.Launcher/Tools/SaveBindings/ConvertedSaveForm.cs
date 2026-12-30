@@ -13,12 +13,12 @@ using StarsOfDestiny.Launcher.Core;
 
 namespace SaveBindingEditor.App;
 
-/// <summary>Reviews donor progression and creates a separate native test save.</summary>
+/// <summary>Previews the new party and writes a copy to a different save slot.</summary>
 internal sealed partial class ConvertedSaveForm : Form
 {
     private readonly TextBox _source = new() { Dock = DockStyle.Fill, ReadOnly = true };
     private readonly TextBox _destination = new() { Dock = DockStyle.Fill };
-    private readonly TextBox _seed = new() { Dock = DockStyle.Fill, MaxLength = 128, Text = "rebuild-test-" + Guid.NewGuid().ToString("N")[..8] };
+    private readonly TextBox _seed = new() { Dock = DockStyle.Fill, MaxLength = 128, Text = "shuffle-" + Guid.NewGuid().ToString("N")[..8] };
     private readonly TextBox _output = new() { Dock = DockStyle.Fill };
     private readonly TextBox _summary = new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, BorderStyle = BorderStyle.None, BackColor = SystemColors.Control };
     private readonly DataGridView _map = new()
@@ -61,13 +61,17 @@ internal sealed partial class ConvertedSaveForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly string _backupRoot;
     private readonly Func<bool> _gameRunning;
+    private readonly Action<Exception> _showErrorMessage;
     private readonly string? _initialSeed;
     private NativeSaveDocument? _save;
     private ConvertedSavePlan? _plan;
     private bool _loading;
     private bool _allSlotsOccupied;
     private SaveSlotLayout? _saveSlots;
+    private readonly SettingsWorkspace? _workspace;
+    private readonly ProfilePlugins? _plugins;
     private string? _slotLayoutError;
+    private string? _lastError;
     private string? _requiredSourceIdentity;
 
     internal ApplyResult? Result { get; private set; }
@@ -82,10 +86,13 @@ internal sealed partial class ConvertedSaveForm : Form
         : this(gameFolder, backupRoot, gameRunning, initialSeed, null, null) { }
 
     internal ConvertedSaveForm(string? gameFolder, string backupRoot, Func<bool>? gameRunning, string? initialSeed,
-        SettingsWorkspace? workspace, bool? requiredPool)
+        SettingsWorkspace? workspace, bool? requiredPool, ProfilePlugins? plugins = null)
     {
+        _workspace = workspace;
+        _plugins = plugins;
         _backupRoot = backupRoot;
         _gameRunning = gameRunning ?? BindingTransactions.IsGameRunning;
+        _showErrorMessage = error => MainForm.ShowBindingError(this, "Import / rebuild save", error);
         _initialSeed = initialSeed;
         if (initialSeed is not null) _seed.Text = initialSeed;
         _requiredPool = requiredPool;
@@ -209,8 +216,8 @@ internal sealed partial class ConvertedSaveForm : Form
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Choose a native save to rebuild",
-            Filter = "Native PC saves (Data*)|Data*|Decoded native save JSON (*.json)|*.json|All files (*.*)|*.*"
+            Title = "Choose a save to rebuild",
+            Filter = "PC saves (Data*)|Data*|Decoded save JSON (*.json)|*.json|All files (*.*)|*.*"
         };
         string? installation = _preset?.PermanentDeath == true ? _profile?.Root : InstallationFolder(_destination.Text);
         if (installation is not null && Directory.Exists(Path.Combine(installation, "Save")))
@@ -231,8 +238,8 @@ internal sealed partial class ConvertedSaveForm : Form
     {
         using var dialog = new SaveFileDialog
         {
-            Title = _replaceExisting.Checked ? "Choose a destination save to back up and replace" : "Name a native save file for an unsaved slot",
-            Filter = "Native PC save (Data*)|Data*|All files (*.*)|*.*",
+            Title = _replaceExisting.Checked ? "Choose a destination save to back up and replace" : "Choose a Data file for an empty slot",
+            Filter = "PC save (Data*)|Data*|All files (*.*)|*.*",
             AddExtension = false,
             OverwritePrompt = false,
             FileName = "Data1"
@@ -254,7 +261,7 @@ internal sealed partial class ConvertedSaveForm : Form
     {
         if (_save is not null && Path.GetFullPath(path).Equals(_save.Path, StringComparison.OrdinalIgnoreCase))
             throw new IOException("The source save is protected. Choose a different destination slot.");
-        if (Directory.Exists(path)) throw new IOException("The destination is a directory. Choose a native Data file.");
+        if (Directory.Exists(path)) throw new IOException("You selected a folder. Choose a Data file in the save folder.");
         if (File.Exists(path) && !_replaceExisting.Checked)
             throw new IOException("This destination slot is occupied. Enable “Replace occupied destination (back up first)” to select it.");
         _output.Text = path;
@@ -268,7 +275,7 @@ internal sealed partial class ConvertedSaveForm : Form
         if (_profile != null && (_profile.Game == 1) != (source.Game == BindingGame.SuikodenI))
             throw new InvalidDataException("Select the matching game in the launcher before importing this save.");
         if (_requiredSourceIdentity is not null && source.SaveIdentity != _requiredSourceIdentity)
-            throw new InvalidDataException("This checkpoint does not match the selected binding. Choose its matching native save snapshot.");
+            throw new InvalidDataException("This save doesn’t match the selected campaign record. Select the save file you used to create it.");
         _save = source;
         _source.Text = _save.Path;
         ShowCheckpoint();
@@ -316,7 +323,7 @@ internal sealed partial class ConvertedSaveForm : Form
         catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or ArgumentException)
         { /* The user can enter a seed if an existing binding cannot be validated. */ }
         if (_preset == null && current?.OriginalProfile.IncludesProtagonist == true)
-            throw new NotSupportedException("Donor-stat rebuilding currently uses the standard pool without protagonist shuffle. This binding is read-only in this workflow.");
+            throw new NotSupportedException("You can preview this cast, but this rebuild requires protagonist shuffle to be off.");
         if (current is not null && _initialSeed is null && adoptSeed) _seed.Text = current.Seed;
     }
 
@@ -350,7 +357,7 @@ internal sealed partial class ConvertedSaveForm : Form
         try
         {
             SaveConversionScope.CheckFolder(_destination.Text, _preset);
-            _saveSlots = NativeSaveSlots.Read(_destination.Text);
+            _saveSlots = NativeSaveSlots.ReadForRebuild(_destination.Text, _workspace, _plugins, _stagePreset.Checked);
             _slotInfo.Text = _saveSlots.Description;
             _slotInfo.ForeColor = SystemColors.ControlText;
         }
@@ -384,8 +391,8 @@ internal sealed partial class ConvertedSaveForm : Form
             if (candidates.Length == 1) selected = candidates[0];
         }
         if (selected is null) return null;
-        SaveSlotLayout layout = NativeSaveSlots.Read(destination);
-        int? slot = NativeSaveSlots.FindUnsavedSlot(layout, selected, Path.Combine(installation, "SuikodenFix", "Decrypted", game));
+        if (_saveSlots == null) return null;
+        int? slot = NativeSaveSlots.FindUnsavedSlot(_saveSlots, selected, Path.Combine(installation, "SuikodenFix", "Decrypted", game));
         allSlotsOccupied = slot is null;
         return slot is int number ? Path.Combine(selected, "Data" + number) : null;
     }
@@ -409,11 +416,12 @@ internal sealed partial class ConvertedSaveForm : Form
     internal void PreviewPlan()
     {
         InvalidatePlan();
-        if (_save is null) throw new InvalidOperationException("Choose a native source save first.");
+        if (_save is null) throw new InvalidOperationException("Choose the save you want to copy first.");
         ReadSlotLayout();
         if (_slotLayoutError is not null) throw new InvalidDataException(_slotLayoutError);
         if (string.IsNullOrWhiteSpace(_output.Text)) throw new InvalidOperationException("Choose a destination Data file before previewing.");
         AcceptOutputSelection(_output.Text);
+        if (_saveSlots != null) NativeSaveSlots.ValidateOutput(_output.Text, _saveSlots);
         TryLoadCurrentSeed(false);
         UseWaitCursor = true;
         try
@@ -426,8 +434,8 @@ internal sealed partial class ConvertedSaveForm : Form
             var changes = rebuilt.Changes.ToDictionary(change => change.RoleId);
             _statDetails = changes;
             _weaponDetails = rebuilt.Weapons.ToDictionary(change => change.RoleId);
-            _weapons.Columns[2].HeaderText = _save.Game == BindingGame.SuikodenII ? "Canonical template" : "Weapon before";
-            _weapons.Columns[3].HeaderText = _save.Game == BindingGame.SuikodenII ? "Donor template" : "Weapon after";
+            _weapons.Columns[2].HeaderText = _save.Game == BindingGame.SuikodenII ? "Original owner ID" : "Weapon before";
+            _weapons.Columns[3].HeaderText = _save.Game == BindingGame.SuikodenII ? "New owner ID" : "Weapon after";
             using var native = JsonDocument.Parse(_save.Json);
             string partyField = _save.Game == BindingGame.SuikodenI ? "chara_code" : "party_cha_no";
             var party = native.RootElement.GetProperty("party_data").GetProperty(partyField).EnumerateArray()
@@ -468,8 +476,9 @@ internal sealed partial class ConvertedSaveForm : Form
         finally { UseWaitCursor = false; RefreshState(); }
     }
 
-    private void InvalidatePlan()
+    private void InvalidatePlan(string? error = null)
     {
+        _lastError = error;
         _plan = null; _map.Rows.Clear(); _weapons.Rows.Clear(); _detail.Clear();
         _treasurePaused = false;
         _statDetails = new Dictionary<int, StatChange>(); _weaponDetails = new Dictionary<int, WeaponChange>();
@@ -500,19 +509,25 @@ internal sealed partial class ConvertedSaveForm : Form
         _apply.Enabled = _plan is not null && !running;
         _apply.Text = _plan?.IsReplacement == true ? "Back up and replace destination" : "Create rebuilt save";
         _nextEmpty.Enabled = _save is not null && _slotLayoutError is null;
+        if (_lastError is not null)
+        {
+            _state.Text = _lastError;
+            _state.ForeColor = Color.DarkRed;
+            return;
+        }
         _state.Text = running ? "Close Suikoden before writing the rebuilt save. Preview remains available."
             : _slotLayoutError is not null ? "Save-slot settings need attention: " + _slotLayoutError
             : _plan is not null ? "Ready to " + (_plan.IsReplacement ? "back up and replace " : "create ") + Path.GetFileName(_plan.OutputPath) + "."
-            : _save is not null && string.IsNullOrWhiteSpace(_output.Text) && _allSlotsOccupied ? $"All {_saveSlots?.ManualSlots} configured manual slots already have saved data or a decoded override. Choose a destination and enable backed-up replacement."
+            : _save is not null && string.IsNullOrWhiteSpace(_output.Text) && _allSlotsOccupied ? $"All {_saveSlots?.ManualSlots} manual slots are in use. Back up the slot you want to replace, then check Replace occupied destination."
             : _save is not null && string.IsNullOrWhiteSpace(_output.Text) ? "Choose a destination Data file."
-            : "No changes made. Choose the source and new file, then preview the rebuilt cast.";
+            : "Choose the save to copy and a different slot, then select Preview rebuild.";
         _state.ForeColor = running || _slotLayoutError != null ? Color.DarkGoldenrod : Color.DarkGreen;
     }
 
     private void ShowError(Exception error)
     {
-        _state.Text = error.Message;
-        MessageBox.Show(this, error.Message, "Import / rebuild save", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        InvalidatePlan(BindingErrors.ForPlayer(error));
+        _showErrorMessage(error);
     }
 
     private void ShowSelectedDetails()

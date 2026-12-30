@@ -88,7 +88,7 @@ local function summary(joined, lost, field, deaths, known)
     overlay("living_total","Alive   "..living,"#79efc4",15)
     overlay("fallen_total",deaths and ("Fallen   "..lost) or "Fallen   —",deaths and "#ff9c97" or "#93abc2",15)
     overlay("roster_line",deaths and ("Alive  "..living.."     Fallen  "..lost) or
-        (known and "Permadeath off" or "Mode unknown  /  pre-r40"), deaths and "#ffaca4" or "#a6c3da",13)
+        (known and "Permadeath off" or "Mode unknown"), deaths and "#ffaca4" or "#a6c3da",13)
 end
 local function apply(store)
     local function read(k) return store:ReadVariable(k) end

@@ -195,7 +195,7 @@ internal static partial class VarietyChecks
                     SealGuardians.End();
                 }
             }
-            Console.WriteLine("SOD-018 passed boss traits, ordinary targets, both 9386d4c0c1 guardians, shuffled donors, retry and damage rewards.");
+            Console.WriteLine("Clay Doll checks passed for boss immunity, ordinary targets, both guardians in seed 9386d4c0c1, shuffled bosses, retries and rewards.");
         }
         finally
         {

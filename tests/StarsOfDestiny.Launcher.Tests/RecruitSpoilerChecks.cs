@@ -31,7 +31,7 @@ internal static class RecruitSpoilerChecks
             "Growth source or deterministic report replay failed.");
         if (game == 2)
         {
-            Require(html.Contains("Native levels unavailable") && html.Contains("Native pockets unavailable"),
+            Require(html.Contains("Original levels unavailable") && html.Contains("Original inventory unavailable"),
                 "Missing S2 files produced invented attribute or pocket rolls.");
             string? location = Environment.GetEnvironmentVariable("SOD_GAME_DIR");
             if (string.IsNullOrWhiteSpace(location)) return;

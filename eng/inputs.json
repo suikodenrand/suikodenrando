@@ -25,7 +25,7 @@
   },
   "src/StarsOfDestiny.Launcher/Tools/Music/Manager/Data/MusicSoundtrack.json": {
     "origin": "annotations",
-    "sha256": "0c695b52a48fb06a18d92f77d8ae17f345509e85b9b8920fd1f6bae520a11638"
+    "sha256": "b3bfc95442f9c4038379215d508626d4203e9610875731b0275d2473feac8178"
   },
   "src/StarsOfDestiny.Launcher/stars-emblem.ico": {
     "origin": "project",
@@ -45,7 +45,7 @@
   },
   "artifacts/inputs/StarsOfDestiny-PopTracker.zip": {
     "origin": "tracker",
-    "sha256": "5a9d5e00927eb43df7151cc478648c012aa62154a4ce9a979dcb61d0d8f8408c"
+    "sha256": "8fda3ba069ad8c8211a468b3f186e509545eabd0bfc2275e78bef019d4b78bf9"
   },
   "src/StarsOfDestiny.Launcher.Core/SaveBindings/NativeSaveCodec.cs": {
     "origin": "metadata",

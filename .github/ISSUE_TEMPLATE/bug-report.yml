@@ -27,7 +27,8 @@ body:
       options:
         - Shuffle
         - Seven Seals (Open World)
-        - Permanent Death / legacy Nuzlocke
+        - Shuffle with Permanent Death
+        - Legacy Nuzlocke saves
         - Plugins Only
         - Vanilla
         - Other or not applicable
@@ -75,7 +76,7 @@ body:
       description: |
         If your launcher offers **Exclude campaign seed from ZIPs**, leave it checked to keep your seed private. To include the seed, uncheck it before clicking **Report a Bug**. The launcher keeps your original logs on your computer and uploads nothing automatically.
 
-        In **Bug Reports**, look for a ZIP marked **Sanitized** with the date and time of the affected session. Read **Privacy.txt** inside and review the files before dragging the ZIP here. Automatic filtering can miss personal details. Keep older ZIPs and raw logs private.
+        The launcher can create ZIPs for several sessions, even for the other game. In **Bug Reports**, choose a **Sanitized** ZIP that matches the game, date and time of the problem. Read **Privacy.txt** inside and review the files before dragging the ZIP here. Automatic filtering can miss personal details. Keep older ZIPs and raw logs private.
       placeholder: "Drop a ZIP here or leave this field blank."
     validations:
       required: false

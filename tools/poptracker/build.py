@@ -383,7 +383,7 @@ def build(target):
              variants={k:dict(display_name=v,flags=["uat"]) for k,v in variants.items()}))
         dump(out/"settings.json", dict(smooth_map_scaling=True, smooth_scaling=True))
         if Image is None:
-            # Data-only rebuilds can reuse the previous playtest's unchanged artwork.
+            # Data-only rebuilds can reuse the same pack version's artwork.
             previous = OUTPUT
             if not previous.is_file():
                 raise RuntimeError("Install Pillow for the initial build of the tracker artwork.")

@@ -56,7 +56,7 @@ internal sealed partial class MainForm : Form
     private readonly TextBox _search = new TextBox
     {
         Dock = DockStyle.Fill,
-        PlaceholderText = "Search names, soundtrack, location or bank…"
+        PlaceholderText = "Search by title, location, file name or bank ID…"
     };
 
     private readonly ComboBox _show = Choice();
@@ -173,7 +173,7 @@ internal sealed partial class MainForm : Form
         _rememberPreferences = rememberPreferences;
         ManagerPreferences managerPreferences = (rememberPreferences ? ManagerPreferences.Read() : new ManagerPreferences());
         _legacyNormalize = managerPreferences.NormalizeImports;
-        Text = "Stars of Destiny Music Manager 0.1.8 Preview";
+        Text = "Stars of Destiny Music Manager 0.1.8";
         Font = new Font("Segoe UI", 9f);
         BackColor = Color.FromArgb(244, 245, 247);
         base.ClientSize = new Size(1280, 850);
@@ -224,7 +224,7 @@ internal sealed partial class MainForm : Form
         AddPage("Console formats", BuildRetroSetup());
         _game.Items.AddRange("Suikoden I", "Suikoden II");
         _game.SelectedIndex = game == 2 ? 1 : 0;
-        _show.Items.AddRange("All entries", "Custom assigned", "Original music", "Extra / unmatched");
+        _show.Items.AddRange("All cues", "Custom music", "Original music", "Extras / variants");
         _order.Items.AddRange("Soundtrack order", "Bank ID", "Name");
         _order.SelectedIndex = 0;
         _show.SelectedIndex = 0;
@@ -233,65 +233,20 @@ internal sealed partial class MainForm : Form
         _normalize.Checked = managerPreferences.NormalizeImports;
         _ffmpeg.Text = ((File.Exists(managerPreferences.FfmpegPath)) ? managerPreferences.FfmpegPath : (MusicTools.FindFfmpeg(gameFolder) ?? ""));
         _folder.Text = gameFolder ?? (string.IsNullOrWhiteSpace(managerPreferences.GameFolder) ? (ManagerPreferences.DetectGameFolder() ?? "") : managerPreferences.GameFolder);
-        _game.SelectedIndexChanged += delegate
-        {
-            if (!_loading)
-            {
-                RefreshRows();
-            }
-        };
-        _search.TextChanged += delegate
-        {
-            if (!_loading)
-            {
-                RefreshRows();
-            }
-        };
-        _show.SelectedIndexChanged += delegate
-        {
-            if (!_loading)
-            {
-                RefreshRows();
-            }
-        };
-        _order.SelectedIndexChanged += delegate
-        {
-            if (!_loading) RefreshRows();
-        };
-        _grid.SelectionChanged += delegate
-        {
-            if (!_loading)
-            {
-                ShowSelection();
-            }
-        };
-        _grid.CurrentCellChanged += delegate
-        {
-            if (!_loading) ShowSelection();
-        };
+        _game.SelectedIndexChanged += OnFilterChanged;
+        _search.TextChanged += OnFilterChanged;
+        _show.SelectedIndexChanged += OnFilterChanged;
+        _order.SelectedIndexChanged += OnFilterChanged;
+        _grid.SelectionChanged += OnSelectionChanged;
+        _grid.CurrentCellChanged += OnSelectionChanged;
         WireEditingControls();
-        _enabled.CheckedChanged += delegate
-        {
-            UpdateDirtyState();
-        };
-        _lufs.ValueChanged += delegate
-        {
-            UpdateDirtyState();
-        };
-        _peak.ValueChanged += delegate
-        {
-            UpdateDirtyState();
-        };
-        _range.ValueChanged += delegate
-        {
-            UpdateDirtyState();
-        };
-        _cancel.Click += delegate
-        {
-            _importCancellation?.Cancel();
-        };
+        _enabled.CheckedChanged += OnPlaybackSettingChanged;
+        _lufs.ValueChanged += OnPlaybackSettingChanged;
+        _peak.ValueChanged += OnPlaybackSettingChanged;
+        _range.ValueChanged += OnPlaybackSettingChanged;
+        _cancel.Click += (_, _) => _importCancellation?.Cancel();
         _cancel.Enabled = false;
-        base.KeyDown += delegate (object? _, KeyEventArgs e)
+        base.KeyDown += (sender, e) =>
         {
             if (e.Control && e.KeyCode == Keys.F)
             {
@@ -306,197 +261,173 @@ internal sealed partial class MainForm : Form
             }
             if (e.KeyCode == Keys.F5 && !_busy)
             {
-                RunUi(delegate
-                {
-                    ReloadInstallation(_folder.Text);
-                });
+                RunUi(() => ReloadInstallation(_folder.Text));
                 e.SuppressKeyPress = true;
             }
         };
         base.FormClosing += OnEditorClosing;
-        base.Shown += delegate
-        {
-            LoadInstallation(_folder.Text);
-        };
+        base.Shown += (_, _) => LoadInstallation(_folder.Text);
         SetStatus("Choose the game folder to edit its soundtrack.");
     }
 
+    private void OnFilterChanged(object? sender, EventArgs e)
+    {
+        if (!_loading) RefreshRows();
+    }
+
+    private void OnSelectionChanged(object? sender, EventArgs e)
+    {
+        if (!_loading) ShowSelection();
+    }
+
+    private void OnPlaybackSettingChanged(object? sender, EventArgs e) => UpdateDirtyState();
+
     private Control BuildTop()
     {
-        TableLayoutPanel tableLayoutPanel = Grid(3, 1);
-        tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
-        tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
-        tableLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
-        GroupBox groupBox = Group("Game installation");
-        TableLayoutPanel tableLayoutPanel2 = Grid(1, 3);
-        tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Absolute, 31f));
-        tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Absolute, 33f));
-        tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        Button button = Button("Browse…");
-        button.Click += delegate
+        TableLayoutPanel layout = Grid(3, 1);
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
+        GroupBox installation = Group("Game installation");
+        TableLayoutPanel installationLayout = Grid(1, 3);
+        installationLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31f));
+        installationLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 33f));
+        installationLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        Button browseFolder = Button("Browse…");
+        browseFolder.Click += (_, _) =>
         {
-            FolderBrowserDialog dialog = new FolderBrowserDialog
+            using var dialog = new FolderBrowserDialog
             {
                 Description = "Choose the combined remaster game folder",
                 UseDescriptionForTitle = true,
                 InitialDirectory = _folder.Text,
                 ShowNewFolderButton = false
             };
-            try
-            {
-                if (dialog.ShowDialog(this) == DialogResult.OK)
-                {
-                    RunUi(delegate
-                    {
-                        ReloadInstallation(dialog.SelectedPath);
-                    });
-                }
-            }
-            finally
-            {
-                if (dialog != null)
-                {
-                    ((IDisposable)(object)dialog).Dispose();
-                }
-            }
+            if (dialog.ShowDialog(this) == DialogResult.OK)
+                RunUi(() => ReloadInstallation(dialog.SelectedPath));
         };
-        Button button2 = Button("Reload");
-        button2.Click += delegate
-        {
-            RunUi(delegate
-            {
-                ReloadInstallation(_folder.Text);
-            });
-        };
-        _headerMutators.AddRange(new Control[3] { button, button2, _game });
-        tableLayoutPanel2.Controls.Add(_folder, 0, 0);
-        tableLayoutPanel2.Controls.Add(Buttons(button, button2), 0, 1);
-        tableLayoutPanel2.Controls.Add(_installation, 0, 2);
-        groupBox.Controls.Add(tableLayoutPanel2);
-        tableLayoutPanel.Controls.Add(groupBox, 0, 0);
-        GroupBox groupBox2 = Group("Game soundtrack");
-        TableLayoutPanel tableLayoutPanel3 = Grid(1, 2);
-        tableLayoutPanel3.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
-        tableLayoutPanel3.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        tableLayoutPanel3.Controls.Add(_game, 0, 0);
-        tableLayoutPanel3.Controls.Add(_counts, 0, 1);
-        groupBox2.Controls.Add(tableLayoutPanel3);
-        tableLayoutPanel.Controls.Add(groupBox2, 1, 0);
-        GroupBox groupBox3 = Group("Managed music library");
+        Button reload = Button("Reload");
+        reload.Click += (_, _) => RunUi(() => ReloadInstallation(_folder.Text));
+        _headerMutators.AddRange(new Control[3] { browseFolder, reload, _game });
+        installationLayout.Controls.Add(_folder, 0, 0);
+        installationLayout.Controls.Add(Buttons(browseFolder, reload), 0, 1);
+        installationLayout.Controls.Add(_installation, 0, 2);
+        installation.Controls.Add(installationLayout);
+        layout.Controls.Add(installation, 0, 0);
+        GroupBox soundtrack = Group("Game soundtrack");
+        TableLayoutPanel soundtrackLayout = Grid(1, 2);
+        soundtrackLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
+        soundtrackLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        soundtrackLayout.Controls.Add(_game, 0, 0);
+        soundtrackLayout.Controls.Add(_counts, 0, 1);
+        soundtrack.Controls.Add(soundtrackLayout);
+        layout.Controls.Add(soundtrack, 1, 0);
+        GroupBox library = Group("Managed music library");
         _libraryPath.Padding = new Padding(4);
-        groupBox3.Controls.Add(_libraryPath);
-        tableLayoutPanel.Controls.Add(groupBox3, 2, 0);
-        return tableLayoutPanel;
+        library.Controls.Add(_libraryPath);
+        layout.Controls.Add(library, 2, 0);
+        return layout;
     }
 
     private Control BuildSettings()
     {
-        TableLayoutPanel tableLayoutPanel = Grid(1, 3);
-        tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 72f));
-        tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 235f));
-        tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        GroupBox groupBox = Group("Playback");
-        groupBox.Controls.Add(_enabled);
-        tableLayoutPanel.Controls.Add(groupBox, 0, 0);
-        GroupBox groupBox2 = Group("Import loudness");
-        TableLayoutPanel tableLayoutPanel2 = Grid(2, 5);
-        tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 270f));
-        tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        TableLayoutPanel layout = Grid(1, 3);
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 72f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 235f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        GroupBox playback = Group("Playback");
+        playback.Controls.Add(_enabled);
+        layout.Controls.Add(playback, 0, 0);
+        GroupBox loudness = Group("Import loudness");
+        TableLayoutPanel loudnessLayout = Grid(2, 5);
+        loudnessLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 270f));
+        loudnessLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         for (int i = 0; i < 4; i++)
         {
-            tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
+            loudnessLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
         }
-        tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        tableLayoutPanel2.Controls.Add(_normalize, 0, 0);
-        tableLayoutPanel2.SetColumnSpan(_normalize, 2);
-        AddNumber(tableLayoutPanel2, 1, "Integrated loudness target (LUFS)", _lufs);
-        AddNumber(tableLayoutPanel2, 2, "Maximum true peak (dBTP)", _peak);
-        AddNumber(tableLayoutPanel2, 3, "Loudness range target (LU)", _range);
+        loudnessLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        loudnessLayout.Controls.Add(_normalize, 0, 0);
+        loudnessLayout.SetColumnSpan(_normalize, 2);
+        AddNumber(loudnessLayout, 1, "Integrated loudness target (LUFS)", _lufs);
+        AddNumber(loudnessLayout, 2, "Maximum true peak (dBTP)", _peak);
+        AddNumber(loudnessLayout, 3, "Loudness range target (LU)", _range);
         var targetInfo = new Label
         {
-            Text = "The starting target is −18 LUFS with a −1.5 dBTP ceiling. It is adjustable and is not a measurement of the original soundtrack. Targets apply to new imports. Existing files keep their measured level.",
+            Text = "New imports default to −18 LUFS with a peak limit of −1.5 dBTP. These are suggested settings. Changing them leaves tracks already in the library at their current volume.",
             Dock = DockStyle.Fill,
             ForeColor = Muted
         };
-        tableLayoutPanel2.Controls.Add(targetInfo, 0, 4);
-        tableLayoutPanel2.SetColumnSpan(targetInfo, 2);
-        groupBox2.Controls.Add(tableLayoutPanel2);
-        tableLayoutPanel.Controls.Add(groupBox2, 0, 1);
-        GroupBox groupBox3 = Group("How this works");
-        groupBox3.Controls.Add(new Label
+        loudnessLayout.Controls.Add(targetInfo, 0, 4);
+        loudnessLayout.SetColumnSpan(targetInfo, 2);
+        loudness.Controls.Add(loudnessLayout);
+        layout.Controls.Add(loudness, 0, 1);
+        GroupBox help = Group("How this works");
+        help.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(7),
             ForeColor = Muted,
-            Text = "Normalization brings different source tracks to a consistent measured loudness before copying them into the library. The in-game player then follows the game's volume controls.\n\nApply Changes saves the playback switch and future import targets. Profiles save those settings together with your cue playlists. Unchecking normalization still converts the selected file to the playback format. Original source files are retained.\n\nNames include your reviewed identifications and the supplied official soundtrack listing. Extra banks appear after the soundtrack. Reviewed variants follow their related track. Official names remain searchable alongside your labels. Exact bank IDs and music assignments stay the same."
+            Text = "Normalization helps imported tracks play at a similar volume. If you turn it off, Music Manager still converts the files for playback. Your source files stay unchanged. Use the game's volume controls while you play.\n\nApply Changes saves your playlists, playback settings and targets for future imports. Save Profile As… keeps a copy of those settings and playlists without changing the active soundtrack.\n\nSearch for a track by its official soundtrack title or the name shown in the library. In soundtrack order, variants follow the related track and unmatched tracks come last. Changing the sort order keeps each assignment on the same bank ID."
         });
-        tableLayoutPanel.Controls.Add(groupBox3, 0, 2);
-        return tableLayoutPanel;
+        layout.Controls.Add(help, 0, 2);
+        return layout;
     }
 
     private Control BuildSetup()
     {
-        TableLayoutPanel tableLayoutPanel = Grid(1, 3);
-        tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 145f));
-        tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 150f));
-        tableLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        GroupBox groupBox = Group("Audio conversion tool");
-        TableLayoutPanel tableLayoutPanel2 = Grid(1, 3);
-        tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
-        tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
-        tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        tableLayoutPanel2.Controls.Add(_ffmpeg, 0, 0);
-        Button button = Button("Detect FFmpeg");
-        button.Click += delegate
+        TableLayoutPanel layout = Grid(1, 3);
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 145f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        GroupBox converter = Group("Audio conversion tool");
+        TableLayoutPanel converterLayout = Grid(1, 3);
+        converterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
+        converterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
+        converterLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        converterLayout.Controls.Add(_ffmpeg, 0, 0);
+        Button detectFfmpeg = Button("Detect FFmpeg");
+        detectFfmpeg.Click += (_, _) =>
         {
-            string? text = MusicTools.FindFfmpeg(_folder.Text);
-            _ffmpeg.Text = text ?? "";
-            SetStatus((text == null) ? "FFmpeg was not found. Browse to your existing ffmpeg.exe to import audio." : "FFmpeg found. The original executable is used without copying or changing it.");
+            string? ffmpegPath = MusicTools.FindFfmpeg(_folder.Text);
+            _ffmpeg.Text = ffmpegPath ?? "";
+            SetStatus((ffmpegPath == null) ? "FFmpeg was not found. Browse to your existing ffmpeg.exe to import audio." : "FFmpeg found. The original executable is used without copying or changing it.");
         };
-        Button button2 = Button("Browse…");
-        button2.Click += delegate
+        Button browseFfmpeg = Button("Browse…");
+        browseFfmpeg.Click += (_, _) =>
         {
-            OpenFileDialog openFileDialog = new OpenFileDialog
+            using var dialog = new OpenFileDialog
             {
                 Title = "Select ffmpeg.exe",
                 Filter = "FFmpeg|ffmpeg.exe|Programs|*.exe",
                 CheckFileExists = true
             };
-            try
-            {
-                if (openFileDialog.ShowDialog(this) == DialogResult.OK)
-                {
-                    _ffmpeg.Text = openFileDialog.FileName;
-                }
-            }
-            finally
-            {
-                ((IDisposable)(object)openFileDialog)?.Dispose();
-            }
+            if (dialog.ShowDialog(this) == DialogResult.OK)
+                _ffmpeg.Text = dialog.FileName;
         };
-        tableLayoutPanel2.Controls.Add(Buttons(button, button2), 0, 1);
-        tableLayoutPanel2.Controls.Add(new Label
+        converterLayout.Controls.Add(Buttons(detectFfmpeg, browseFfmpeg), 0, 1);
+        converterLayout.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
             ForeColor = Muted,
             Text = "Previews and imports use FFmpeg. For imports, choose a build with loudnorm and Vorbis support."
         }, 0, 2);
-        groupBox.Controls.Add(tableLayoutPanel2);
-        tableLayoutPanel.Controls.Add(groupBox, 0, 0);
-        GroupBox groupBox2 = Group("In-game player");
+        converter.Controls.Add(converterLayout);
+        layout.Controls.Add(converter, 0, 0);
+        GroupBox player = Group("In-game player");
         _runtime.Padding = new Padding(7);
-        groupBox2.Controls.Add(_runtime);
-        tableLayoutPanel.Controls.Add(groupBox2, 0, 1);
-        GroupBox groupBox3 = Group("Library rules");
-        groupBox3.Controls.Add(new Label
+        player.Controls.Add(_runtime);
+        layout.Controls.Add(player, 0, 1);
+        GroupBox rules = Group("Library rules");
+        rules.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(7),
             ForeColor = Muted,
-            Text = "S1 and S2 use separate managed folders and exact bank assignments. Import handles the filenames for you. An entry set to original music stays original even if an unused file remains in its folder.\n\nClose the game before saving settings, importing or changing assignments. Backups are created when managed files or library settings are replaced.\n\nThis manager does not change the randomizer settings or import files automatically from the old Audio Redirector folder. Keep that folder intact while testing the new player."
+            Text = "Suikoden I and II keep their music in separate folders. Music Manager names the files for you. Choose Use original to play the game's music even if a replacement file is still in the folder.\n\nClose the game before saving settings, importing tracks or changing assignments. When you replace the active library settings or a saved profile, Music Manager keeps the previous version in the Backups folder.\n\nMusic Manager leaves your randomizer settings alone. If you used Audio Redirector, keep its folder. Import any tracks you want to use here manually."
         });
-        tableLayoutPanel.Controls.Add(groupBox3, 0, 2);
-        return tableLayoutPanel;
+        layout.Controls.Add(rules, 0, 2);
+        return layout;
     }
 
 
@@ -518,7 +449,7 @@ internal sealed partial class MainForm : Form
         _grid.ColumnHeadersDefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
         _grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(247, 249, 251);
         _grid.RowTemplate.Height = 27;
-        (string, float)[] array = new (string, float)[7]
+        foreach (var (name, weight) in new[]
         {
             ("Bank", 150f),
             ("Cue", 140f),
@@ -527,15 +458,13 @@ internal sealed partial class MainForm : Form
             ("LUFS", 55f),
             ("Track", 235f),
             ("Where / context", 185f)
-        };
-        for (int i = 0; i < array.Length; i++)
+        })
         {
-            (string, float) tuple = array[i];
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                Name = tuple.Item1,
-                HeaderText = tuple.Item1,
-                FillWeight = tuple.Item2,
+                Name = name,
+                HeaderText = name,
+                FillWeight = weight,
                 SortMode = DataGridViewColumnSortMode.NotSortable
             });
         }
@@ -551,7 +480,7 @@ internal sealed partial class MainForm : Form
         _grid.Columns["Disc / #"]!.DisplayIndex = 0;
         _grid.Columns["Track"]!.DisplayIndex = 1;
         _grid.Columns["Where / context"]!.DisplayIndex = 2;
-        _grid.Columns["Disc / #"]!.ToolTipText = "Official soundtrack disc and disc-local track number. Extra entries have no confirmed album position.";
+        _grid.Columns["Disc / #"]!.ToolTipText = "Disc and track number on the official soundtrack. Variants show the related track number. Extra means no album position is known.";
         _grid.ShowCellToolTips = true;
     }
 
@@ -566,7 +495,7 @@ internal sealed partial class MainForm : Form
             }
             return "Original bank: one-shot";
         }
-        return "Original loop behavior is unknown. Choose Loop or Once for custom audio.";
+        return "It’s unclear whether the original track loops. Choose Loop custom track or Play custom track once.";
     }
 
     private void SetBusy(bool busy)
@@ -598,8 +527,8 @@ internal sealed partial class MainForm : Form
         bool installed = names.Contains("StarsOfDestiny.Music.Plugin.dll") || names.Contains("StarsOfDestiny.Music.dll");
         _installation.Text = installed ? "Stars of Destiny Music player found." : "Music library ready. Player not installed.";
         _runtime.Text = installed
-            ? "To play your assignments in the game, enable Music in the Plugins tab for the selected mode."
-            : "Install the Stars of Destiny Music plugin to play your assignments in the game.";
+            ? "In the launcher, turn on Plugins → Music Manager for this game and mode."
+            : "In-game playback needs the separate Stars of Destiny Music plugin.";
         if (conflict)
             _runtime.Text += "\n\nThe old Audio Redirector conflicts with this player. Disable it before launching the game.";
         if (!File.Exists(MusicTools.Resolve(gameFolder, Path.Combine("preview", "vgmstream-cli.exe"))))
@@ -655,20 +584,20 @@ internal sealed partial class MainForm : Form
 
     private void SavePreferences()
     {
-        if (!_rememberPreferences)
-        {
-            return;
-        }
+        if (!_rememberPreferences) return;
         try
         {
-            ManagerPreferences managerPreferences = new ManagerPreferences();
-            managerPreferences.GameFolder = _folder.Text;
-            managerPreferences.FfmpegPath = _ffmpeg.Text;
-            managerPreferences.NormalizeImports = _normalize.Checked;
-            managerPreferences.Save();
+            new ManagerPreferences
+            {
+                GameFolder = _folder.Text,
+                FfmpegPath = _ffmpeg.Text,
+                NormalizeImports = _normalize.Checked
+            }.Save();
         }
-        catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException) ? 1 : 0) != 0)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // These defaults are for next time. A failed write shouldn't block closing
+            // the editor or make a successful playlist save look like it failed.
         }
     }
 
@@ -707,10 +636,8 @@ internal sealed partial class MainForm : Form
                 base.Opacity = 0.0;
                 Show();
             }
-            int[] array = new int[4] { 0, 1, 2, 3 };
-            for (int i = 0; i < array.Length; i++)
+            for (int selectedIndex = 0; selectedIndex < _tabs.TabCount; selectedIndex++)
             {
-                int selectedIndex = array[i];
                 _tabs.SelectedIndex = selectedIndex;
                 PerformLayout();
                 Refresh();

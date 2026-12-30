@@ -64,7 +64,7 @@ internal sealed class VanillaBindingForm : Form
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 106));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
         shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        shell.Controls.Add(Note("Assign a Shuffle seed to an existing vanilla save. Keep saved stats and equipment. Select the actual native Data file, then review the complete cast before applying."), 0, 0);
+        shell.Controls.Add(Note("Pick a vanilla save and a Shuffle seed, then review the cast. Your characters keep their saved stats and gear."), 0, 0);
         shell.Controls.Add(BuildInputs(), 0, 1);
         shell.Controls.Add(_summary, 0, 2);
         shell.Controls.Add(Note("Complete shuffle preview — story role → replacement character"), 0, 3);
@@ -86,7 +86,7 @@ internal sealed class VanillaBindingForm : Form
         _apply.Click += (_, _) => Apply();
         _timer.Tick += (_, _) => RefreshState();
         _timer.Start();
-        _notes.Text = "The editor creates save-binding metadata. It keeps the native save file intact and makes a backup before writing. Use the matching save snapshot when you load the game.";
+        _notes.Text = "The editor backs up your campaign files and saves the new settings separately. Load the same save file to play with the new cast.";
         RefreshState();
     }
 
@@ -101,7 +101,7 @@ internal sealed class VanillaBindingForm : Form
         choose.Click += (_, _) => ChooseSave();
         var folder = Button("Choose folder…");
         folder.Click += (_, _) => ChooseDestination();
-        grid.Controls.Add(Note("Native save"), 0, 0); grid.Controls.Add(_source, 1, 0); grid.Controls.Add(choose, 2, 0);
+        grid.Controls.Add(Note("Game save"), 0, 0); grid.Controls.Add(_source, 1, 0); grid.Controls.Add(choose, 2, 0);
         grid.Controls.Add(Note("Game / config"), 0, 1); grid.Controls.Add(_destination, 1, 1); grid.Controls.Add(folder, 2, 1);
         grid.Controls.Add(Note("Seed"), 0, 2); grid.Controls.Add(_seed, 1, 2); grid.Controls.Add(_preview, 2, 2);
         return grid;
@@ -112,7 +112,7 @@ internal sealed class VanillaBindingForm : Form
         using var dialog = new OpenFileDialog
         {
             Title = "Choose the vanilla save snapshot to bind",
-            Filter = "Native PC saves (Data*)|Data*|Exact save JSON (*.json)|*.json|All files (*.*)|*.*"
+            Filter = "PC saves (Data*)|Data*|Exact save JSON (*.json)|*.json|All files (*.*)|*.*"
         };
         if (Directory.Exists(_destination.Text))
         {
@@ -198,8 +198,8 @@ internal sealed class VanillaBindingForm : Form
 
     private void ShowError(Exception error)
     {
-        _state.Text = error.Message;
-        MessageBox.Show(this, error.Message, "Bind a vanilla save", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        _state.Text = BindingErrors.ForPlayer(error);
+        MainForm.ShowBindingError(this, "Bind a vanilla save", error);
     }
 
     internal void RenderPreview(string directory)

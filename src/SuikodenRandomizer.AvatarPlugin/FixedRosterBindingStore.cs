@@ -3,6 +3,7 @@ extern alias GSD1;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using SuikodenRandomizer.Core;
 using SuikodenRandomizer.Core.Avatars;
+using SuikodenRandomizer.Core.Discovery;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,20 +31,9 @@ internal static class FixedRosterBindingStore
     private static readonly JsonSerializerOptions JsonOptions = new() { MaxDepth = 10 };
     private static string Build => global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256;
     private static string Folder => Path.Combine(AvatarRuntime.Folder, "fixed-roster-save-bindings");
-    internal static bool HasBindings => Directory.Exists(Folder);
+    internal static bool HasBindings => BindingDirectory.Exists(Folder);
 
-    internal static void CheckWritable()
-    {
-        Directory.CreateDirectory(Folder);
-        string path = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".probe");
-        try
-        {
-            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            file.WriteByte(0);
-            file.Flush(true);
-        }
-        finally { if (File.Exists(path)) File.Delete(path); }
-    }
+    internal static void CheckWritable() => BindingDirectory.CheckWritable(Folder);
 
     /// <summary>
     /// Extend the legacy identity with every declared native base field. Gear or rune changes
@@ -68,9 +58,9 @@ internal static class FixedRosterBindingStore
     internal static FixedRosterBinding? Read(string identity)
     {
         string path = PathFor(identity);
-        try
+        using (var file = CampaignBindingFiles.OpenReadIfPresent(path))
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file is null) return null;
             if (file.Length > MaximumPayloadBytes) throw new InvalidDataException("Fixed roster binding exceeds its size bound.");
             using var document = JsonDocument.Parse(file, new JsonDocumentOptions { MaxDepth = JsonOptions.MaxDepth });
             var root = document.RootElement;
@@ -86,8 +76,6 @@ internal static class FixedRosterBindingStore
             Validate(binding);
             return binding;
         }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
     }
 
     internal static void Write(string identity, FixedRosterBinding binding)

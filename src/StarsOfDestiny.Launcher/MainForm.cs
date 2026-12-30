@@ -286,12 +286,14 @@ internal sealed partial class MainForm : Form
         page.Controls.Add(left, 0, 1);
         page.Controls.Add(right, 1, 1);
         var modeGroup = SettingsGroup("Character randomization");
-        var startChoice = Choice(GameId + ".start", "New game starts", GameId == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" });
-        var startNote = SettingsNote(GameId == "s1" ? "BeforeViktor skips the opening to the Viktor checkpoint." : "ViktorCamp starts in the camp storage room before Pohl's chores.", 385);
+        var startChoice = Choice(GameId + ".start", "New game starts",
+            GameId == "s1" ? new[] { "Opening", "BeforeViktor" } : new[] { "Opening", "ViktorCamp" }, ShuffleLabels.Start);
+        const string beforeViktor = "Skip the opening and start just before you meet Viktor.";
+        var startNote = SettingsNote(GameId == "s1" ? beforeViktor : "Skip the opening and start in the camp storage room before Pohl's chores.", 385);
         var modes = SettingsGrid(1, Mode == PlayMode.Shuffle ? 6 : 2);
         modes.Controls.Add(CompactCheck("shared.enabled", "Enable Stars of Destiny"));
         if (Mode != PlayMode.Shuffle)
-            modes.Controls.Add(SettingsNote("Controls the randomizer and its shared in-game interface.", 385));
+            modes.Controls.Add(SettingsNote("Leave this on to play your campaign.", 385));
         if (Mode == PlayMode.Shuffle)
         {
             var permanent = CompactCheck(GameId + ".story." + StoryRandomizerRules.PermanentLossesKey, "Permanent Death");
@@ -306,7 +308,7 @@ internal sealed partial class MainForm : Form
                 startChoice.Enabled = !permanent.Checked;
                 startNote.Text = permanent.Checked
                     ? "Toran Castle · After the Zombie Dragon and castle naming. Six level 18 fighters, level 5 weapons and no Fallen. Joining settings apply to later recruits."
-                    : "BeforeViktor skips the opening to the Viktor checkpoint.";
+                    : beforeViktor;
             }
             ShowStart();
             permanent.CheckedChanged += (_, _) => ShowStart();
@@ -329,13 +331,13 @@ internal sealed partial class MainForm : Form
         right.Controls.Add(start, 0, 0);
         var weapons = SettingsGroup("Joining weapon level");
         var weaponFields = SettingsGrid(1, 2);
+        string defaultWeapon = GameId == "s1" ? "TirVariance" : "RiouVariance";
         var weaponChoices = new List<KeyValuePair<string, string>>
         {
-            new KeyValuePair<string, string>("MatchRole", "Match original character"),
-            new KeyValuePair<string, string>("Level1", "Level 1")
+            new(defaultWeapon, ShuffleLabels.Weapon(defaultWeapon) + " (default)"),
+            new("MatchRole", ShuffleLabels.Weapon("MatchRole")),
+            new("Level1", ShuffleLabels.Weapon("Level1"))
         };
-        if (GameId == "s1") weaponChoices.Insert(0, new("TirVariance", "Tir's current weapon level ±3 (default)"));
-        else weaponChoices.Insert(0, new("RiouVariance", "Riou's current weapon level ±3 (default)"));
         var weaponLevel = new AppComboBox { Dock = DockStyle.Top, DisplayMember = "Value" };
         var weaponVersion = GameId == "s1" ? new Version(0, 8, 14) : GameInstallation.RiouJoiningWeaponMinimumVersion;
         if (!SupportsHost(weaponVersion))
@@ -361,8 +363,8 @@ internal sealed partial class MainForm : Form
         var equipmentFields = SettingsGrid(1, 2);
         var equipmentChoices = new[]
         {
-            new KeyValuePair<string, string>("MatchRole", "Original role's starting inventory (default)"),
-            new KeyValuePair<string, string>("Donor", "Replacement's starting inventory")
+            new KeyValuePair<string, string>("MatchRole", ShuffleLabels.Equipment("MatchRole") + " (default)"),
+            new KeyValuePair<string, string>("Donor", ShuffleLabels.Equipment("Donor"))
         };
         var equipmentChoice = new AppComboBox { Dock = DockStyle.Top, DisplayMember = "Value" };
         if (!SupportsHost(GameInstallation.JoiningEquipmentMinimumVersion))
@@ -445,7 +447,7 @@ internal sealed partial class MainForm : Form
             if (profile.Mode != PlayMode.Vanilla)
             {
                 if (profile.Randomized) _workspace.PrepareTreasureSettingsForApply();
-                selection = _workspace.SaveForPlay(selection, RebuildPages);
+                selection = _workspace.SaveForPlay(selection, RebuildPages, launch);
                 profile = selection.Profile;
                 _status.Text = $"{profile.GameName} · {profile.Label} settings saved.";
             }
@@ -526,7 +528,16 @@ internal sealed partial class MainForm : Form
         string? installed = GameInstallation.Inspect(_workspace!.GameFolder).HostVersion;
         return Version.TryParse(installed, out var version) && version >= minimum;
     }
-    private Control Choice(string id, string label, string[] choices)
+    private string ChoiceValue(string id)
+    {
+        // A hand-edited INI can spell 16 as 016. Match the number without rewriting the file.
+        string value = Get(id);
+        return SettingsCatalog.Find(id).Kind == SettingKind.Integer &&
+            int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)
+            ? number.ToString(CultureInfo.InvariantCulture) : value;
+    }
+
+    private Control Choice(string id, string label, string[] choices, Func<string, string>? display = null)
     {
         var row = Grid(2, 1);
         row.Height = 33;
@@ -534,9 +545,10 @@ internal sealed partial class MainForm : Form
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         var combo = new AppComboBox { Dock = DockStyle.Fill };
-        combo.Items.AddRange(choices);
-        combo.SelectedItem = choices.FirstOrDefault(option => string.Equals(option, Get(id), StringComparison.OrdinalIgnoreCase));
-        combo.SelectedIndexChanged += (_, _) => { if (combo.SelectedItem is string value) Set(id, value); };
+        string current = ChoiceValue(id);
+        combo.Items.AddRange(display == null ? choices : choices.Select(display).ToArray());
+        combo.SelectedIndex = Array.FindIndex(choices, option => string.Equals(option, current, StringComparison.OrdinalIgnoreCase));
+        combo.SelectedIndexChanged += (_, _) => { if (combo.SelectedIndex >= 0) Set(id, choices[combo.SelectedIndex]); };
         string help = SettingTip(id);
         combo.AccessibleName = label;
         row.Controls.Add(Tip(TextLabel(label), help), 0, 0);

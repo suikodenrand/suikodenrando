@@ -94,7 +94,7 @@ internal static class ToranClayDollTests
             venus.Boss.OnExperience(venus);
             Check(OldSrcBase.game_work.tmpEventFlagS[214] == 128 && !venus.Boss.SonyaDefeated,
                 "Venus Shell damage victory affected the wrong fortress progression.");
-            Console.WriteLine("SOD-018 passed Gide bridge, Toran and Venus Shell damage-only victory flags.");
+            Console.WriteLine("Damage-only victory checks passed for Gide's bridge, Toran and Venus Shell.");
         }
         finally
         {

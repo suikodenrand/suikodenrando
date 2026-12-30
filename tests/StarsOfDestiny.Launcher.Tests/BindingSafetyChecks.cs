@@ -39,6 +39,7 @@ internal static class BindingSafetyChecks
             VanillaBindingTransactions.Apply(original, backups, () => false);
             var binding = BindingDocument.Load(original.MainPath);
             var candidate = ShuffleProfiles.Create(source.Game, "next", false);
+            CheckBindingErrors(original, candidate, backups);
             var oldPlan = binding.Plan(candidate);
             Check(binding.RebuildRestriction() == null && oldPlan.Files.Count != 0, "A legacy Shuffle binding became read-only.");
             var preview = DonorStatConversion.Preview(source, candidate.Seed);
@@ -146,6 +147,60 @@ internal static class BindingSafetyChecks
             Refused(() => ConvertedSavePlan.Create(exported, profile.Root, empty));
             AssertOriginal();
         }
+    }
+
+    private static void CheckBindingErrors(VanillaBindingPlan original, ShuffleProfile candidate, string backups)
+    {
+        string main = original.MainPath;
+        string folder = Path.GetDirectoryName(main)!;
+        void CheckFailure(Action operation, string diagnostic, string guidance)
+        {
+            try { operation(); }
+            catch (Exception error) when (error is InvalidDataException or IOException)
+            {
+                string message = BindingErrors.ForPlayer(error);
+                Check(error.Message == diagnostic && message.Contains(guidance, StringComparison.Ordinal) &&
+                    !message.Contains(diagnostic, StringComparison.Ordinal), "The editor lost the original error or showed it as player guidance.");
+                return;
+            }
+            throw new InvalidOperationException("The editor accepted inconsistent campaign files.");
+        }
+
+        string renamed = Path.Combine(folder, "renamed.json");
+        File.Copy(main, renamed);
+        CheckFailure(() => BindingDocument.Load(renamed), "The binding filename must equal its lowercase native-save SHA-256 identity.", "name unchanged");
+        File.Delete(renamed);
+        if (candidate.Game == BindingGame.SuikodenII)
+        {
+            var primary = JsonNode.Parse(original.Files[0].Bytes)!.AsObject();
+            primary["Build"] = new string('0', 64);
+            File.WriteAllText(main, primary.ToJsonString());
+            CheckFailure(() => BindingDocument.Load(main), "S2 binding identity, game build or seeded fingerprint is invalid.", "Suikoden II");
+            File.WriteAllBytes(main, original.Files[0].Bytes);
+            return;
+        }
+
+        var gear = original.Files.Single(file => Path.GetFileName(Path.GetDirectoryName(file.Path)) == "joining-equipment-save-bindings");
+        var equipment = JsonNode.Parse(gear.Bytes)!.AsObject();
+        equipment["canonicalRoleInventories"] = null;
+        File.WriteAllText(gear.Path, equipment.ToJsonString());
+        CheckFailure(() => BindingDocument.Load(main), "Missing canonical inventories.", "items and equipment");
+        string status = BindingDocument.Discover(folder).Single(item => item.Path == main).Status;
+        Check(status.Contains("items and equipment", StringComparison.Ordinal) && !status.Contains("canonical", StringComparison.Ordinal),
+            "The list showed an internal inventory error.");
+        equipment["canonicalRoleInventories"] = new JsonArray(new JsonObject { ["role"] = 1, ["count"] = 0, ["items"] = new JsonArray() });
+        File.WriteAllText(gear.Path, equipment.ToJsonString());
+        CheckFailure(() => BindingDocument.Load(main), "Invalid canonical inventory dimensions or role.", "items and equipment");
+
+        File.Delete(gear.Path);
+        var receipt = BindingTransactions.Apply(BindingDocument.Load(main).Plan(candidate), backups, () => false);
+        File.WriteAllBytes(gear.Path, gear.Bytes);
+        CheckFailure(() => BindingTransactions.Restore(receipt.BackupManifestPath, () => false),
+            "A previously absent sidecar path now exists. Restore will not delete or overwrite it.", "Keep it in place");
+        Check(File.ReadAllBytes(gear.Path).SequenceEqual(gear.Bytes), "Restore overwrote the newly arrived campaign file.");
+        File.Delete(gear.Path);
+        BindingTransactions.Restore(receipt.BackupManifestPath, () => false);
+        File.WriteAllBytes(gear.Path, gear.Bytes);
     }
 
     private static void CheckHeroChange(CampaignProfile profile, string field, int rune)

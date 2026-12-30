@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using StarsOfDestiny.Launcher.Core;
@@ -56,8 +57,10 @@ internal sealed partial class MainForm
         var b = SettingsGrid(1, 7);
         b.Controls.Add(Number("fix.SaveAnywhere", "Save Anywhere slot", -1, 99));
         b.Controls.Add(SettingsNote("F1 / Select · −1 off, 0 last, 1–99 fixed slot"));
-        b.Controls.Add(Number("fix.SaveSlots", "Save slots", -1, 99));
-        b.Controls.Add(SettingsNote("−1: game default. Custom: 16–99."));
+        string[] counts = Enumerable.Range(16, 99 - 16 + 1)
+            .Select(n => n.ToString(CultureInfo.InvariantCulture)).Prepend("-1").ToArray();
+        b.Controls.Add(Choice("fix.SaveSlots", "Save slots", counts, value => value == "-1" ? "Game default" : value));
+        b.Controls.Add(SettingsNote("16 manual slots by default. Up to 99."));
         b.Controls.Add(CompactCheck("fix.ExitApplication", "Enable exit shortcut"));
         b.Controls.Add(CompactCheck("fix.ResetGame", "Enable title-screen reset shortcut"));
         b.Controls.Add(CompactCheck("fix.PauseGame", "Enable pause shortcut"));
@@ -220,13 +223,22 @@ internal sealed partial class MainForm
 
     private Control BuildDisplay()
     {
+        // Suikoden Fix documents only 0 and 1. Preserve an older value until the player changes it.
+        string currentMode = ChoiceValue("fix.Fullscreen");
+        string[] modes = currentMode is "2" or "3" ? ["-1", "0", "1", currentMode] : ["-1", "0", "1"];
         var page = SettingsGrid(3, 1);
         page.Controls.Add(SettingsSection("Display · Suikoden Fix",
             Number("fix.FPS", "FPS limit", -1, 360),
             Number("fix.Vsync", "VSync", -1, 1),
             Number("fix.Width", "Resolution width", -1, 16384),
             Number("fix.Height", "Resolution height", -1, 16384),
-            Number("fix.Fullscreen", "Fullscreen mode", -1, 3),
+            Choice("fix.Fullscreen", "Fullscreen mode", modes, value => value switch
+            {
+                "-1" => "Game default",
+                "0" => "Windowed",
+                "1" => "Fullscreen",
+                _ => $"Existing ({value})"
+            }),
             CompactCheck("fix.NoFrameSkip", "Disable frame skipping"),
             SettingsNote("−1 keeps the game default. FPS 0 removes the limit. VSync 0 is off, 1 is on.")), 0, 0);
         page.Controls.Add(SettingsSection("Visual effects",

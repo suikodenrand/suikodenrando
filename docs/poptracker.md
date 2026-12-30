@@ -7,17 +7,17 @@ PopTracker pack **1.4.2** tracks walking routes and the Wind Rune Core with the 
 1. Select your campaign in the Stars of Destiny launcher and open **Tracker**. Browse to `poptracker.exe` if the path is empty.
 2. Leave **Send live progress to PopTracker** enabled. Choose **Open PopTracker when I launch this mode** or open the tracker directly. The launcher supplies the matching pack. You can also open the standalone ZIP in PopTracker. Seven Seals is the only campaign in the pack.
 3. Start or load the game. The tracker connects locally once the campaign is ready. Check that **UAT** is enabled in PopTracker. Green indicates a live connection. The game is the source of truth when connected. An older save can remove checkmarks. Manual changes in the tracker never change game data.
-4. Use **World** for map checks, seals and travel, **Finale** for Soul Eater, guardian victories and final encounters, or **Recruits** to see your roster. F2 opens a compact broadcast view with the recruited total and the living and fallen counts in Nuzlocke.
+4. Use **World** for map checks, seals and travel, **Finale** for Soul Eater, guardian victories and final encounters, or **Recruits** to see your roster. F2 opens a compact broadcast view with the recruited total and how many are alive or fallen if you play with permanent losses.
 
 ## Recruits and permanent losses
 
 The Recruits tab lists all 75 eligible fighters by their displayed names. The two starting companions are included in **Recruited** and marked with a gold **S**. Tir is the leader and is excluded. **Found** counts the other 73. The tracker follows the saved roster, including reserves and fighters exchanged in the field.
 
-A circle means you have yet to recruit that fighter. A green check means they joined. In Nuzlocke a red X means a permanent loss. The fighter stays collected and their map check stays cleared. **Alive** and **Fallen** update from recorded losses. A temporary KO has no effect. Loading an earlier save restores the roster and losses from that save.
+A circle means you have yet to recruit that fighter. A green check means they joined. If you turn on permanent losses, a red X marks a fallen fighter. The fighter stays collected and their map check stays cleared. **Alive** and **Fallen** update from recorded losses. A temporary KO has no effect. Loading an earlier save restores the roster and losses from that save.
 
 Pirates’ Fortress shows the three independent recruit offers in guarded Seven Seals campaigns, using the identities assigned to Anji, Leonardo and Kanak. A fighter who started in the party is excluded from open checks. On earlier guarded saves, the map lists these offers at the fortress and counts each fighter once. Their original seeded meeting points are still available in the game. Developer view lists the fortress interior as their meeting location.
 
-While offline you can click a fighter to mark them recruited. Turn **Permadeath on** to cycle through recruited, fallen and uncollected. Turning it off returns fallen fighters to recruited. A manual roster shows the remaining total because the tracker does not know which two companions started a new seed. Live tracking takes over once the game connects.
+While offline you can click a fighter to mark them recruited. Click **Permadeath off** to switch it to **Permadeath on**. Clicking a fighter now cycles through recruited, fallen and uncollected. Turning it off returns fallen fighters to recruited. A manual roster shows the remaining total because the tracker does not know which two companions started a new seed. Live tracking takes over once the game connects.
 
 ## Soul Eater
 
@@ -52,7 +52,11 @@ Each seal guardian checks off when its seal is awarded. Pirates’ Fortress requ
 
 ## Troubleshooting
 
-If UAT stays red, make sure the game is running the tracker-enabled plugin, live progress is checked and a campaign is loaded. Close other local UAT servers using port 65399. Use the Seven Seals pack included in this build. If the mode reads as unknown, update both the launcher and the game plugin to r41. UAT uses a read-only loopback WebSocket. Other programs on the same computer can read the published progress. The game accepts no tracker commands. Tracking requires no Archipelago server, account or remote service.
+**UAT stays red.** Load your Seven Seals campaign and check **Send live progress to PopTracker** in the launcher's **Tracker** tab. Make sure the game is running the tracker-enabled plugin. Close any other UAT server using port 65399 on your computer.
+
+**The mode shows up as unknown.** Use the launcher, game plugin and Seven Seals pack from the same Stars of Destiny release.
+
+UAT uses a read-only WebSocket on your computer. Other programs on the same computer can read your progress. The game accepts no tracker commands. You don't need an Archipelago server, account or remote service.
 
 ## Build and test
 

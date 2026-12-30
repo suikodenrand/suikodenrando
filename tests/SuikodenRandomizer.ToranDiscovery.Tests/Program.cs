@@ -38,7 +38,7 @@ internal static class Program
             var plan = ToranDiscoveryPlan.Create(seed);
             VerifyLayout(plan, seed, layouts);
         }
-        VerifyLayout(ToranDiscoveryPlan.Create("Ãƒâ€œlÃƒÂ­na \"Toran\""), "Ãƒâ€œlÃƒÂ­na \"Toran\"", layouts);
+        VerifyLayout(ToranDiscoveryPlan.Create("Ólína \"Toran\""), "Ólína \"Toran\"", layouts);
         Require(layouts.Count == 3, "Sample missed a legacy airship construction site.");
         VerifyStoryRules();
         VerifyStartingAirship();

@@ -327,6 +327,10 @@ internal static partial class ShuffleWorldTables
         return table;
     }
 
+    // Use the same difficulty checks whether the report has local battle data or only the formation list.
+    private static bool ProfileChangesStats(OpenWorldOptions rules, bool boss) =>
+        rules.Difficulty != SevenSealsDifficulty.Original || rules.WiderStats || (boss && rules.ScalesEndgameBosses);
+
     private static ShuffleSection SecondBosses(string seed, OpenWorldOptions options)
     {
         var table = new ShuffleSection("bosses", "Bosses",
@@ -348,17 +352,18 @@ internal static partial class ShuffleWorldTables
             _ => bank
         };
         var pool = options.StoryProfiles ? Gsd2EncounterPlan.ExpandedBossBanks : Gsd2EncounterPlan.BossBanks;
+        bool scale = options.UsesProfileStats ? ProfileChangesStats(options, true) : options.ShuffleBossStats;
         foreach (string bank in pool.Concat(["boss_gor", "boss_ki1", "boss_nik", "boss_las"]))
         {
             string selected = options.ShuffleBosses && Gsd2EncounterPlan.IsShuffleBoss(bank, options.MoreBosses)
                 ? Gsd2EncounterPlan.Boss(seed, bank, options.MoreBosses).Bank : bank;
-            bool vary = (options.UsesProfileStats || options.ShuffleBossStats) && (options.BossDifficulty is null
+            bool vary = scale && (options.BossDifficulty is null
                 ? Gsd2EncounterPlan.IsStatBoss(bank)
                 : Gsd2EncounterPlan.StoryBossCallbacks(bank, options.StoryProfiles).Start != 0 &&
                     Gsd2EncounterPlan.StoryBossCallbacks(selected, options.StoryProfiles).Start != 0);
             table.Row(selected != bank || vary, Label(bank), Label(selected),
                 vary ? options.UsesProfileStats ? StatsLabel(options, true) : options.BossDifficulty?.Adaptive == true ? "Adaptive" : "Seeded"
-                    : options.UsesProfileStats || options.ShuffleBossStats ? "Scripted" : "Off",
+                    : scale ? "Scripted" : options.UsesProfileStats ? "Original" : "Off",
                 Change(bank, selected));
         }
         return table;
@@ -376,6 +381,7 @@ internal static partial class ShuffleWorldTables
             "The game picks a row at battle time. Each row shows its planned replacement, using zero-based formation IDs. " +
             "Group sizes count enemies of each species. Individual enemies and final stats require native battle data.",
             "Original formation", "Seed formation", "Group sizes", "Selection", "Stats");
+        bool vary = options.UsesProfileStats ? ProfileChangesStats(options, false) : options.ShuffleEnemyStats;
         foreach (var (bank, first, shapes) in Gsd2EncounterPlan.RegularBanks)
         {
             var rows = shapes.Split(' ');
@@ -403,7 +409,7 @@ internal static partial class ShuffleWorldTables
                     status = "Depends on original levels. Load game data for the exact group.";
                     replacement += " or " + (fallback.HasValue ? groups : "a different grouping");
                 }
-                table.Row(target.HasValue || options.ShuffleEnemyStats || options.UsesProfileStats, original, result,
+                table.Row(result != original || vary, original, result,
                     Change(groups, replacement), status, stats);
             }
         }

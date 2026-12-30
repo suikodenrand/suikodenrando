@@ -150,8 +150,8 @@ internal sealed partial class EditorForm : Form
             AutoSize = true,
             MaximumSize = new Size(430, 0),
             ForeColor = Muted,
-            Text = "Uses 50% of the SPD gap from average Stars at the enemies’ median level. " +
-                "The group keeps its opening adjustment (10% slower to 25% faster) through knockouts."
+            Text = "If your party is 20% faster than the average Star at the enemies’ median level, enemies gain 10% SPD. " +
+                "The change stays between −10% and +25% for the whole battle."
         }, 0, 1);
         normal.Controls.Add(normalSettings);
         actors.Controls.Add(normal, 0, 2);

@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/SuikodenRandomizer.Core/SuikodenRandomizer.Core.csproj" />
     <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/TreasureBindingStore.cs" Link="Production/TreasureBindingStore.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.AvatarPlugin/BindingDirectory.cs" Link="Production/BindingDirectory.cs" />
   </ItemGroup>
 </Project>

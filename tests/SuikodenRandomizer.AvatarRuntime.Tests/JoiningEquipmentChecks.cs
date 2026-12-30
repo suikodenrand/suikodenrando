@@ -13,6 +13,38 @@ internal static partial class Program
 {
     private static void RunJoiningEquipmentChecks()
     {
+        Case("A blocked policy folder prevents native saving and legacy inventory fallback", () =>
+        {
+            string previous = BepInEx.Paths.ConfigPath;
+            BepInEx.Paths.ConfigPath = Path.Combine(previous, "blocked-policies");
+            try
+            {
+                string id = new('e', 64);
+                foreach (string path in new[] { TreasureBindingStore.PathFor(id), JoiningWeaponBindingStore.PathFor(id), JoiningEquipmentBindingStore.PathFor(id) })
+                {
+                    var world = new World(false);
+                    world.Runtime.Trace("Preparing policy folder fixture");
+                    string folder = Path.GetDirectoryName(path)!;
+                    File.WriteAllText(folder, "blocked");
+                    var before = Directory.GetFileSystemEntries(AvatarRuntime.Folder).OrderBy(name => name).ToArray();
+                    FinishUnboundLoad();
+                    object?[] args = { true, null, null };
+                    Check(world.Runtime.FaultReason is not null && !world.Runtime.TryPrepareUnboundNativeSave()
+                        && !(bool)InvokePatch(typeof(AvatarSavePreparationPatch), "Prefix", args)!,
+                        "A blocked policy folder allowed a native save");
+                    if (path == JoiningWeaponBindingStore.PathFor(id))
+                        Check(EquipmentRejects(() => JoiningWeaponBindingStore.Read(id, "fixture", "seed")), "A blocked weapon policy loaded as legacy");
+                    if (path == JoiningEquipmentBindingStore.PathFor(id))
+                        Check(EquipmentRejects(() => JoiningEquipmentBindingStore.Read(id, "fixture", "seed")), "A blocked equipment policy loaded as legacy");
+                    Check(File.ReadAllText(folder) == "blocked" && before.SequenceEqual(Directory.GetFileSystemEntries(AvatarRuntime.Folder).OrderBy(name => name)),
+                        "A failed policy read changed the campaign folder");
+                    File.Delete(folder);
+                    FinishUnboundLoad();
+                    Check(world.Runtime.TryPrepareUnboundNativeSave(), "A missing policy folder blocked an unrelated vanilla save");
+                }
+            }
+            finally { BepInEx.Paths.ConfigPath = previous; }
+        });
         Case("The S1 ordinary rune travels with the campaign through repeated save and load", () =>
         {
             var world = EquipmentWorld("Shuffle");

@@ -5,13 +5,17 @@ using System.Threading;
 public static class TestIdentity
 {
     private static long _next = 10000;
+
     public static IntPtr Next() => new IntPtr(Interlocked.Increment(ref _next));
 }
 
 public class NativeArray<T>
 {
     private readonly T[] _values;
-    public NativeArray(params T[] values) { _values = values; }
+    public NativeArray(params T[] values)
+    {
+        _values = values;
+    }
     public IntPtr Pointer { get; } = TestIdentity.Next();
     public int Count => _values.Length;
     public int Writes { get; private set; }
@@ -22,7 +26,8 @@ public class NativeArray<T>
         set
         {
             Writes++;
-            if (Writes == FailOnWrite) throw new InvalidOperationException("Injected native setter failure");
+            if (Writes == FailOnWrite)
+                throw new InvalidOperationException("Injected native setter failure");
             _values[index] = value;
         }
     }
@@ -32,12 +37,20 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 {
     public sealed class Il2CppStructArray<T> : NativeArray<T> where T : struct
     {
-        public Il2CppStructArray(params T[] values) : base(values) { }
+        public Il2CppStructArray(params T[] values) : base(values)
+        {
+        }
     }
 }
 
-public sealed class PLAYER_DATA { public int chara_id { get; set; } }
-public sealed class P_BATTLE_DATA { public PLAYER_DATA player_data { get; set; } = null!; }
+public sealed class PLAYER_DATA
+{
+    public int chara_id { get; set; }
+}
+public sealed class P_BATTLE_DATA
+{
+    public PLAYER_DATA player_data { get; set; } = null!;
+}
 public sealed class B_CHARA
 {
     public int chara_id { get; set; }
@@ -109,63 +122,164 @@ public static class BattleBase
     public static KMAGIC24_WORK? kmagic24_work { get; set; }
     public static KMAGIC25_WORK? kmagic25_work { get; set; }
     public static Func<int, bool> DeadCheck { get; set; } = _ => false;
+
     public static bool dead_check(int slot) => DeadCheck(slot);
+
     public static int check_kyoryoku(int player_no) => throw new NotSupportedException("Native matching is modeled independently by the fixture.");
+
     public static int make_command_data(int player_no) => throw new NotSupportedException();
+
     public static int make_kyoryoku_window(int player_no) => throw new NotSupportedException();
+
     public static int command_kyoryoku(int step_level) => throw new NotSupportedException();
+
     public static int command_kyoryoku01(int step_level) => throw new NotSupportedException();
+
     public static int command_kyoryoku02(int step_level) => throw new NotSupportedException();
+
     public static int command_kyoryoku10(int step_level) => throw new NotSupportedException();
+
     public static int command_kyoryoku99(int step_level) => throw new NotSupportedException();
+
     public static int player_kyoryoku_sub(int player_no) => throw new NotSupportedException();
+
     public static void FinishFunc(int player_no, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> participants) => throw new NotSupportedException();
+
     public static void DamageFunc(int player_no, int count, int multiplier, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> participants) => throw new NotSupportedException();
+
     public static int kmagic01_func03(int player_no) => throw new NotSupportedException();
+
     public static int kmagic01_func02(int player_no) => throw new NotSupportedException();
+
     public static int battle_turn_kyoryoku(int player_no) => throw new NotSupportedException();
+
     public static void initialize_battle() => throw new NotSupportedException();
+
     public static void battle_end_free() => throw new NotSupportedException();
 }
 
-public sealed class KMAGIC02_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC02_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC03_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC03_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC04_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC04_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC05_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC05_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC06_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC06_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC07_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC07_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC08_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC08_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC09_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC09_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC10_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC10_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC13_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC13_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC15_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC15_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC16_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC16_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC17_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC17_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC18_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC18_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC19_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC19_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC20_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC20_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC21_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC21_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC22_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC22_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC23_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC23_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC24_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC24_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}
 
-public sealed class KMAGIC25_WORK { public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!; public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!; }
+public sealed class KMAGIC25_WORK
+{
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_id { get; set; } = null!;
+    public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> p_flg { get; set; } = null!;
+}

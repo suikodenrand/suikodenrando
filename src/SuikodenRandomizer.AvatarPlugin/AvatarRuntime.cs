@@ -234,7 +234,7 @@ internal sealed partial class AvatarRuntime
             {
                 CheckUnboundSurveyLoad();
                 RequireNoOrphanedPolicyBindings(identity);
-                Trace("Unbound save: no 0.8 shuffle mapping found. Native loading continues without randomizer conversion or binding.");
+                Trace("Unbound save: no shuffle mapping found. Loading without converting or binding this save.");
                 return;
             }
             else IdentifyRun();
@@ -281,9 +281,8 @@ internal sealed partial class AvatarRuntime
         {
             // Only definite absence permits native passthrough. Read errors go
             // through the same save-admission failure path as malformed bindings.
-            try { File.GetAttributes(path); }
-            catch (FileNotFoundException) { continue; }
-            catch (DirectoryNotFoundException) { continue; }
+            using var file = CampaignBindingFiles.OpenReadIfPresent(path);
+            if (file is null) continue;
             throw new InvalidDataException("This snapshot has randomizer policy data but no campaign binding. Restore its campaign binding before saving.");
         }
     }
@@ -887,7 +886,7 @@ internal sealed partial class AvatarRuntime
     {
         RecordRunFailure();
         if (FaultReason is not null) return;
-        FaultReason = reason; Trace("STOP â€” saving blocked: " + reason);
+        FaultReason = reason; Trace("STOP - saving blocked: " + reason);
     }
     private void ResetPerformanceCounters()
     {

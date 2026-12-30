@@ -13,32 +13,19 @@ NSIS 3.11 setup includes Repair and Uninstall.
 Supported GameAssembly.dll SHA-256:
 e093f175eaf3734d293ca0a236c652dd7fcc72ea5fa10d7b21103edf12f11c3a
 
-This full installer includes the launcher and loader files. No separately
-installed .NET runtime, SDK or compiler is required. First BepInEx startup
-still downloads Unity reference libraries and generates interop; it needs
-internet access. Proprietary game files and personal saves are not included.
+You need internet access the first time you play so BepInEx can download the
+Unity files it needs. You'll need your own copy of the game. This download
+contains no personal saves.
 
-Fresh defaults: Shuffle, normal opening, English dialogue replacement ON,
-shuffled Unites ON for both games, chests OFF, F6 Hidden.
-S1 joining weapons use TirVariance; S2 joining weapons use RiouVariance.
-Both use the protagonist's current weapon level with a seeded -3 to +3
-offset at first join, including a possible exact match. Existing campaigns
-keep their policy and earned sharpening; native Riou-policy playtesting is
-pending. MatchRole and Level1 remain available for both games.
-Joining inventory/equipment defaults to MatchRole in all three modes in
-both games: the original role's full starting inventory, with comparable
-wearable substitutes for incompatible gear. Donor retains replacement gear.
-Saved campaigns keep their policy and acquired inventory; legacy campaigns
-are not retrofitted. Weapon levels are configured independently. Native S1
-Meg-for-Viktor first join and a subsequent save were checked; native reload
-was not observed. Broader S1/S2 compatibility and rejoin playtesting remains
-limited; managed tests cover saved-policy persistence.
+See Features and defaults.txt for starting settings. Your save keeps its
+cast, recruit equipment choices and weapon upgrades. To try new settings,
+start a new game or rebuild a copy of a compatible Shuffle save.
 
-Existing saves, settings and campaign bindings are preserved on upgrade.
+Setup includes the loader and the .NET runtimes. Repair keeps existing
+saves, settings and campaign files.
 
-See the release notes for test coverage. Setup installs third-party notices
-and complete extracted upstream sources in <game>/StarsOfDestiny Setup/Licenses
-(sources under Source).
-The unused Install.cmd wrapper and duplicate support/source copies are omitted.
-Restore.cmd, Restore.ps1 and their required Install.ps1 helper remain installed
-in <game>/StarsOfDestiny Setup for transaction recovery.
+Open StarsOfDestiny Setup in the game folder for Release notes.md and the
+Licenses folder. The source files for the bundled third-party components are
+under Licenses/Source. To undo an installation, see Troubleshooting.txt.
+Keep Restore.cmd, Restore.ps1 and Install.ps1 together in the support
+folder.

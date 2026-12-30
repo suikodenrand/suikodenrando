@@ -78,7 +78,7 @@ try {
         )
     }
     $testProjects = Get-ChildItem -Path 'tests/*/*.csproj' -File |
-        Where-Object { $_.BaseName.EndsWith('.Tests') -and $_.BaseName -notin $specialistTests } |
+        Where-Object { $_.BaseName -match '\.(Smoke)?Tests$' -and $_.BaseName -notin $specialistTests } |
         Sort-Object BaseName
 
     foreach ($project in $testProjects) {

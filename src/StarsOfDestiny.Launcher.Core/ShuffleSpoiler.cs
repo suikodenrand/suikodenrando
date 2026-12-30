@@ -72,25 +72,19 @@ public static class ShuffleSpoiler
             foreach (var (changed, cells) in section.Rows) page.Row(changed, cells);
             page.End();
         }
-        string chestPolicy = input.ShuffleChests switch
-        {
-            null => "Unresolved • no saved chest policy",
-            false => "Original",
-            true when input.S1TreasurePaused => "Saved shuffle paused",
-            _ => "Shuffled"
-        };
+        string chestPolicy = ChestSetting(input);
         Add(Recruits(input));
         Add(StartingRolls(input, data));
         Add(input.Game == 1 ? FirstChests(input) : SecondChests(input, data));
         foreach (var section in ShuffleWorldTables.Build(input.Game, profile.Seed, rules,
             data is null ? null : data.ItemName, data is null ? null : data.ItemValue,
             battles, data is null ? null : data.Text, shops)) Add(section);
-        Add(Settings(input, chestPolicy));
+        Add(Settings(input, rebuild: false));
 
         string source = input.IsPreview ? "New campaign preview" : "Saved campaign";
         string version = typeof(ShuffleSpoiler).Assembly.GetName().Version!.ToString(3);
         return page.Page(input.Game == 1 ? "Suikoden I" : "Suikoden II", "Shuffle", profile.Seed,
-            [source, input.StartPoint ?? "Story start unrecorded"],
+            [source, ShuffleLabels.Start(input.StartPoint)],
             [$"Stars of Destiny {version}", $"{rules.ExperienceMultiplier}× XP", $"{rules.PotchMultiplier}× Potch",
                 input.IsPreview ? "Uses the selected settings" : "Uses the selected save binding"],
             profile.Fingerprint, chestPolicy);
@@ -115,9 +109,18 @@ public static class ShuffleSpoiler
     {
         bool naturalHero = input.Game == 2 && input.Profile.IncludesProtagonist &&
             S2DonorWeapons.IsNatural(input.Profile.Assignments[Gsd2CharacterCatalog.ProtagonistId]);
-        string reference = input.Game == 1 ? "Tir" : naturalHero ? "Riou's saved sharpening" : "Riou";
+        string reference = input.Game == 1 ? "Tir’s weapon level" : naturalHero ? "Riou’s saved weapon level" : "Riou’s weapon level";
+        string JoiningLevel(int offset)
+        {
+            if (offset == 0) return $"Matches {reference} at recruitment";
+            int levels = Math.Abs(offset);
+            string unit = levels == 1 ? "level" : "levels";
+            string direction = offset > 0 ? "above" : "below";
+            return $"{levels} {unit} {direction} {reference} at recruitment";
+        }
         var section = new ShuffleSection("recruits", "Recruits",
             "Find the original story role to see which fighter takes its place. Story conditions and recruitment timing still apply." +
+            (input.WeaponPolicy is "TirVariance" or "RiouVariance" ? " Sharpenable weapons stay between levels 1 and 16." : "") +
             (HeroChanged(input) ? " The hero and the replacement each use their own weapon and range." : "") +
             (naturalHero && input.WeaponPolicy == "RiouVariance" && !input.Rules.Options.ShuffleRecruitWeaponLevels
                 ? " The lead has a natural weapon. Joining levels use Riou's saved sharpening, with a minimum reference level of 1." : ""),
@@ -129,8 +132,8 @@ public static class ShuffleSpoiler
             string weapon = input.Game == 2 && S2DonorWeapons.IsNatural(donor) ? "Natural weapon"
                 : BindingDocument.KeepsCanonical(input.Profile, role) ? $"Own weapon, {HeroWeaponLevel(input, role, donor).ToLowerInvariant()}"
                 : offset.HasValue
-                ? $"{reference} at join {offset.Value:+0;-0;±0} (within weapon limits)"
-                : input.Rules.Options.ShuffleRecruitWeaponLevels ? "See starting rolls" : input.WeaponPolicy;
+                ? JoiningLevel(offset.Value)
+                : input.Rules.Options.ShuffleRecruitWeaponLevels ? "See starting rolls" : ShuffleLabels.Weapon(input.WeaponPolicy);
             if (input.CastleFounder(role)) weapon = role == 38 ? "Castle start · level 3" : "Castle start · level 5";
             section.Row(role != donor, Fighter(input, role), Fighter(input, donor), role.ToString(), donor.ToString(), weapon);
         }
@@ -148,7 +151,7 @@ public static class ShuffleSpoiler
             ? RecruitVariation.Independent(seed, input.Game, ids, data is null ? null : data.Level) : null;
         string[] headers = ["Fighter", "Weapon level", "Stats from", "Rune", "Equipment", "Supplies"];
         var section = new ShuffleSection("kits", "Starting rolls",
-            "These are first-join rolls. The game applies story conditions, protected equipment, native level adjustments and rune restrictions. Stats show the sources before growth." +
+            "Here’s what each fighter starts with when they join. Story events can change their level or restrict their equipment and runes. Stats are shown before level gains." +
             (input.Rules.ShuffleHeroStats ? " Protagonist rolls include both sides of a swap and take priority over replacement bases." :
                 HeroChanged(input) ? " The hero and the replacement use their own growth rates. Each role keeps its level, XP, runes and inventory." : "") +
             (input.Game == 1 ? " The shuffle skips locked slots. The “Unlock character equipment and runes” option can allow compatible menu swaps." : "") +
@@ -178,12 +181,12 @@ public static class ShuffleSpoiler
             }
             int rates = growth?[donor] ?? donor;
             string stat = columns is not null ? OpenWorldSpoiler.AttributeSources(input.Game, columns[donor], id => Fighter(input, id))
-                : !rules.ShuffleRecruitStats ? name : stats is null ? "Native levels unavailable" :
+                : !rules.ShuffleRecruitStats ? name : stats is null ? "Original levels unavailable" :
                 stats.TryGetValue(donor, out int from) ? Fighter(input, from) : "Protected";
-            string weapon = rules.ShuffleRecruitWeaponLevels ? "Protected" : input.WeaponPolicy;
+            string weapon = rules.ShuffleRecruitWeaponLevels ? "Protected" : ShuffleLabels.Weapon(input.WeaponPolicy);
             string rune = rules.ShuffleRecruitRunes ? "Rolled at join" : "Original";
-            string equipment = rules.ShuffleRecruitEquipment ? "Rolled at join" : input.EquipmentPolicy;
-            string supplies = rules.ShuffleRecruitItems ? "Rolled at join" : input.EquipmentPolicy;
+            string equipment = rules.ShuffleRecruitEquipment ? "Rolled at join" : ShuffleLabels.Equipment(input.EquipmentPolicy);
+            string supplies = rules.ShuffleRecruitItems ? "Rolled at join" : ShuffleLabels.Equipment(input.EquipmentPolicy);
             if (input.Game == 1 && fighters.TryGetValue(donor, out var f))
             {
                 if (rules.ShuffleRecruitWeaponLevels) weapon = ToranRecruitRolls.WeaponLevel(seed, donor).ToString();
@@ -213,10 +216,10 @@ public static class ShuffleSpoiler
             else if (input.Game == 2)
             {
                 if (rules.ShuffleRecruitWeaponLevels)
-                    weapon = data is null ? "Native levels unavailable" : data.WeaponLevel(donor) is { } level
+                    weapon = data is null ? "Original levels unavailable" : data.WeaponLevel(donor) is { } level
                         ? $"{level} → {Gsd2RecruitRoll.WeaponLevel(seed, donor)}" : "Protected";
                 if (rules.ShuffleRecruitItems)
-                    supplies = data is null ? "Native pockets unavailable" : SecondSupplies(data, seed, donor, match, rules.ExpandedRecruitItems);
+                    supplies = data is null ? "Original inventory unavailable" : SecondSupplies(data, seed, donor, match, rules.ExpandedRecruitItems);
             }
             if (input.CastleFounder(role))
             {
@@ -298,34 +301,29 @@ public static class ShuffleSpoiler
         return section;
     }
 
+    private static string ChestSetting(ShuffleSpoilerInput input) => input.ShuffleChests switch
+    {
+        null => "Unresolved • no saved chest policy",
+        false => "Original",
+        true when input.S1TreasurePaused => "Saved shuffle paused",
+        _ => "Shuffled"
+    };
+
     public static string DescribeRebuild(ShuffleSpoilerInput input)
     {
         var rules = input.Rules.Options;
-        var table = Settings(input, input.ShuffleChests == true ? "Shuffled" : "Original");
-        static string Joined(string value) => value switch
-        {
-            "Donor" => "Use replacement",
-            "MatchRole" => "Match story role",
-            "Level1" => "Level 1",
-            "TirVariance" => "Within 3 levels of Tir",
-            "RiouVariance" => "Within 3 levels of Riou",
-            _ => value
-        };
+        var table = Settings(input, rebuild: true);
         string Roll(bool enabled) => enabled ? "Shuffled" : "Original";
         var parts = new List<string>
         {
             $"{rules.Difficulty} difficulty   ·   {rules.ExperienceMultiplier}× XP   ·   {rules.PotchMultiplier}× potch",
-            $"Enemies   {Roll(rules.ShuffleEnemies)}      Bosses   {Roll(rules.ShuffleBosses)}      Chests   {Roll(input.ShuffleChests == true)}",
-            $"Hero in shuffle   {(input.Profile.IncludesProtagonist ? "Yes" : "No")}      Permanent death   {(input.Rules.PermanentLosses ? "On" : "Off")}",
+            $"Enemies   {Roll(rules.ShuffleEnemies)}      Bosses   {Roll(rules.ShuffleBosses)}      Chests   {ChestSetting(input)}",
+            $"{(input.Game == 1 ? "Tir" : "Riou")} in shuffle   {(input.Profile.IncludesProtagonist ? "Yes" : "No")}      Permanent Death   {(input.Rules.PermanentLosses ? "On" : "Off")}",
             "",
             "Campaign settings"
         };
         foreach (var (_, cells) in table.Rows.OrderByDescending(row => row.Changed))
-        {
-            if (cells[0] is "Chest policy" or "Hero in recruit pool" or "Shuffle Enemies" or "Shuffle Bosses") continue;
-            if (cells[0] == "Permanent death" && !input.Rules.PermanentLosses) continue;
-            parts.Add(cells[0] + "    " + Joined(cells[1]).ReplaceLineEndings(Environment.NewLine));
-        }
+            parts.Add(cells[0] + "    " + cells[1].ReplaceLineEndings(Environment.NewLine));
         return string.Join(Environment.NewLine, parts);
     }
 
@@ -338,11 +336,11 @@ public static class ShuffleSpoiler
             $"Early attacks have limits. HP and other stats roll {range.Minimum}–{range.Maximum}% of base, then gain another {other}%.";
     }
 
-    private static ShuffleSection Settings(ShuffleSpoilerInput input, string policy)
+    private static ShuffleSection Settings(ShuffleSpoilerInput input, bool rebuild)
     {
         var r = input.Rules.Options;
         var table = new ShuffleSection("rules", "Settings",
-            "Prepared before play. Adaptive scaling, actual loot awarded and equipped items depend on game state.",
+            "The enemies you face, the drops you get and the gear you wear can change as you play.",
             "Setting", "Value");
         static string Limits(bool enabled, EncounterDifficulty? d)
         {
@@ -351,33 +349,44 @@ public static class ShuffleSpoiler
             string adaptive = d.Adaptive ? $"Adaptive · level offset {d.AdaptiveLevel.Minimum} to {d.AdaptiveLevel.Maximum} · stat offset {d.AdaptiveStat.Minimum} to {d.AdaptiveStat.Maximum} percentage points" : "Fixed ranges";
             return $"{adaptive}\nLevels {d.Level.Minimum}–{d.Level.Maximum} · stats {d.Stat.Minimum}–{d.Stat.Maximum}%";
         }
-        table.Row(true, "Chest policy", policy);
-        table.Row(true, "Hero in recruit pool", input.Profile.IncludesProtagonist ? "Yes" : "No");
+        if (!rebuild)
+        {
+            table.Row(input.ShuffleChests == true, "Treasure chests", ChestSetting(input));
+            table.Row(input.Profile.IncludesProtagonist, ShuffleLabels.Setting(input.Game == 1 ? "IncludeTir" : "IncludeProtagonist"),
+                input.Profile.IncludesProtagonist ? "On" : "Off");
+        }
         table.Row(input.Rules.UseHeroBaseStats || input.Rules.ShuffleHeroStats, "Protagonist stats",
             input.Rules.ShuffleHeroStats ? "Seeded rolls, including both sides of a swap" :
             input.Rules.UseHeroBaseStats && HeroChanged(input) ? "Use each replacement’s own stats on rebuild" :
             "Keep saved stats on rebuild");
-        table.Row(input.Rules.PermanentLosses, "Permanent death", !input.Rules.PermanentLosses ? "Off" :
-            input.Game == 1 ? "On · Permanent losses count from Toran Castle. Fallen fighters can appear in required scenes. Losses can affect the ending."
-                : "On · Fallen fighters can appear in required scenes. F6 lists them separately from active fighters and Convoy.");
-        table.Row(true, "Joining equipment", input.EquipmentPolicy);
-        table.Row(true, "Joining weapon level", r.ShuffleRecruitWeaponLevels ? "Randomized" : input.WeaponPolicy);
+        if (!rebuild || input.Rules.PermanentLosses)
+            table.Row(input.Rules.PermanentLosses, "Permanent Death", !input.Rules.PermanentLosses ? "Off" :
+                input.Game == 1 ? "On · Permanent losses count from Toran Castle. Fallen fighters can appear in required scenes. Losses can affect the ending."
+                    : "On · Fallen fighters can appear in required scenes. F6 lists them separately from active fighters and Convoy.");
+        table.Row(input.EquipmentPolicy != "MatchRole", "Joining inventory & equipment", ShuffleLabels.Equipment(input.EquipmentPolicy));
+        string defaultWeapon = input.Game == 1 ? "TirVariance" : "RiouVariance";
+        table.Row(r.ShuffleRecruitWeaponLevels || input.WeaponPolicy != defaultWeapon, "Joining weapon level",
+            r.ShuffleRecruitWeaponLevels ? "Randomized" : ShuffleLabels.Weapon(input.WeaponPolicy));
         if (r.UsesProfileStats)
         {
             string regular = ToranEncounterPlan.RegionalShuffle(r)
                 ? ShuffleEnemySummary(r.Difficulty, r.WiderStats) : "";
-            table.Row(true, "Encounter curve", r.Difficulty + " · HD difficulty is separate." +
+            table.Row(r.Difficulty != SevenSealsDifficulty.Original, "Encounter curve", r.Difficulty + " · HD difficulty is separate." +
                 (regular.Length == 0 ? " Shuffled opponents keep their own physical and magical attacks." : ""));
             foreach (bool boss in new[] { false, true })
             {
                 if (!boss && regular.Length > 0)
                 {
-                    table.Row(true, "Enemy scaling", regular + " Levels stay local.");
+                    table.Row(true, "Enemy scaling", regular + " Levels match the original encounter.");
                     continue;
                 }
                 var percent = EncounterDifficulty.ProfilePercent(r.Difficulty, boss, r.WiderStats);
-                string late = boss && r.ScalesEndgameBosses ? $" Supported bosses scale above living party median 60. Maximum base HP then reaches {ToranEncounterPlan.HpLimit(r, true, 99, input.Game == 2):N0} per actor." : " Levels stay local.";
-                table.Row(true, boss ? "Boss scaling" : "Enemy scaling", $"{percent.Minimum}–{percent.Maximum}% of base stats.{late}");
+                string late = boss && r.ScalesEndgameBosses ? $" Once the median level of your living party exceeds 60, affected bosses can have up to {ToranEncounterPlan.HpLimit(r, true, 99, input.Game == 2):N0} base HP each." : " Levels match the original encounter.";
+                string stats = percent.Minimum == percent.Maximum
+                    ? $"{percent.Minimum}% of base stats."
+                    : $"{percent.Minimum}–{percent.Maximum}% of base stats.";
+                table.Row(percent.Minimum != 100 || percent.Maximum != 100 || (boss && r.ScalesEndgameBosses),
+                    boss ? "Boss scaling" : "Enemy scaling", stats + late);
             }
         }
         else
@@ -387,17 +396,18 @@ public static class ShuffleSpoiler
         }
         if (r.StoryProfiles)
             table.Row(r.ScalesEndgameBosses, "Endgame boss scaling", r.ScalesEndgameBosses
-                ? "Enabled above living party median 60, up to level 99." : "Off");
+                ? "Bosses can scale up to level 99 once the median level of your living party exceeds 60." : "Off");
         if (r.StoryProfiles)
-            table.Row(r.GraduatedExperience, "Battle experience", r.GraduatedExperience
-                ? "Graduated XP ceiling against stronger enemies until living party median 30. Fortune, variant bonuses and the XP multiplier apply afterward."
-                : "Native battle XP before any variant bonus and the XP multiplier.");
+            table.Row(r.GraduatedExperience, "Graduated XP ceiling", r.GraduatedExperience
+                ? "Limits XP from stronger enemies until the median level of your living party reaches 30. Fortune, variant bonuses and the XP multiplier apply afterward."
+                : "Off. The game calculates the usual XP, then applies any variant bonus and the XP multiplier.");
         foreach (var (active, setting, details) in VariantSettings(r)) table.Row(active, setting, details);
         foreach (var (key, feature) in StoryRandomizerRules.FeatureKeys)
         {
+            if (rebuild && feature is OpenWorldFeatures.Enemies or OpenWorldFeatures.Bosses) continue;
             if (r.UsesProfileStats && feature is OpenWorldFeatures.EnemyStats or OpenWorldFeatures.BossStats) continue;
             bool active = (r.Features & feature) != 0;
-            string label = System.Text.RegularExpressions.Regex.Replace(key, "(?<=[a-z])(?=[A-Z])", " ");
+            string label = ShuffleLabels.Setting(key);
             table.Row(active, label, active ? "On" : "Off");
         }
         return table;

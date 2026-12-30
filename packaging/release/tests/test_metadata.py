@@ -222,16 +222,35 @@ class PackageMetadataChecks(unittest.TestCase):
     def test_player_guides_explain_inventory_scope_and_legacy_saves(self):
         for kind in ('setup', 'manual'):
             with self.subTest(package=kind):
-                text = (HERE / 'docs' / kind / 'Features and defaults.txt').read_text(encoding='utf-8')
+                path = HERE / 'docs' / kind / 'Features and defaults.txt'
+                text = ' '.join(path.read_text(encoding='utf-8').split())
                 self.assertIn(f'STARS OF DESTINY {release.VERSION}', text)
-                self.assertIn('JoiningEquipment=MatchRole', text)
-                self.assertIn('consumables such as Medicine', text)
-                self.assertIn('comparable equipment', text)
-                self.assertIn('keep Donor behavior', text)
-                self.assertIn('An S1 native test checked Meg', text)
-                self.assertIn('subsequent native save', text)
-                self.assertIn('Reload was not\nobserved', text)
-                self.assertIn('managed tests cover saved-policy persistence', text)
+                self.assertIn("Original role's starting inventory (default)", text)
+                self.assertIn("Replacement's starting inventory", text)
+                self.assertIn('Medicine', text)
+                self.assertIn('comparable gear they can wear', text)
+                self.assertIn("Older saves from before this option keep using the replacement's items", text)
+                self.assertIn('the first time a fighter joins', text)
+                self.assertIn("Used items don't come back", text)
+
+    def test_player_guides_cover_rune_slots_and_weapon_settings(self):
+        for kind in ('setup', 'manual'):
+            with self.subTest(package=kind):
+                path = HERE / 'docs' / kind / 'Features and defaults.txt'
+                text = ' '.join(path.read_text(encoding='utf-8').split())
+                self.assertIn("protagonist's extra slot", text)
+                self.assertIn('Water Rune alongside Soul Eater', text)
+                self.assertIn('wait until Riou has Bright Shield', text)
+                self.assertIn('Randomization > Starting weapon levels', text)
+                self.assertIn('Characters > Joining weapon level', text)
+                self.assertIn('level from 1 to 16', text)
+                self.assertNotRegex(text, r'(?i)not included.{0,220}extra rune slots')
+
+    def test_maintainer_guide_keeps_playtest_limits(self):
+        text = ' '.join((HERE / 'README.md').read_text(encoding='utf-8').split())
+        self.assertIn('Meg replacing Viktor at first join', text)
+        self.assertIn('reload was not observed', text)
+        self.assertIn('Managed tests cover saved-policy persistence', text)
 
 
 if __name__ == '__main__':

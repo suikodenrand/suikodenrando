@@ -79,7 +79,7 @@ Both adaptive switches turn on when you apply a preset. Stat offsets are percent
 
 ## Previous presets through v1.0.1
 
-The Seven Seals launcher has a **Difficulty** tab. Ordinary enemies and bosses have separate level and stat sliders and can enable adaptive scaling independently. Boss settings also cover the seven seal guardians and the final boss. The campaign saves its difficulty settings when it starts. Existing r45 campaigns and their later snapshots keep the r45 rolls.
+These presets used separate level and stat sliders for ordinary enemies and bosses under **Difficulty**. You could turn on adaptive scaling for either group. Boss settings also applied to the seven seal guardians and the final boss. Campaigns started under the earlier rules keep their original rolls, even after you save again.
 
 | Preset | Ordinary level / stat limits | Boss level / stat limits | Ordinary adaptive offsets | Boss adaptive offsets |
 | --- | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ The Seven Seals launcher has a **Difficulty** tab. Ordinary enemies and bosses h
 
 All three presets enable both adaptive switches. Standard uses the native catalog's level-60 ordinary enemy ceiling and level-75 final boss as reference points. Its boss floor matches the original level-12 Clay Doll. It keeps the randomizer's regional roll weights and adaptive party reference. Choose a preset, then adjust either class with the sliders. These settings apply to new campaigns when that class has level and stat variation enabled. Existing saved rules and explicitly configured difficulty values in launcher profiles are retained.
 
-In a matched 1,000-seed sweep at party level 20, the Great Forest trail's 90th-percentile enemy level fell from 72 under the original r48 default to 22 under Standard. At party level 60, the final boss's 90th-percentile level fell from 92 to 69. These are generator results. Fight outcomes depend on the party and equipment.
+Across the same 1,000 seeds at party level 20, the Great Forest trail's 90th-percentile enemy level fell from 72 with the old static settings to 22 with the Standard preset above. At party level 60, the final boss's 90th-percentile level fell from 92 to 69. These are generator results. Fight outcomes depend on the party and equipment.
 
 Any absolute level bound can be set from 1 to 99. A stat multiplier applies after the game data's original traits have been normalized to the rolled level. About 90% of each stat's rolls stay in the lower half of its allowed range. Level rolls weight the low bands near Gregminster and in the starter mountains. Most ordinary enemies elsewhere, native bosses and guardians favor the lower part of their own ranges. The final boss favors the upper part of the boss range.
 
@@ -97,13 +97,17 @@ Adaptive scaling uses the median level of living active fighters, rounded down f
 
 Gregminster's native solo Furball formation keeps its original AI and rolls level 2–4 at 65–100% when enemy stat variation is enabled. With variation off it keeps its native stats. It stays in the native encounter pool. Its training limits supersede the difficulty sliders.
 
-## Historical r48 simulation against r45
+## Historical comparison of enemy levels, HP and XP
 
-The tables below use r48's original settings. Its static defaults used levels 1–99 for ordinary enemies and 16–99 for bosses, with 65–255% stats for both. The adaptive comparison kept those absolute ranges. It used level offsets of −8…+8 for ordinary enemies and −3…+12 for bosses, and stat offsets of −20…+35 pp and −10…+50 pp respectively.
+These tables compare three older sets of rules. For the current settings, see [Difficulty and battle XP](toran-discovery.md#difficulty-and-battle-xp).
 
-The comparison ran seeds `0`–`999` using the archived r45 level and stat rules and extracted S1 battle records. Every occupied starting slot in each applicable formation contributes one actor sample. The simulation gives formations equal weight, uses the original formation's reward and stat slots, and samples each of the seven actual seeded guardian donors. Extra actors from scripted phases and transformations are outside these counts. The detailed output also breaks down results by native bank.
+- **Baseline** uses the original level and stat rolls.
+- **Balanced** uses fixed ranges of levels 1–99 for ordinary enemies and 16–99 for bosses, with 65–255% stats for both.
+- **Adaptive** uses the same limits. Ordinary enemies roll from 8 levels below the party reference to 8 above it. Bosses roll from 3 below to 12 above. Stat offsets are −20…+35 percentage points for ordinary enemies and −10…+50 for bosses.
 
-| Encounter | Actors per ruleset | r45 level P10/50/90 | Balanced level P10/50/90 | Adaptive level P10/50/90 | Balanced Lv. 80+ / 99 | Mean HP, r45 / balanced / adaptive |
+The comparison used seeds `0`–`999` and battle data from Suikoden I. Every occupied starting slot in each applicable formation contributes one actor sample. The simulation gives formations equal weight, uses the original formation's reward and stat slots, and samples each of the seven actual seeded guardian donors. Extra actors from scripted phases and transformations are outside these counts. The detailed output also breaks down results by native bank.
+
+| Encounter | Actors per ruleset | Baseline level P10/50/90 | Balanced level P10/50/90 | Adaptive level P10/50/90 | Balanced Lv. 80+ / 99 | Mean HP, baseline / balanced / adaptive |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Solo Furball | 1,000 | 2 / 5 / 8 | 2 / 3 / 4 | 2 / 3 / 4 | 0 / 0% | 29 / 12 / 12 |
 | Gregminster field, other rows | 22,000 | 2 / 5 / 8 | 2 / 8 / 27 | 1 / 1 / 4 | 0.84 / 0.04% | 30 / 143 / 9 |
@@ -113,15 +117,15 @@ The comparison ran seeds `0`–`999` using the archived r45 level and stat rules
 | Seal guardians | 7,000 | 19 / 35 / 51 | 21 / 46 / 82 | 40 / 44 / 51 | 11.63 / 0.47% | 3,917 / 8,353 / 5,744 |
 | Final boss | 3,000 | 55 / 63 / 71 | 57 / 71 / 92 | 69 / 72 / 76 | 24.90 / 1.00% | 9,098 / 13,738 / 11,963 |
 
-The HP cap was 30,000 and the other stat caps were 999. The r45 and sampled adaptive runs hit neither cap. In the balanced run, HP capped for 1.57% of native boss actors, 2.13% of guardians and 1.40% of final boss actors. STR capped for 0.20% of Gregminster field actors, 0.81% in the mountains, 1.70% of other ordinary actors, 2.54% of native bosses, 2.13% of guardians and 8.10% of final boss actors. MAG caps occurred at 0.06%, 0.09%, 0.29%, 0.20% and 1.20% respectively from the mountains through the final boss. DEX, PROT, SPD and LCK never capped in this sample.
+The HP cap was 30,000 and the other stat caps were 999. The baseline and adaptive runs hit neither cap. In the balanced run, HP capped for 1.57% of native boss actors, 2.13% of guardians and 1.40% of final boss actors. STR capped for 0.20% of Gregminster field actors, 0.81% in the mountains, 1.70% of other ordinary actors, 2.54% of native bosses, 2.13% of guardians and 8.10% of final boss actors. MAG caps occurred at 0.06%, 0.09%, 0.29%, 0.20% and 1.20% respectively from the mountains through the final boss. DEX, PROT, SPD and LCK never capped in this sample.
 
-The first candidate put 2.44% of Gregminster field actors and 2.91% of mountain actors at level 80 or higher. The final weights move more opening rolls into the low bands and retain rare level 99 rolls. The pre-boat playtest should use the narrower opening weights and record escape and loss rates before considering any increase.
+The first candidate put 2.44% of Gregminster field actors and 2.91% of mountain actors at level 80 or higher. The final weights made lower levels more common near the start, though a level 99 enemy was still possible. The simulation did not measure how often players escaped or lost a battle before getting the boat.
 
 ### XP and rewards
 
 The native XP routine in the pinned remaster build clamps enemy minus fighter level to −14 through +15, looks up each defeated enemy's contribution, divides by the active battle party size and applies a five-XP minimum before Fortune and the campaign multiplier. The simulation used the native lookup table, three living fighters at the listed reference level, no Fortune and 2× campaign XP. It assumes victory over every starting actor and reports awards before any level-up handling.
 
-| Encounter | Fighter level | r45 XP | Balanced XP | Adaptive XP | Mean stored Potch field, all rules |
+| Encounter | Fighter level | Baseline XP | Balanced XP | Adaptive XP | Mean stored Potch field, all rules |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Solo Furball | 1 | 1,956.5 | 642.6 | 642.6 | 70.0 |
 | Gregminster field, other rows | 4 | 1,567.3 | 6,594.7 | 410.4 | 65.0 |
@@ -135,12 +139,14 @@ XP values are mean awards per fighter per formation. A high static roll can acce
 
 ### Progression and Nuzlocke
 
-- The solo training formation qualified at level 4 or below in 1,000 of 1,000 seeds, compared with 422 r45 seeds for that same slot. All 1,000 seeds placed the Kwaba Pass in one of the two starter mountains, the Boat License in the Great Forest and the Wind Rune Core at Toran Lake Castle, with all seven distinct seal assignments intact.
-- In the Great Forest trail bank (`vb6_map_01_battle_00`), the median and 90th-percentile levels were 30 / 50 in r45, 36 / 72 with balanced rules and 23 / 29 with adaptive enemies at the level-25 reference. The static route can roll significantly stronger encounters before the Boat License.
-- Mean starting HP summed across the seven wardens went from 27,420 in r45 to 58,470 with balanced static rules and 40,208 with adaptive bosses at a reference level of 42. The highest single guardian reached 30,000 HP in the balanced sample.
+- The solo training formation qualified at level 4 or below in 1,000 of 1,000 seeds, compared with 422 of the same seeds under the baseline rules. All 1,000 seeds placed the Kwaba Pass in one of the two starter mountains, the Boat License in the Great Forest and the Wind Rune Core at Toran Lake Castle, with all seven distinct seal assignments intact.
+- In the Great Forest trail bank (`vb6_map_01_battle_00`), the median and 90th-percentile levels were 30 / 50 under the baseline rules, 36 / 72 with balanced rules and 23 / 29 with adaptive enemies at the level-25 reference. The static route can roll significantly stronger encounters before the Boat License.
+- Mean starting HP summed across the seven wardens went from 27,420 under the baseline rules to 58,470 with balanced static rules and 40,208 with adaptive bosses at a reference level of 42. The highest single guardian reached 30,000 HP in the balanced sample.
 - In the Nuzlocke model, a party at levels 10, 21 and 34 that lost its strongest fighter moved from a reference level of 21 to 15. The first guardian averaged level 23.8 before the loss and 20.2 after it with adaptive bosses. Balanced static rolls averaged 48.5 in both cases.
 
-The comparison runs through the shipped roll code:
+### Reproducing the comparison
+
+The [comparison tool](../tests/SuikodenRandomizer.OpenWorldBattles.Tests/BalanceComparison.cs) prints the baseline as `r45`. Its `balanced` and `adaptive` results use the two historical `r48` configurations. Run it with your local battle records and XP table.
 
 ```powershell
 dotnet run --project tests/SuikodenRandomizer.OpenWorldBattles.Tests -c Release -- --compare-balance artifacts/DiscoveryBattles/native-records.json artifacts/Task6-xp/xp-table.txt

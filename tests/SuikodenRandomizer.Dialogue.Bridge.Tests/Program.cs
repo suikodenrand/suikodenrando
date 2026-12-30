@@ -54,8 +54,11 @@ Case("Original S2 camp body and direct alias use the same source-pinned replacem
     Check(Raw(camp, Camp) == expected && Raw(camp, CampAlias) == expected);
     Check(expected.Contains("♂㈱", StringComparison.Ordinal));
     Check(Raw(camp, Camp) == expected);
-    Check(DialogueNative.Status(ActiveGame.Gsd2) == "Dialogue names: eligible for supported English dialogue. Rewritten lookups this session: 3.");
-    Check(DialogueNative.Status(ActiveGame.Gsd1).Contains("Rewritten lookups this session: 0."));
+    Check(DialogueNative.Status() == "Shuffled names in dialogue: on for supported English lines.");
+    DialogueNative.TraceStatus(ActiveGame.Gsd2);
+    Check(UnifiedPlugin.HostLog.Messages.Last().Contains("Rewritten lookups this session: 3."));
+    DialogueNative.TraceStatus(ActiveGame.Gsd1);
+    Check(UnifiedPlugin.HostLog.Messages.Last().Contains("Rewritten lookups this session: 0."));
 });
 Case("No caller scope, mismatched source, unrelated text table and suppressed name return original", () =>
 {
@@ -84,7 +87,7 @@ Case("Ownership or language changing inside native name resolution rolls back", 
     using (DialogueNative.Enter(ActiveGame.Gsd2, () => Snapshot(ActiveGame.Gsd2, role =>
     { TextMasterData.CurrentLanguage = TextMasterData.Lang.Japanese; return S2Name(role); }))) Check(Raw(camp, Camp) == camp);
     using (DialogueNative.Enter(ActiveGame.Gsd2, () => throw new Exception("foreign language callback must not be called"))) Check(Raw(camp, Camp) == camp);
-    Check(DialogueNative.Status(ActiveGame.Gsd2).Contains("inactive in the current language"));
+    Check(DialogueNative.Status().Contains("English only"));
     TextMasterData.CurrentLanguage = TextMasterData.Lang.English;
 });
 Case("Shared user setting off prevents rewriting even inside a live scope", () =>
@@ -92,7 +95,7 @@ Case("Shared user setting off prevents rewriting even inside a live scope", () =
     using var scope = DialogueNative.Enter(ActiveGame.Gsd2, () => Snapshot(ActiveGame.Gsd2, S2Name));
     var setting = config.Bind("Dialogue", "ReplaceCharacterMentions", true, "");
     setting.Value = false;
-    Check(Raw(camp, Camp) == camp && DialogueNative.Status(ActiveGame.Gsd2) == "Dialogue names: off.");
+    Check(Raw(camp, Camp) == camp && DialogueNative.Status() == "Shuffled names in dialogue: off.");
     setting.Value = true;
 });
 Game(ActiveGame.Gsd1);

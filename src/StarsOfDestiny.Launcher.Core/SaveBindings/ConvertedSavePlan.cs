@@ -12,7 +12,7 @@ namespace SaveBindingEditor.Core;
 
 public sealed record ConvertedFileChange(string Path, byte[]? OriginalBytes, byte[] EditedBytes);
 
-/// <summary>Creates a separate native test slot and its complete, content-matched binding bundle.</summary>
+/// <summary>Plans the save copy and the campaign files that belong to it.</summary>
 public sealed class ConvertedSavePlan
 {
     public StatRebuildPreview Preview { get; }
@@ -30,16 +30,16 @@ public sealed class ConvertedSavePlan
     private ConvertedSavePlan(StatRebuildPreview preview, string configRoot, string output, byte[] nativeBytes)
     {
         Preview = preview; OutputPath = Path.GetFullPath(output);
-        if (OutputPath.Equals(preview.Source.Path, StringComparison.OrdinalIgnoreCase)) throw new IOException("Choose a new unused save slot; the source checkpoint cannot be overwritten.");
+        if (OutputPath.Equals(preview.Source.Path, StringComparison.OrdinalIgnoreCase)) throw new IOException("Choose a different slot. You can’t overwrite the save you’re copying.");
         RequireGameSaveDestination(configRoot, OutputPath, preview.Source.Game);
         _ = NativeSaveSlots.ParseManualFile(OutputPath);
         BindingJson.PlainPath(OutputPath, false);
         NativeSaveDocument converted = NativeSaveDocument.Snapshot(OutputPath, nativeBytes);
         if (converted.Game != preview.Source.Game || converted.Json != preview.ConvertedJson)
-            throw new InvalidDataException("The encoded copy differs from the reviewed donor-stat conversion.");
+            throw new InvalidDataException("The rebuilt save doesn’t match the preview. Preview the changes again.");
         Binding = VanillaBindingPlan.Build(converted, configRoot, preview.Profile.Seed, preview.Campaign);
         if (Binding.Save.SaveIdentity == preview.Source.SaveIdentity)
-            throw new InvalidDataException("No identity-changing donor stats were rebuilt. Select another seed or an original vanilla snapshot.");
+            throw new InvalidDataException("The rebuilt stats didn’t produce a distinct save. Try another seed or start from a vanilla save.");
         _files = new[] { new NewBindingFile(OutputPath, (byte[])nativeBytes.Clone()) }.Concat(Binding.Files).ToList();
         Files = _files.AsReadOnly();
         foreach (var file in Files) _before.Add(file.Path, null);
@@ -69,7 +69,7 @@ public sealed class ConvertedSavePlan
                 next.ToString("yyyy/MM/dd H:mm:ss", CultureInfo.InvariantCulture), preview.Algorithm, preview.Preset);
             plan = null;
         }
-        if (plan is null) throw new IOException("No unused checkpoint binding identity is available for this export.");
+        if (plan is null) throw new IOException("This copy conflicts with an existing campaign record. Try another seed.");
         if (!Directory.Exists(Path.GetDirectoryName(plan.OutputPath))) throw new DirectoryNotFoundException("Choose an existing game save folder for the converted save.");
         plan.CaptureDestination(replaceExistingDestination);
         plan.EnsureAvailable(); return plan;

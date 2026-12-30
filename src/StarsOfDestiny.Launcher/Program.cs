@@ -34,7 +34,7 @@ internal static class Program
         if (Array.IndexOf(args, "--play-liberation") >= 0 || Array.IndexOf(args, "--liberation") >= 0)
         {
             Environment.ExitCode = 1;
-            MessageBox.Show("This campaign is shelved. Use r37 for its existing saves.", "Stars of Destiny");
+            MessageBox.Show("This version can’t load Liberation saves. Open them with the version you used to start that campaign.", "Stars of Destiny");
             return;
         }
         if (Array.IndexOf(args, "--play-open-world") >= 0)

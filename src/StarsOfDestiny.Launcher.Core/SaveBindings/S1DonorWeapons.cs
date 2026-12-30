@@ -44,7 +44,7 @@ internal static class S1DonorWeapons
             string range = Data.Weapons[id];
             weapon["buki_id"] = id;
             changes.Add(new WeaponChange(role, donor, oldId, id, level, range,
-                before == level ? "Replacement weapon and range. Saved sharpening and rune attachments retained."
+                before == level ? "The replacement brings their own weapon and range. You keep the sharpening level and any attached runes."
                     : $"Starting weapon level changed from {before} to {level} for an unused recruit."));
         }
         return changes.AsReadOnly();

@@ -105,6 +105,14 @@ and its notices belong to the upstream BepInEx distribution, not the launcher.
 Native S1 testing checked Meg replacing Viktor at first join and a subsequent
 save; reload was not observed in that test. Broader S1/S2 join and rejoin
 coverage remains limited. Managed tests cover saved-policy persistence.
+The Suikoden II first-join check for `RiouVariance` still needs a playthrough.
+
+When reviewing the guides, check the launcher's labels against the config
+values. `TirVariance` and `RiouVariance` use the hero's weapon level ±3.
+`MatchRole` under joining weapons maps to **Match original character** and
+`Level1` to **Level 1**. **Starting weapon levels** overrides those choices
+for eligible weapons. The Unite tables have 32 Suikoden I and 50 Suikoden II
+recipes. Alternate groups can share the same attack name.
 
 Fresh per-game configs use `Shuffle/JoiningEquipment=MatchRole`; both package
 manifests record that default. This is the original role's full starting

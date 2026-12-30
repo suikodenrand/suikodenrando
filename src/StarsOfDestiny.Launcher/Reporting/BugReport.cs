@@ -19,7 +19,8 @@ internal static class BugReport
 
     internal static string Mode(RunEvidence run) => run.Mode switch
     {
-        "Shuffle" or "Seven Seals" or "Fixed roster" or "FixedChosen" or "FixedRandom" or "Startup"
+        RunEvidence.PendingShuffle or RunEvidence.PermanentDeathShuffle
+            or "Shuffle" or "Seven Seals" or "Fixed roster" or "FixedChosen" or "FixedRandom" or "Startup"
             or "Nuzlocke" or "RandomRoster" or "FixedRoster" or "Liberation" or "PluginsOnly" or "Vanilla" => run.Mode,
         _ => "Unknown"
     };

@@ -134,6 +134,10 @@ public static class ConvertedSaveReplacementTransactions
         string originalSourcePath, string backupRoot, Func<bool> running, IReadOnlyList<string> before, IReadOnlyList<string> after, bool validateConfiguredRange = false)
     {
         RequireStopped(running); plan.Preview.Source.EnsureUnchanged(); CheckGuards(guards); CheckCurrent(states, before);
+        // Recovery can start from a partially restored bundle. Only removing a
+        // campaign file can take settings away from another slot.
+        bool removesBinding = Enumerable.Range(1, plan.Binding.Files.Count).Any(i => before[i] == Converted && after[i] == Original);
+        if (removesBinding) ConvertedSaveUndo.RequireUnshared(plan);
         string root = Path.GetFullPath(backupRoot); BindingJson.PlainPath(root, false);
         string config = plan.ConfigRoot.TrimEnd(Path.DirectorySeparatorChar);
         if (EqualPath(root, config) || root.StartsWith(config + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -195,8 +199,15 @@ public static class ConvertedSaveReplacementTransactions
                 if (validateConfiguredRange || (publishesConverted && plan.Preview.Preset != null)) plan.EnsureConfiguredDestination();
                 byte[]? expected = BytesFor(states[i], current[i]), desired = BytesFor(states[i], after[i]);
                 if (SameBytes(expected, desired)) { current[i] = after[i]; continue; }
+                if (removesBinding && (committed.Count == 0 || committed[^1] == 0)) ConvertedSaveUndo.RequireUnshared(plan);
                 ChangeFile(states[i].Path, expected, desired);
                 committed.Add(i); current[i] = after[i]; journal.Status = "Applying"; SaveJournal(journalPath, journal);
+            }
+            if (removesBinding)
+            {
+                CheckGuards(guards);
+                CheckCurrent(states, current);
+                ConvertedSaveUndo.RequireUnshared(plan);
             }
             journal.Status = "Complete"; SaveJournal(journalPath, journal);
             return new ApplyResult(journalPath, committed.Count);

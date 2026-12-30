@@ -9,6 +9,7 @@
     <ProjectReference Include="Fixtures/BattleFixtures.csproj" Aliases="global,GSD1,GSD2" />
     <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/OpenWorldOptions.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/StoryRandomizerRules.cs" />
+    <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/CampaignBindingFiles.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/SealJourney.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/LiberationSealPlan.cs" />
     <Compile Include="../../src/SuikodenRandomizer.Core/Discovery/OpenWorldChestPlan.cs" />

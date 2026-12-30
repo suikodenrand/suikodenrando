@@ -59,22 +59,27 @@ public sealed class BindingDocument
             SaveIdentity = BindingJson.Text(_root, "SaveIdentity");
             ValidateBindingPath(Path, Game, SaveIdentity);
             string mode = BindingJson.Text(_root, "Mode");
-            if (mode != "Shuffle") throw new NotSupportedException("This editor searches Shuffle-mode seeds. Fixed-roster bindings are read-only.");
+            if (mode != "Shuffle") throw BindingErrors.Explain(new NotSupportedException("This editor searches Shuffle-mode seeds. Fixed-roster bindings are read-only."),
+                "You can only search for a new cast in Shuffle. Choose a Shuffle campaign to continue.");
             OriginalProfile = ShuffleProfiles.Create(Game, BindingJson.Text(_root, "Seed"), BindingJson.Boolean(_root, "IncludeProtagonist", false));
             ValidateS2(_root, SaveIdentity, OriginalProfile);
         }
-        else throw new NotSupportedException("Select an S1 Shuffle or S2 Shuffle save binding, not a native save or fixed-roster file.");
+        else throw BindingErrors.Explain(new NotSupportedException("Select an S1 Shuffle or S2 Shuffle save binding, not a native save or fixed-roster file."),
+            "Choose the campaign file for your Suikoden I or II Shuffle save. To start from a save slot, use Import / rebuild save…");
         _originals.Add(Path, (byte[])bytes.Clone()); _objects.Add(Path, _root);
         if (Game == BindingGame.SuikodenI)
         {
             string folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(Path))!;
             if (File.Exists(System.IO.Path.Combine(folder, "fixed-roster-save-bindings", SaveIdentity + ".json")))
-                throw new InvalidDataException("This snapshot also has a fixed-roster binding. Resolve that conflicting snapshot before editing.");
+                throw BindingErrors.Explain(new InvalidDataException("This snapshot also has a fixed-roster binding. Resolve that conflicting snapshot before editing."),
+                    "This save has both Shuffle and fixed roster settings. Open a copy with only its original campaign files.");
             foreach (string type in Sidecars)
             {
                 string sibling = System.IO.Path.Combine(folder, type, SaveIdentity + ".json");
                 BindingJson.PlainPath(sibling, false);
-                if (Directory.Exists(sibling)) throw new IOException("A companion binding path is a directory.");
+                if (Directory.Exists(sibling))
+                    throw BindingErrors.Explain(new IOException("A companion binding path is a directory."),
+                        "The editor found a folder where it expected a campaign file. Check the folder layout against your backup.");
                 if (!File.Exists(sibling)) { _missing.Add(sibling); continue; }
                 byte[] data = BindingJson.Read(sibling, type == "joining-equipment-save-bindings" ? 262144 : type == "joining-weapon-save-bindings" ? 4096 : 65536);
                 JsonObject obj = BindingJson.Parse(data, 262144);
@@ -84,7 +89,15 @@ public sealed class BindingDocument
         }
     }
 
-    public static BindingDocument Load(string path) => new(path, BindingJson.Read(path, 4 * 1024 * 1024));
+    public static BindingDocument Load(string path)
+    {
+        try { return new(path, BindingJson.Read(path, 4 * 1024 * 1024)); }
+        catch (Exception error) when (BindingErrors.IsInvalidRecord(error))
+        {
+            BindingErrors.Explain(error, BindingErrors.Unreadable);
+            throw;
+        }
+    }
 
     public static IReadOnlyList<BindingSummary> Discover(string gameOrConfigOrBindingsFolder)
     {
@@ -116,8 +129,11 @@ public sealed class BindingDocument
                     var document = Load(file); game = document.Game; seed = document.Seed; identity = document.SaveIdentity;
                     status = "Ready — Shuffle";
                 }
-                catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or JsonException or NotSupportedException or InvalidOperationException)
-                { status = "Unavailable: " + e.Message; }
+                catch (Exception error) when (error is IOException or NotSupportedException || BindingErrors.IsInvalidRecord(error))
+                {
+                    if (BindingErrors.IsInvalidRecord(error)) BindingErrors.Explain(error, BindingErrors.Unreadable);
+                    status = "Unavailable — " + BindingErrors.ForPlayer(error);
+                }
                 summaries.Add(new BindingSummary(System.IO.Path.GetFullPath(file), game, seed, identity, File.GetLastWriteTimeUtc(file), status));
             }
         }
@@ -129,26 +145,26 @@ public sealed class BindingDocument
         ArgumentNullException.ThrowIfNull(profile);
         EnsureUnchanged();
         if (profile.Game != Game || profile.IncludesProtagonist != OriginalProfile.IncludesProtagonist)
-            throw new InvalidDataException("The candidate must use the same game and protagonist pool.");
+            throw new InvalidDataException("Choose the same game and keep the same protagonist shuffle setting.");
         ShuffleProfile verified = ShuffleProfiles.Create(Game, profile.Seed, profile.IncludesProtagonist);
         if (profile.Seed != verified.Seed || profile.Fingerprint != verified.Fingerprint
             || !profile.RoleIds.SequenceEqual(verified.RoleIds) || profile.Assignments.Count != verified.Assignments.Count
             || verified.Assignments.Any(pair => !profile.Assignments.TryGetValue(pair.Key, out int id) || pair.Value != id))
-            throw new InvalidDataException("The candidate is not an actual supported seeded permutation.");
+            throw new InvalidDataException("The character assignments don’t match this seed. Search again before applying changes.");
         foreach (int role in OriginalProfile.RoleIds)
             if (KeepsCanonical(OriginalProfile, role) != KeepsCanonical(verified, role))
-                throw new InvalidDataException("This seed moves a protected protagonist loadout. Keep the required protagonist assignment locked.");
+                throw new InvalidDataException("This seed changes who plays the protagonist. Keep that pairing locked for this save.");
         int hero = Game == BindingGame.SuikodenI ? CombatCatalog.TirId : Gsd2CharacterCatalog.ProtagonistId;
         if (EquippedRune != 0 && verified.IncludesProtagonist && OriginalProfile.Assignments[hero] != verified.Assignments[hero])
             throw new InvalidDataException(SaveConversionScope.EquippedRuneWarning);
         int changes = OriginalProfile.RoleIds.Count(role => OriginalProfile.Assignments[role] != verified.Assignments[role]);
         if (verified.Fingerprint == OriginalProfile.Fingerprint)
-            return new EditPlan(this, verified, [], ["This seed already matches the selected binding."], 0);
+            return new EditPlan(this, verified, [], ["This save already uses that seed."], 0);
         var edits = new List<FileEdit>();
         var notes = new List<string>
         {
-            $"Changes the seed for this one snapshot and changes {changes} shuffle assignments.",
-            "Native saves, slot numbers, earned stats, gear, runes, progress and unrelated bindings are not rewritten."
+            $"This seed changes {changes} character assignments for the selected save.",
+            "Your save files, slots, stats, gear, runes and story progress stay as they are. Other saves keep their own settings."
         };
         if (Game == BindingGame.SuikodenI)
         {
@@ -166,12 +182,12 @@ public sealed class BindingDocument
                 if (kind == "treasure-save-bindings" && BindingJson.Boolean(updated, "enabled"))
                 {
                     WriteTreasure(updated, TreasureShuffleProfile.Create(verified.Seed));
-                    notes.Add("The enabled S1 chest map follows the new seed; unopened chest rewards change. Opened-chest flags and acquired items remain native save state.");
+                    notes.Add("Only unopened chests use the new seed. You keep the items you’ve already found.");
                 }
                 ValidateS1Sidecar(updated, kind, SaveIdentity, verified);
                 edits.Add(new FileEdit(pair.Key, (byte[])_originals[pair.Key].Clone(), BindingJson.Bytes(updated)));
             }
-            if (_missing.Count != 0) notes.Add("Missing optional S1 sidecars remain missing; no legacy policy is retrofitted.");
+            if (_missing.Count != 0) notes.Add("This save is missing some optional campaign files. The editor won’t add them or change how the game handles them.");
         }
         else
         {
@@ -188,7 +204,7 @@ public sealed class BindingDocument
             }
             ValidateS2(updated, SaveIdentity, verified);
             edits.Add(new FileEdit(Path, (byte[])_originals[Path].Clone(), BindingJson.Bytes(updated)));
-            notes.Add("S2 donor-keyed first-join history follows its existing canonical role; loadouts and pending-loadout contents are preserved.");
+            notes.Add("The game remembers which story roles already joined. Their gear stays the same, including gear waiting to be handed out.");
         }
         foreach (FileEdit edit in edits)
         {
@@ -205,7 +221,7 @@ public sealed class BindingDocument
     public string? RebuildRestriction(bool presetCopy = false)
     {
         try { EnsureUnchanged(presetCopy); }
-        catch (InvalidDataException error) { return error.Message; }
+        catch (InvalidDataException error) { return BindingErrors.ForPlayer(error); }
         if (EquippedRune != 0) return SaveConversionScope.EquippedRuneWarning;
         return OriginalProfile.IncludesProtagonist && !presetCopy
             ? "Rebuilding requires the standard character pool without protagonist shuffle."
@@ -224,7 +240,7 @@ public sealed class BindingDocument
         foreach (string path in _missing)
         {
             BindingJson.PlainPath(path, false);
-            if (File.Exists(path) || Directory.Exists(path)) throw new IOException("A previously missing sidecar path was created. Reload the binding before applying.");
+            if (File.Exists(path) || Directory.Exists(path)) throw new IOException("A new campaign file appeared. Reload this save’s settings before applying changes.");
         }
         var directory = new FileInfo(Path).Directory!;
         var campaign = Game == BindingGame.SuikodenI ? directory.Parent! : directory;
@@ -242,10 +258,13 @@ public sealed class BindingDocument
     internal static void ValidateBindingPath(string path, BindingGame game, string identity)
     {
         if (!BindingJson.IsDigest(identity) || System.IO.Path.GetFileName(path) != identity + ".json")
-            throw new InvalidDataException("The binding filename must equal its lowercase native-save SHA-256 identity.");
+            throw BindingErrors.Explain(new InvalidDataException("The binding filename must equal its lowercase native-save SHA-256 identity."),
+                "The editor can’t match this filename to the save. Open the original binding with its name unchanged.");
         string parent = new DirectoryInfo(System.IO.Path.GetDirectoryName(path)!).Name;
         if (parent != (game == BindingGame.SuikodenI ? "save-bindings" : "gsd2-campaigns"))
-            throw new InvalidDataException("Keep the save-bindings or gsd2-campaigns folder layout when editing copied bindings.");
+            throw BindingErrors.Explain(new InvalidDataException("Keep the save-bindings or gsd2-campaigns folder layout when editing copied bindings."),
+                game == BindingGame.SuikodenI ? "Open the original Suikoden I binding in its save-bindings folder."
+                    : "Open the original Suikoden II binding in its gsd2-campaigns folder.");
     }
 
     internal static HashSet<string> AllowedPaths(string mainPath, BindingGame game, string identity)
@@ -282,9 +301,26 @@ public sealed class BindingDocument
 
     private static void ValidateS1Sidecar(JsonObject root, string kind, string identity, ShuffleProfile profile)
     {
+        try { CheckS1Sidecar(root, kind, identity, profile); }
+        catch (Exception error) when (BindingErrors.IsInvalidRecord(error))
+        {
+            string part = kind switch
+            {
+                "joining-equipment-save-bindings" => "the items and equipment recruits start with",
+                "joining-weapon-save-bindings" => "the weapon levels recruits start with",
+                "treasure-save-bindings" => "the treasure chest rewards",
+                _ => "the campaign settings"
+            };
+            BindingErrors.Explain(error, $"The editor couldn’t verify {part} in Suikoden I. Use the campaign files saved together with this save.");
+            throw;
+        }
+    }
+
+    private static void CheckS1Sidecar(JsonObject root, string kind, string identity, ShuffleProfile profile)
+    {
         if (BindingJson.Text(root, "saveIdentity") != identity || BindingJson.Text(root, "gameBuildSha256") != SupportedBuild
             || BindingJson.Text(root, "campaignFingerprint") != profile.Fingerprint || BindingJson.Text(root, "seed") != profile.Seed)
-            throw new InvalidDataException("An S1 sidecar does not match the selected save, build or profile.");
+            throw new InvalidDataException("One of the Suikoden I campaign files belongs to a different save, game version or profile.");
         var allowed = profile.RoleIds.Where(role => !KeepsCanonical(profile, role)).ToHashSet();
         switch (kind)
         {
@@ -367,6 +403,16 @@ public sealed class BindingDocument
     }
 
     private static void ValidateS2(JsonObject root, string identity, ShuffleProfile profile)
+    {
+        try { CheckS2(root, identity, profile); }
+        catch (Exception error) when (BindingErrors.IsInvalidRecord(error))
+        {
+            BindingErrors.Explain(error, "The editor couldn’t verify this Suikoden II campaign. Open the Shuffle binding saved with this save and check that your game version is supported.");
+            throw;
+        }
+    }
+
+    private static void CheckS2(JsonObject root, string identity, ShuffleProfile profile)
     {
         _ = BindingJson.EquippedRune(root, BindingGame.SuikodenII);
         if (BindingJson.Integer(root, "Schema") != 1 || BindingJson.Text(root, "Game") != "GSD2" || !BindingJson.Boolean(root, "Initialized")

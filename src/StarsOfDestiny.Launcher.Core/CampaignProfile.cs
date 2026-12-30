@@ -228,6 +228,12 @@ public sealed class CampaignProfile
         return info;
     }
 
+    internal void RequireRandomizer(string enabled)
+    {
+        if (Randomized && (!bool.TryParse(enabled, out bool active) || !active))
+            throw new InvalidOperationException("Check Enable Stars of Destiny on the Characters tab to play this campaign. Choose Plugins Only or Vanilla to use your regular Steam saves.");
+    }
+
     public void Prepare(ProfilePlugins plugins)
     {
         if (!CanLaunch) throw new InvalidOperationException("This campaign is archived.");
@@ -235,15 +241,19 @@ public sealed class CampaignProfile
         if (Mode == PlayMode.Vanilla) return;
         Initialize();
         if (plugins.Profile.Root != Root) throw new InvalidOperationException("Plugin choices belong to a different campaign.");
+        if (Randomized)
+        {
+            string shared = Path.Combine(Config, SettingsCatalog.SharedFile);
+            Plain(shared);
+            try { RequireRandomizer(IniDocument.Parse(File.ReadAllText(shared)).Get("General", "Enabled", "true")); }
+            catch (FileNotFoundException) { } // The runtime defaults to enabled on first launch.
+        }
         if (PermanentDeath)
         {
             string options = Path.Combine(Config, Game == 1 ? SettingsCatalog.S1File : SettingsCatalog.S2File);
-            string shared = Path.Combine(Config, SettingsCatalog.SharedFile);
             Plain(options);
-            Plain(shared);
             if (!File.Exists(options) || !bool.TryParse(IniDocument.Parse(File.ReadAllText(options))
-                    .Get(StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey), out bool losses) || !losses ||
-                File.Exists(shared) && !bool.Parse(IniDocument.Parse(File.ReadAllText(shared)).Get("General", "Enabled", "true")))
+                    .Get(StoryRandomizerRules.Section, StoryRandomizerRules.PermanentLossesKey), out bool losses) || !losses)
                 throw new InvalidOperationException("Enable Stars of Destiny and Permanent Death before launching this save profile.");
         }
         plugins.Save();

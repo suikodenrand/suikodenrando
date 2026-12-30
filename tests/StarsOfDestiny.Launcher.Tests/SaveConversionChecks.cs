@@ -20,6 +20,8 @@ internal static class SaveConversionChecks
 
     internal static void Run(string game)
     {
+        foreach (int number in new[] { 1, 2 }) CheckProjectedSlots(Path.Combine(game, "slots" + number), number);
+
         static string Slot(string root, string account, string name)
         {
             string folder = Path.Combine(root, "Save", account, "gsd1");
@@ -82,6 +84,83 @@ internal static class SaveConversionChecks
         Apply(pending);
         if (!File.Exists(target) || !File.Exists(pending.MainPath)) throw new InvalidOperationException("Shuffle import failed.");
         save.EnsureUnchanged();
+    }
+
+    private static void CheckProjectedSlots(string game, int number)
+    {
+        const string plugin = "Suikoden_Fix.dll";
+        string plugins = Directory.CreateDirectory(Path.Combine(game, "BepInEx", "plugins")).FullName;
+        File.WriteAllText(Path.Combine(plugins, plugin), "fixture");
+        var shuffle = new CampaignProfile(game, number, PlayMode.Shuffle);
+        var isolated = shuffle.PermanentDeathProfile();
+        var workspace = SettingsWorkspace.LoadProfile(shuffle, () => false);
+        workspace.SetBoolean($"s{number}.story.PermanentRosterLosses", true);
+        isolated.Initialize();
+        string current = Path.Combine(shuffle.Config, SettingsCatalog.FixFile);
+        string stale = Path.Combine(isolated.Config, SettingsCatalog.FixFile);
+        const string expanded = "[Misc]\nSaveSlots = 99\n";
+        File.WriteAllText(stale, expanded);
+        var original = RebuildFixture.Write(shuffle);
+        var preview = DonorStatConversion.Preview(original, "slots", new ShufflePresets(workspace).ForRebuild());
+        for (int slot = 1; slot <= 16; slot++) File.WriteAllText(RebuildFixture.Slot(isolated, slot), "occupied");
+        string extra = RebuildFixture.Slot(isolated, 17);
+        string backups = Path.Combine(game, "backups");
+        ConvertedSavePlan Plan() => ConvertedSavePlan.Create(preview, isolated.Root, extra);
+        void Expect(int count)
+        {
+            var layout = NativeSaveSlots.Read(isolated.Root);
+            int actual = layout.ManualSlots;
+            if (actual != count) throw new InvalidOperationException($"S{number} Permanent Death expected {count} slots, got {actual}.");
+            int? suggestion = NativeSaveSlots.FindUnsavedSlot(layout, Path.GetDirectoryName(extra)!, Path.Combine(isolated.Root, "decoded"));
+            if (suggestion != (count == 16 ? (int?)null : 17)) throw new InvalidOperationException("Incorrect empty slot suggestion.");
+        }
+
+        // SaveForPlay leaves the destination CFG alone when there is no source file.
+        Expect(99);
+        var staged = new ProfilePlugins(shuffle);
+        SaveSlotLayout Pending(bool preset = false) => NativeSaveSlots.ReadForRebuild(isolated.Root, workspace, staged, preset);
+        if (Pending().ManualSlots != 99 || Pending(true).ManualSlots != 16)
+            throw new InvalidOperationException("Staging a preset missed the first Fix configuration.");
+        staged.Set(plugin, false);
+        Reject(() => NativeSaveSlots.ValidateOutput(extra, Pending()));
+        staged.Set(plugin, true);
+        workspace.Set("fix.SaveSlots", "20");
+        if (Pending().ManualSlots != 20) throw new InvalidOperationException("The editor ignored a pending slot reduction.");
+        workspace.Set("fix.SaveSlots", "-1");
+        Reject(() => NativeSaveSlots.ValidateOutput(extra, Pending()));
+        var pending = Plan();
+        foreach (string cfg in new[] { "[Misc]\nSaveSlots=16", "[Misc]\nSaveSlots=-1", "[Misc]\n", "" })
+        {
+            File.WriteAllText(current, cfg);
+            Expect(16);
+            Reject(() => Plan());
+            Reject(() => ConvertedSaveTransactions.Apply(pending, backups, () => false));
+        }
+        File.WriteAllText(current, expanded);
+        var selection = new ProfilePlugins(shuffle);
+        selection.Set(plugin, false);
+        selection.Save();
+        Expect(16);
+        Reject(() => Plan());
+        Reject(() => ConvertedSaveTransactions.Apply(pending, backups, () => false));
+        selection.Set(plugin, true);
+        selection.Save();
+        var oldSelection = new ProfilePlugins(isolated);
+        oldSelection.Set(plugin, false);
+        oldSelection.Save();
+        Expect(99);
+        _ = Plan();
+
+        foreach (string value in new[] { "-2", "0", "15", "100", "2147483648", "bad", "", "16\nSaveSlots=99" })
+        {
+            File.WriteAllText(current, "[Misc]\nSaveSlots=" + value);
+            try { NativeSaveSlots.Read(isolated.Root); }
+            catch (InvalidDataException error) when (error.Message.Contains("SaveSlots") && error.Message.Contains("99")) { continue; }
+            throw new InvalidOperationException("Accepted invalid SaveSlots value " + value);
+        }
+        if (pending.Files.Any(file => File.Exists(file.Path)) || Directory.Exists(backups) || File.ReadAllText(stale) != expanded)
+            throw new InvalidOperationException("Slot checks changed the destination or created backups.");
+        original.EnsureUnchanged();
     }
 
     internal static void CheckLegacyNuzlockeImport(string game)

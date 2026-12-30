@@ -47,7 +47,7 @@ In Suikoden I Shuffle, Neclord, Crystal Core and Golden Hydra use profile stats 
 - **Starting attributes** can come from different fighters. Each column keeps its original distribution. In II, ordinary starting HP stays apart from large allies and the two exceptional 200/240 HP starts.
 - **Growth rates** shuffle the native growth patterns independently. They change future level-ups. Earned stats stay with the save.
 - **Wider starting item pool** adds five elemental Rune Pieces in I and more ordinary scrolls and consumables in II. Protected equipment, fixed pockets and full bags can prevent a change.
-- **Mixed formations** keep the enemy count and allow a different combination of species on compatible rows. Boss selection stays separate.
+- **Mix formation types** keeps the enemy count and allows a different combination of species on compatible rows. Boss selection stays separate.
 - **More boss opponents** adds Sonya and Shell Venus in I. Seven Seals uses its existing expanded boss setting. In II, Golden Wolf can exchange places with Harpy or Pest Rat. Adding Wolf broadens the cast but reduces the possible matchups at some individual slots. Double Head keeps its phase logic.
 
 ## Stronger variants

@@ -9,9 +9,8 @@ using System.Text.Json;
 namespace SuikodenRandomizer.Serialization;
 
 /// <summary>
-/// Exact, flat net6-compatible codec for the separate avatar pilot binding.
-/// This format cannot adopt a recruitment seed binding or initialize an old
-/// native save. Native file publication is the caller's responsibility.
+/// Reads and writes avatar pilot bindings. The caller writes the save file.
+/// Recruitment seeds and older saves cannot be converted to this format.
 /// </summary>
 public static class RoleAvatarBindingJson
 {
@@ -24,8 +23,7 @@ public static class RoleAvatarBindingJson
         if (profile is null) throw new ArgumentNullException(nameof(profile));
         if (state is null) throw new ArgumentNullException(nameof(state));
         RoleAvatarSnapshot snapshot = state.Capture(saveId, build);
-        // Check the selected profile too; the caller must not serialize one
-        // campaign while labelling it with another configured donor/profile.
+        // A profile change must not relabel an existing campaign.
         ValidateSnapshot(profile, snapshot, saveId, build);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))

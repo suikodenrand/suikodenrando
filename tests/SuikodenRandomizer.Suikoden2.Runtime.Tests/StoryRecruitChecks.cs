@@ -47,7 +47,7 @@ internal static partial class Program
 
     private static IEnumerable<(string Name, Action Run)> StoryRecruitChecks()
     {
-        yield return ("SOD-030 reference arrays preserve 85 rows and equipment across 30 bound Shuffle loads", ReferenceLoadChecks);
+        yield return ("Loading a bound Shuffle save 30 times preserves all 85 reference rows and their equipment", ReferenceLoadChecks);
         foreach (bool include in new[] { false, true })
             yield return ($"S2 seeded protagonist stats with Riou in cast={include} survive save and reload", () => CheckRiouStats(include));
         yield return ("S2 independent stat, growth and expanded pocket planners across 256 seeds", VariationPlannerChecks);

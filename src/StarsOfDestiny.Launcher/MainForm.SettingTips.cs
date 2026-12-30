@@ -52,7 +52,7 @@ internal sealed partial class MainForm
         return key switch
         {
             "ShuffleRecruitGrowth" => "Each fighter inherits another fighter's growth pattern. Starting stats stay separate.",
-            "IndependentRecruitStats" => "Roll HP and individual attributes separately within the compatible pool. Requires Starting stats or Shuffle protagonist stats.",
+            "IndependentRecruitStats" => "Roll HP and each stat separately. Turn on Starting stats or Shuffle protagonist stats first.",
             "ExpandedRecruitItems" => "Add more items to eligible starting pockets. Requires Starting items. Protected equipment stays in place.",
             "MixedFormations" when id == "s2.story.MixedFormations" => "Allow different groupings with the same headcount. Original, Hard and Expert keep the number of enemies at each level.",
             "MixedFormations" => "Allow different enemy groupings with the same total headcount. Requires Shuffle regular enemies.",
@@ -61,16 +61,18 @@ internal sealed partial class MainForm
             "EnemyVariants" => "Each eligible species and formation has about a 22% chance of a veteran and 8% of an elite. Their defensive and speed stats rise 10% or 20%. Bonuses apply within the game's limits.",
             "VariantAbilities" => "Give each Veteran and Elite one seeded ability. The original encounter level limits offensive bonuses to 0% through level 10, 5% through 20 and 10% through 35. Bosses use a separate set. Turn off for stats and rewards only.",
             "BossVariants" => "About 22% veteran and 8% elite for supported bosses. Better XP, potch and rare drop odds apply within the game's limits. Bosses keep their own actions, with no extra healing.",
-            "shared.enabled" => "Enable the character randomizer and its shared in-game interface for this profile.",
+            "shared.enabled" => "Leave this on to play your campaign. Choose Plugins Only or Vanilla to use your regular Steam saves.",
             "s1.seed" or "s2.seed" => "Use the same seed, game, mode and settings to reproduce a new campaign. Changing it does not reseed an existing save.",
             "s1.includeHero" => "Tir and his replacement each use their own weapon and growth rates. Story runes, gear and sharpening stay with each role. Unavailable with Permanent Death.",
             "s2.includeHero" => "Riou and his replacement each use their own weapon, range and growth rates. Story runes, gear and sharpening stay with each role. Unavailable with Permanent Death.\nFor eight directions, leave Disable diagonal movement unchecked. Without custom animations, replacements face sideways on diagonals and take faster steps when running.",
             "s1.start" => "Start with the original opening or skip ahead to the Viktor checkpoint. Only affects new games.",
             "s2.start" => "Start with the original opening or begin in Viktor's camp before Pohl's chores. Only affects new games.",
-            "s1.joiningWeaponLevel" or "s2.joiningWeaponLevel" => "On first join, use a seeded offset of up to 3 levels from the hero's weapon, match the original character, or start at level 1." +
-                (key == "s2.joiningWeaponLevel" ? "\nIf the lead uses a natural weapon, Riou ±3 uses his saved sharpening level, starting at 1." : ""),
+            "s1.joiningWeaponLevel" or "s2.joiningWeaponLevel" =>
+                "Turn off Starting weapon levels under Randomization to use this choice. Otherwise the seed picks a level from 1 to 16.\n" +
+                "Eligible recruits can start within 3 levels of the hero’s weapon, match the original character or start at level 1. Story-protected weapons keep their level." +
+                (key == "s2.joiningWeaponLevel" ? "\nNatural weapons stay at level 0. If the lead uses one, Riou ±3 uses his saved sharpening level, starting at 1." : ""),
             "s1.joiningEquipment" or "s2.joiningEquipment" => "On first join, use the original role's inventory and compatible gear, or keep the replacement fighter's own starting inventory.",
-            "s1.chests" or "s2.chests" => "Shuffle eligible chest rewards for new campaigns. Existing saves keep their chest policy.",
+            "s1.chests" or "s2.chests" => "Shuffle chest rewards in a new campaign. Existing saves keep the same rewards.",
             "s1.unites" or "s2.unites" => "Make Unite attacks use the fighters actually in your party instead of the original characters they replaced.",
             "s1.WarehouseMenu" => "Open Roc's Warehouse from Items after recruiting him, without traveling back to headquarters.",
             "s1.SharedBattleItems" => "Use consumables held by other living members of the active party during battle.",
@@ -79,7 +81,7 @@ internal sealed partial class MainForm
             "s1.MatchViktorStarterLevels" => "When skipping to Viktor, raise the starting companions to Tir's level.",
             "s1.treasureEnabled" => "Legacy treasure switch. The launcher manages it to preserve saved chest policies.",
             "s1.talismanPreview" => "Enable the legacy shuffled Talisman battle preview. Use standard turn-based combat.",
-            "shared.dialogue" => "Use the campaign's shuffled character names in supported English dialogue.",
+            "shared.dialogue" => "Show the names of your shuffled characters in supported English dialogue. Some lines keep the original names.",
             "shared.view" => "Choose the status panel shown at launch. F6 cycles Full, Compact and Hidden during play.",
             EquipmentLockOptions.SettingId => "Remove character-specific equipment and rune locks without bypassing gear compatibility, rune slots or story locks.",
             EquipmentLockOptions.UnrestrictedId => "Unlock fixed starting gear and runes for every hero. Ignore class, level and affinity requirements for ordinary rune slots and matching gear. Story runes stay protected.",
@@ -99,13 +101,15 @@ internal sealed partial class MainForm
             "ShuffleHeroStats" => "Roll starting HP and stats from the seed, even if the protagonist stays in place. Covers both sides of a swap and overrides replacement bases. Roll each starting stat and growth options also apply.",
             "ShuffleRecruitStats" => "Vary recruits' starting stats instead of always using their usual starting values.",
             "ShuffleRecruitWeaponLevels" => id == "world.ShuffleRecruitWeaponLevels"
-                ? "Vary starting weapon levels. Seven Seals Challenge keeps this off. You can still sharpen weapons at a blacksmith."
-                : "Vary eligible recruits' starting weapon levels. Weapons can still be sharpened normally.",
+                ? "The seed picks a level from 1 to 16 for eligible weapons. With this off, they start at level 1. Challenge keeps this off. You can still sharpen weapons at a blacksmith."
+                : "The seed picks a level from 1 to 16 for eligible weapons. This overrides Joining weapon level under Characters. Turn this off to use that choice.\n" +
+                    (id == "s2.story.ShuffleRecruitWeaponLevels" ? "Natural weapons stay at level 0. " : "") +
+                    "Story-protected weapons keep their level. You can still sharpen weapons at a blacksmith.",
             "ShuffleEnemies" => "Swap eligible regular encounter formations. This is separate from changing enemy levels and stats.",
             "ShuffleBosses" => "Swap eligible boss encounters. Scripted fights can keep their original boss.",
             "EndgameBossScaling" => "When enabled, supported bosses scale above a living party median of 60, up to level 99. Custom keeps its own ranges.",
             "Difficulty" when id is "s1.story.Difficulty" or "s2.story.Difficulty" => "Hard and Expert increase regular enemies’ HP and other stats. With Permanent Death off, they also boost physical and magic power. Early attacks have limits. Boss scaling and variants are separate.",
-            "Difficulty" when id != "world.Difficulty" => "Original keeps native stats. Optional shuffles, variants, wider ranges and endgame scaling are independent.",
+            "Difficulty" when id != "world.Difficulty" => "Original keeps the usual stats. You can still shuffle enemies, add variants, widen stat ranges or scale endgame bosses.",
             "Difficulty" => $"Original, Hard and Expert keep ordinary enemy levels and scale guardians. Above party level {OpenWorldOptions.EndgameLevel}, bosses also scale up to level 99. Choose Custom for sliders and regional presets.",
             "GraduatedExperience" => "The highest defeated enemy above the party median sets a per-fighter XP ceiling. Gaps of 1, 2, 3 and 4+ levels allow 1,250, 1,500, 1,750 and 2,000 base XP. Add 1,000 for each level a fighter trails the median and 500 per party level above 20. The ceiling ends at 30.",
             "ShuffleEnemyStats" => id == "world.ShuffleEnemyStats"
@@ -116,15 +120,17 @@ internal sealed partial class MainForm
                 : "Vary bosses' levels and stats independently of whether boss identities are shuffled.",
             "ShuffleEnemyDrops" => "Change which items eligible enemies can drop after battle.",
             "ShuffleDropRarity" => "Vary how likely eligible enemy drops are, separately from changing the items themselves.",
-            "ExpandedBossPool" => "New Seven Seals runs: seven distinct seal wardens; Shell Venus and Sonya join the pool of shuffled bosses. Turn off for the original five-form pool.",
+            "ExpandedBossPool" => "New Seven Seals runs use seven distinct guardians. Shell Venus and Sonya can also appear as shuffled bosses. Turn this off for the original five guardian forms.",
             "ShuffleItemShops" => "Shuffle eligible item shop stock without changing equipment shop stock.",
             "ShuffleEquipmentShops" => "Shuffle eligible equipment shop stock without changing ordinary item shop stock.",
             "ShufflePrices" => "Vary the purchase prices of eligible shop goods.",
             "GasparInKaku" => "Make Gaspar's Chinchirorin game available in Kaku in Seven Seals.",
             "ExperienceMultiplier" => id == "world.ExperienceMultiplier"
                 ? "Multiply each fighter’s battle XP by 1× to 4×. In Seven Seals the graduated ceiling, if enabled, applies before Fortune and the multiplier."
-                : "Set how much experience battles award, from 1x to 4x.",
-            "PotchMultiplier" => "Set how much potch battles award, from 1x to 4x.",
+                : "Multiply battle XP by 1× to 4×. Above 1×, this setting takes priority over Experience in Suikoden Fix.",
+            "PotchMultiplier" => id == "world.PotchMultiplier"
+                ? "Multiply the potch you earn in battle by 1× to 4×."
+                : "Multiply battle potch by 1× to 4×. Above 1×, this setting takes priority over Potch in Suikoden Fix.",
             "tracker.enabled" => "Send Seven Seals progress to PopTracker in real time. You can still use the pack manually when this is off.",
             "tracker.autoOpen" => "Open the Seven Seals PopTracker pack when you launch the game. Requires live tracking.",
             "tracker.mode" => "Standard shows accessible checks, Blind hides undiscovered locations, and Developer can reveal rewards before you find them.",
@@ -140,7 +146,7 @@ internal sealed partial class MainForm
             "fix.SkipSplashscreens" => "Skip the startup logos when the game opens.",
             "fix.SkipMovies" => "Skip the opening movies when starting the game.",
             "fix.SaveAnywhere" => "Set the slot used by F1 or controller Select: -1 disables the shortcut, 0 uses the last slot, and 1–99 selects a slot.",
-            "fix.SaveSlots" => "Set the number of save slots. Use -1 for the game's default or 16–99 for a custom count.",
+            "fix.SaveSlots" => "Choose Game default to keep the usual number of manual save slots, or choose a count from 16 to 99.",
             "fix.ExitApplication" => "Exit from the title selection screen with Esc or controller Start.",
             "fix.ResetGame" => "Return to the title screen with Esc + R, or controller Start + both shoulder buttons.",
             "fix.PauseGame" => "Pause the game and its timers with Tab or controller Start.",
@@ -154,14 +160,14 @@ internal sealed partial class MainForm
             "fix.PlayerDamageMultiplier" => "Scale damage dealt by the player party. 1.0 leaves damage unchanged.",
             "fix.MonsterDamageMultiplier" => "Scale damage dealt by enemies. 1.0 leaves damage unchanged.",
             "fix.MonsterHealthMultiplier" => "Scale enemy maximum HP. 1.0 leaves HP unchanged.",
-            "fix.ExperienceMultiplier" => "Scale battle experience through Suikoden Fix. A campaign XP multiplier above 1x takes priority.",
-            "fix.MoneyMultiplier" => "Scale battle potch through Suikoden Fix. A campaign potch multiplier above 1x takes priority.",
+            "fix.ExperienceMultiplier" => "If Experience under Randomization is above 1×, Shuffle uses that multiplier for XP. In Seven Seals, set XP under Randomization.",
+            "fix.MoneyMultiplier" => "If Potch under Randomization is above 1×, Shuffle uses that multiplier. In Seven Seals, set Potch under Randomization.",
             "fix.LootMultiplier" => "Scale the chance of enemy item drops. 1.0 leaves the normal drop chance unchanged.",
-            "fix.FPS" => "Set the frame-rate cap: -1 uses the game setting, 0 removes the cap, and positive values cap frames per second.",
+            "fix.FPS" => "Use -1 for the game setting or 0 for no limit. A positive number sets the maximum frames per second.",
             "fix.Vsync" => "Synchronize frames with the display: -1 uses the game setting, 0 turns it off, and 1 turns it on.",
             "fix.Width" => "Set the display width in pixels. Use -1 to leave it to the game.",
             "fix.Height" => "Set the display height in pixels. Use -1 to leave it to the game.",
-            "fix.Fullscreen" => "Override the display mode. -1 uses the game setting; 0 selects windowed mode and 1 selects fullscreen.",
+            "fix.Fullscreen" => "Choose Game default to follow the game’s display setting, or select Windowed or Fullscreen. Existing (2) and Existing (3) stay in effect until you choose another mode.",
             "fix.NoFrameSkip" => "Prevent the game from skipping frames. Use only at a steady 60 FPS to avoid changing game speed.",
             "fix.DisableVignette" => "Remove the general darkening around the edges of the screen.",
             "fix.DisableMaskedVignette" => "Remove the separate vignette used with scene masks.",
@@ -194,7 +200,7 @@ internal sealed partial class MainForm
             "ctb.Enabled" => "Use the legacy timeline-based Suikoden I battle preview instead of ATB scheduling.",
             "ctb.Break" => "Let damage fill enemy Break gauges. Breaking an enemy delays its next turn.",
             "ctb.ReserveSupport" => "Let eligible reserve fighters advance an ally after every four completed hero actions.",
-            "ctb.ReserveRoleIds" => "Select up to two reserve fighter IDs for CTB support. Blank selects eligible reserves automatically.",
+            "ctb.ReserveRoleIds" => "Enter up to two reserve fighter IDs separated by a comma, for example 12,24. Leave this blank to pick reserves automatically.",
             _ => DifficultyHelp(key, id.StartsWith("world.", StringComparison.Ordinal))
         };
     }
@@ -227,7 +233,7 @@ internal sealed partial class MainForm
     {
         string? help = definition is null ? nativeHelp : SettingHelp(definition.Id) ?? nativeHelp;
         if (definition is null)
-            return help ?? $"Plugin-defined setting: {key}. Use the plugin's documentation for valid values.";
+            return help ?? $"Check the plugin's guide for the values you can use for {key}.";
         string valid = definition.Kind switch
         {
             SettingKind.Boolean => "Values: true or false.",
@@ -238,6 +244,6 @@ internal sealed partial class MainForm
             SettingKind.ReserveRoles => "Enter up to two comma-separated fighter IDs.",
             _ => ""
         };
-        return $"{help ?? $"Plugin setting: {definition.Key}."} {valid} Default: {(definition.DefaultValue.Length == 0 ? "blank" : definition.DefaultValue)}.";
+        return $"{help} {valid} Default: {(definition.DefaultValue.Length == 0 ? "blank" : definition.DefaultValue)}.".TrimStart();
     }
 }

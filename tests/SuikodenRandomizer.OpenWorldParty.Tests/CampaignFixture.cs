@@ -30,12 +30,18 @@ internal sealed partial class AvatarRuntime
     }
     internal void SaveStory(string identity) => SaveStoryRules(identity);
     internal void LoadStory(string identity) => RestoreStoryRules(identity);
+    internal static void CheckUnbound(string identity) => RequireNoOrphanedStoryRules(identity);
     internal bool TreasureActive;
     internal SuikodenRandomizer.Core.Treasure.TreasureShuffleProfile? TreasureProfile;
 }
 internal static class AvatarPlugin
 {
     internal static StoryRandomizerRules StoryRules { get; set; } = StoryRandomizerRules.Original;
+}
+
+internal static class ProfileSaveDirectory
+{
+    internal static string? Profile { get; set; }
 }
 
 internal static class ToranPrivateSlots

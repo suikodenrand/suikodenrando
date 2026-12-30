@@ -1,112 +1,129 @@
 STARS OF DESTINY 1.1.0 - MOD-ONLY PACKAGE TROUBLESHOOTING
 
 WHERE DO THE FILES GO?
-In Steam, right-click the game > Manage > Browse local files. Extract into
-the folder containing Suikoden I and II HD Remaster.exe and GameAssembly.dll.
-Install the external BepInEx package from REQUIREMENTS.txt first, then copy
-this mod package into the same folder. Its BepInEx folder contains our
-plugins/configs, not BepInEx/core or the loader. StarsOfDestiny Launcher
-also belongs beside the game EXE. Do not add an outer mod-named directory.
-Existing modded installations must follow MANUAL UPGRADE.txt before copying.
+In Steam, right-click the game and choose Manage > Browse local files. Look
+for Suikoden I and II HD Remaster.exe and GameAssembly.dll. If you already
+have mods or saves, read MANUAL UPGRADE.txt before copying files.
 
-ACCESS DENIED OR SOME FILES DID NOT COPY
-Close the game and launcher and wait for Steam to show the game has stopped.
-Use Windows file-copy permissions for the correct game folder. Do not launch
-a partially copied bundle. Recopy missing files from the extracted package
-while retaining existing configs as described in MANUAL UPGRADE.txt.
-This manual package has no installer to reject partial copies automatically.
+For a fresh install, extract the BepInEx ZIP from REQUIREMENTS.txt first.
+Then extract the Mod-Only ZIP into that same folder.
+StarsOfDestiny.Launcher.exe should be next to the game EXE. Don't put the
+files inside an extra folder.
+
+ACCESS DENIED OR SOME FILES DIDN'T COPY
+Close the game, launcher and editors. Wait for Steam to show the game has
+stopped. Check that you can write to the right folder. Copy the missing
+files again, keeping your settings as described in MANUAL UPGRADE.txt. Wait
+until all files are in place before launching.
 
 DIFFERENT GAME OR LOADER VERSION
-The supported GameAssembly hash is in Build information.txt. The manual ZIP
-does not enforce it. Preserve backups and use Steam's verified supported
-Windows game files; do not obtain game binaries from another user.
-This mod requires the separately downloaded BepInEx 6 IL2CPP Windows x64
-build 697. See REQUIREMENTS.txt for the exact official archive; BepInEx 5,
-Mono and x86 packages are not substitutes. Keep a working matching loader
-when upgrading the mod. Do not mix different core/runtime/loader versions.
-Keep any old loader and its dependencies together in an external backup.
-Ask for compatibility help if another mod requires a different loader.
+The ZIP doesn't check your game version. Compare GameAssembly.dll with the
+SHA-256 in Build information.txt. Back up your files before verifying the
+game through Steam. Don't copy game files from another player.
+
+Use BepInEx 6 Unity IL2CPP Windows x64 build 697. See REQUIREMENTS.txt for
+the download. Keep this version if it's already working. If another mod
+needs a different version, back up the whole loader and check compatibility
+first. Never mix files from different loader versions.
 
 DUPLICATE RANDOMIZER OR FIX
-The four combined randomizer DLLs belong together in
-BepInEx/plugins/SuikodenRandomizer. The old standalone
-SuikodenRandomizer.Suikoden2.dll must be backed up and removed from that
-folder. Keep one copy of each current randomizer DLL and
-one Suikoden_Fix.dll in the plugins tree. A renamed folder inside plugins
-still loads DLLs. Move duplicate copies outside the entire plugins tree.
-Old Fix builds with an embedded randomizer conflict with the combined host.
-There is no automatic duplicate check in this manual package. Keep unrelated
-mods and ask for help when the owner of a possible duplicate is unclear.
+Use the list in MANUAL UPGRADE.txt to check the four DLLs in
+BepInEx/plugins/SuikodenRandomizer. Move the old
+SuikodenRandomizer.Suikoden2.dll and any duplicate copies outside
+BepInEx/plugins. Renaming the folder won't stop BepInEx from loading them.
+Keep one Suikoden_Fix.dll. Older versions of Suikoden Fix that include a
+randomizer can also conflict. The ZIP won't check for duplicates. If you
+don't recognize a file, ask before moving it.
 
 FIRST LAUNCH TAKES A LONG TIME
-Keep Steam, the game and internet access available while BepInEx downloads
-Unity reference libraries and generates interop. Wait for the title screen.
-BepInEx/LogOutput.log records progress and errors. A download error needs
-working access to the reference service; installing another loader or
-deleting campaign settings does not repair a failed reference download.
+Keep Steam and the game open. Stay online while BepInEx downloads the files
+it needs. Wait for the title screen. BepInEx/LogOutput.log records progress
+and errors. If a download fails, check access to unity.bepinex.dev. Leave
+your campaign settings and loader in place.
 
-LAUNCHER WILL NOT OPEN
-Run StarsOfDestiny.Launcher.exe beside the game EXE on Windows x64.
-The EXE bundles its own Windows Desktop runtime. Windows needs space and
-write access in the user's temporary directory for .NET's native cache.
-Recopy the complete launcher from this ZIP if files are missing. A separate
-.NET runtime or SDK is not required. Check the reported error and file
-source/checksum rather than disabling antivirus protection.
+LAUNCHER WON'T OPEN
+Run StarsOfDestiny.Launcher.exe beside the game EXE. It includes .NET. Check
+that you have free space and can write to your Windows temporary folder.
+Copy the launcher from the ZIP again if files are missing. If your antivirus
+flags a file, keep protection on and check the download source and checksum.
 
 NO F6 PANEL
-Hidden is the fresh default. Focus the game and press F6 to cycle
-Full, Compact and Hidden. Visible modes use text without a black box. A
-startup view can be chosen in the launcher with the game closed.
-If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 1.1.0
-and errors. Verify the loader and plugins are in the correct game folder
-and the randomizer is enabled in the launcher. Missing BepInEx/core or
-winhttp.dll means the external prerequisite has not been fully installed;
-this mod ZIP does not contain those files.
+Click back into the game and press F6. The panel starts hidden. Press F6
+again to cycle through Full, Compact and Hidden. With the game closed,
+choose Dialogue & UI > Initial F6 panel to change the starting view.
 
-SEED, PARTY, START OR JOINING WEAPONS DID NOT CHANGE
-These options apply to new campaigns. Bound saves retain their seed,
-mapping, progress, weapon policy and earned sharpening. Keep native saves
-and BepInEx/config paired. Do not delete sidecars to force a new policy.
-S1 offers TirVariance, MatchRole and Level1; S2 offers RiouVariance,
-MatchRole and Level1. Upgrades keep their old configs when the manual steps
-are followed; choose Riou's weapon level +/-3 for new S2 campaigns if wanted.
-Protected story handling stays native, and natural S2 weapons remain level 0.
+If nothing happens, look for Stars of Destiny 1.1.0 and any errors in
+BepInEx/LogOutput.log. Check that the randomizer is enabled in the launcher.
+Look for winhttp.dll, doorstop_config.ini and BepInEx next to the game EXE.
+If BepInEx/core or winhttp.dll is missing, check the separate BepInEx
+installation in REQUIREMENTS.txt.
 
-JOINING INVENTORY DID NOT CHANGE / EQUIPMENT LOOKS DIFFERENT
-Joining inventory & equipment in Characters applies to NEW campaigns and
-first joins. Original role's starting inventory (MatchRole) uses the original
-role's full starting items, with comparable wearable substitutes for
-incompatible armor/accessories. Replacement's starting inventory (Donor)
-keeps legacy behavior. Weapon-level settings are independent.
-Saved campaigns keep their policy, acquired items and first-join history.
-Campaigns predating this feature keep Donor; they are not retrofitted. Do not
-delete sidecars to force a new policy, or repeatedly recruit to reset items.
-For unexpected gear, tell us the game, mode, original role, replacement and
-items you saw. This feature requires the combined 1.1.0 plugin. Launcher
-1.1.0 manages the option. You can also edit the CFG by hand.
+I CHANGED THE SEED. WHY DO I STILL HAVE THE SAME PARTY?
+Check the seed in the Full F6 panel. Loading a save restores the original
+seed, cast and progress. Start a new game to use a different seed or quick
+start. To try new settings on a copy, see Features and defaults.txt.
 
-SHUFFLED UNITES ARE MISSING
-Check the Battle tab for the chosen profile. Enable shuffled-character
-Unite attacks, save and relaunch. Check the actual fighters in your party.
+If you can't find your save, check the game and mode in the launcher.
+Shuffle and Permanent Death use separate saves. For ordinary Steam saves,
+choose Vanilla or Plugins Only. If the game can't find the matching campaign
+files, restore the whole profile from a backup. Keep Save and BepInEx/config
+together. Never delete campaign files to force a new shuffle.
 
-CHESTS OR DIALOGUE STILL LOOK ORIGINAL
-Chest shuffle is off by default. Select Randomization > Shuffle treasure
-chests and Apply before starting a new game. Existing saves keep their
-stored policy. On Apply, the launcher lifts the older S1 global pause so
-saved shuffles can resume. Protected and special rewards stay original.
-Only supported English dialogue messages are rewritten. Ambiguous names,
-unsupported messages and other languages retain original text. For incorrect
-or badly wrapped lines, tell us the original role, replacement and scene.
+THE SAVE EDITOR CAN'T OPEN MY CAMPAIGN
+Keep the original filenames and folders. Check that you selected the right
+game's Shuffle profile. If you copied just the save, go back to your backup
+and copy the whole profile into a separate folder. Keep a copy of your
+current files before restoring anything. If you see Show technical details,
+open it for the original error.
+
+WHY DID MY RECRUIT START WITH A DIFFERENT WEAPON LEVEL?
+If Randomization > Starting weapon levels is on, the seed picks a level from
+1 to 16. Turn it off for a new Shuffle to use Characters > Joining weapon
+level. By default, recruits start within three weapon levels of Tir or Riou.
+You can also choose Match original character or Level 1.
+
+This only happens the first time someone joins. Changing the setting won't
+undo previous sharpening or change your current campaign. Some story battles
+set the weapon level. Natural weapons in Suikoden II stay at level 0.
+
+WHY DID MY RECRUIT BRING DIFFERENT GEAR?
+Check Characters > Joining inventory & equipment before starting a new
+Shuffle. By default, recruits get the original character's items. If the
+armor or accessories don't fit, they get something similar they can wear.
+Choose Replacement's starting inventory to give them their own items. Saves
+from before 0.14.4 still use the replacement's items.
+
+A fighter who returns keeps what you gave them. If the gear looks wrong,
+tell us which game and mode you picked, who joined in whose place and which
+items you saw.
+
+I CAN'T USE A UNITE ATTACK
+Check who's actually in the active party. You need the fighters who perform
+that attack, even if they joined in different roles. In Battle, check Enable
+shuffled-character Unite attacks. Apply settings and relaunch the game.
+
+CHESTS STILL HAVE THE SAME REWARDS
+Before starting a new game, turn on Randomization > Shuffle treasure chests
+and choose Apply settings. Existing saves keep their original choice. In
+Suikoden I, applying settings also resumes an older chest shuffle if it was
+paused. Some rewards, including the Blinking Mirror, always stay in place.
+
+DIALOGUE STILL USES THE OLD NAME OR WRAPS BADLY
+Check Dialogue & UI > Use shuffled character names in supported dialogue.
+Some names are ambiguous and some scenes still use the original text. This
+setting only affects English. To report a line, include the scene and who
+replaced whom. To turn it off, clear the checkbox, apply settings and
+relaunch.
 
 UNDO OR RESTORE
-Use the manual backup and added-file record made before installation; the
-steps are in MANUAL UPGRADE.txt. This ZIP has no new Restore.cmd transaction.
-Keep earlier SRR-Backups and StarsOfDestiny Setup tools. An old transaction
-does not cover a later manual copy; undo the manual copy from its backup
-before attempting old transaction recovery. Keep Save and BepInEx/config
-paired. This mod's removal does not uninstall external BepInEx. Leave its
-core, root dotnet, winhttp.dll and Doorstop files in place. Never delete all
-of BepInEx when other mods share it.
+Follow MANUAL UPGRADE.txt with your backup and the list of files you added.
+Keep earlier SRR-Backups and StarsOfDestiny Setup tools. Restore.cmd can't
+undo files you copied yourself. Undo the manual copy before trying to
+restore an older Setup installation.
+
+Keep Save and BepInEx/config together. Leave the separate BepInEx loader,
+dotnet, winhttp.dll and Doorstop files in place. Other mods may still need
+them.
 
 IF AN UPDATE IS UNAVAILABLE
 Open the launcher in the game folder. If the launcher reports a missing
@@ -128,7 +145,3 @@ GitHub issues and attachments are public. Check the session date and time,
 read Privacy.txt inside the ZIP and review the files before sharing them.
 Automatic filtering can miss personal details. Keep older ZIPs and raw
 logs private.
-
-The verification report records package checks and their limits.
-Local scanning does not establish Nexus acceptance or replace review of a
-specific antivirus detection.

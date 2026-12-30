@@ -89,27 +89,41 @@ public sealed class StoryRandomizerRules
             + "|" + ((int)Options.Extras).ToString(CultureInfo.InvariantCulture) + "|" + (Options.EndgameBossScaling ? "1" : "0") : "") +
         (HasHeroRules ? "|" + (UseHeroBaseStats ? "1" : "0") + "|" + (ShuffleHeroStats ? "1" : "0") : "");
 
-    // A native snapshot and its saved mapping identify the rules. Older story
-    // snapshots without this record always retain their previous behavior.
     public static string BindingPath(string folder, string identity) => Path.Combine(folder, "story-rules-v1", identity + ".txt");
 
-    public static StoryRandomizerRules Load(string folder, string identity, string fingerprint, string seed)
+    private static bool HasRoster(string folder, string identity)
     {
-        string[] record;
-        try
-        {
-            // Concurrent saves publish immutable files by rename. On Windows the
-            // winning rename can still hold delete access when a second save
-            // checks the published record. Share that access, never write access.
-            using var file = new FileStream(BindingPath(folder, identity), FileMode.Open, FileAccess.Read,
-                FileShare.Read | FileShare.Delete);
-            using var reader = new StreamReader(file, Encoding.UTF8);
-            var lines = new List<string>(5);
-            while (lines.Count < 6 && reader.ReadLine() is string line) lines.Add(line);
-            record = lines.ToArray();
-        }
-        catch (FileNotFoundException) { return Original; }
-        catch (DirectoryNotFoundException) { return Original; }
+        using var file = CampaignBindingFiles.OpenReadIfPresent(Path.Combine(folder, "story-rosters", identity + ".roster"),
+            FileShare.Read | FileShare.Delete);
+        return file != null;
+    }
+
+    public static void RequireUnbound(string folder, string identity, bool permanentDeath)
+    {
+        using var file = CampaignBindingFiles.OpenReadIfPresent(BindingPath(folder, identity), FileShare.Read | FileShare.Delete);
+        if (permanentDeath || file != null || HasRoster(folder, identity))
+            throw new InvalidDataException("The campaign record for this save is missing. Restore the save and its matching campaign files from the same backup.");
+    }
+
+    public static StoryRandomizerRules Load(string folder, string identity, string fingerprint, string seed, bool permanentDeath = false)
+    {
+        var rules = ReadRecord(folder, identity, fingerprint, seed);
+        // Original Shuffle saves predate rule files. A surviving loss record or
+        // a dedicated Permanent Death profile rules out that fallback.
+        if (!rules.PermanentLosses && (permanentDeath || HasRoster(folder, identity)))
+            throw new InvalidDataException("The Permanent Death rules for this save are missing or don’t match. Restore the save and its campaign files from the same backup.");
+        return rules;
+    }
+
+    private static StoryRandomizerRules ReadRecord(string folder, string identity, string fingerprint, string seed)
+    {
+        // A simultaneous save can still hold delete access after publishing by rename.
+        using var file = CampaignBindingFiles.OpenReadIfPresent(BindingPath(folder, identity), FileShare.Read | FileShare.Delete);
+        if (file == null) return Original;
+        using var reader = new StreamReader(file, Encoding.UTF8);
+        var lines = new List<string>(5);
+        while (lines.Count < 6 && reader.ReadLine() is string line) lines.Add(line);
+        string[] record = lines.ToArray();
         if (record.Length == 5 && record[0] is LegacyVersion or DifficultyVersion or PreviousProfile or ProfileVersion or HeroVersion && record[1] == identity && record[2] == fingerprint
             && record[3] == Convert.ToBase64String(Encoding.UTF8.GetBytes(seed)))
         {
@@ -154,7 +168,7 @@ public sealed class StoryRandomizerRules
     public void Store(string folder, string identity, string fingerprint, string seed)
     {
         string path = BindingPath(folder, identity);
-        var previous = Load(folder, identity, fingerprint, seed);
+        var previous = ReadRecord(folder, identity, fingerprint, seed);
         if (Values == previous.Values) return;
         if (File.Exists(path))
         {

@@ -34,7 +34,7 @@ internal sealed partial class AvatarRuntime
             if (!ToranPrivateSlots.DiscoveryPlayer || Profile.IncludesTir)
                 throw new InvalidOperationException("Open World requires its own campaign profile with Tir retained.");
             if (ToranOpenWorldConfiguration.IsLiberation)
-                throw new InvalidOperationException("Archived Liberation profiles require r37. Select Seven Seals in this launcher.");
+                throw new InvalidOperationException("Liberation is unavailable in this version. Select Seven Seals in the launcher to start a new Open World campaign.");
             Discovery = new ToranCampaign(this, true) { Options = ToranOpenWorldConfiguration.NewGame };
             return;
         }
@@ -55,22 +55,17 @@ internal sealed partial class AvatarRuntime
                 out int sealProgress, out bool originalChests, out var flightPosition, out bool liberation, out var travel,
                 out bool islandFieldEntry, out bool sonyaDefeated, out var talisman, out var fortress)
                 ?? throw new InvalidDataException("This save is missing its Open World progress.");
-            if (liberation || ToranOpenWorldConfiguration.IsLiberation)
-                throw new InvalidDataException("Select the matching Open World campaign before loading this save.");
-            var session = liberation ? ToranLiberationNativeSave.Restore(identity, Profile.Seed) : null;
-            if (session is not null && progress.Won != session.Has("toran"))
-                throw new InvalidDataException("The saved Toran guardian and Liberation ledger disagree.");
-            if (progress.Flying && session is { AirshipAvailable: false })
-                throw new InvalidDataException("This Liberation save is in flight without an unlocked airship.");
+            if (liberation)
+                throw new InvalidDataException("This version can’t load Liberation saves. Use the version that created this campaign and its original profile.");
+            if (ToranOpenWorldConfiguration.IsLiberation)
+                throw new InvalidDataException("This save requires Seven Seals. Select Open World · Seven Seals in the launcher and load it from its original profile.");
             Discovery = new ToranCampaign(this, false, progress.Mask, progress.Won, progress.Berth, sealProgress, originalChests, travel, talisman, fortress)
             {
                 Options = ToranOpenWorldRulesBinding.Load(ToranCampaign.BindingDirectory, identity, Profile,
                     ToranOpenWorldConfiguration.NewGame.MatchRecruitLevelsToTir),
-                Liberation = session,
                 FlightPosition = flightPosition,
                 IslandFieldEntry = islandFieldEntry
             };
-            if (session is not null) Discovery.PreflightLiberation();
             ToranOpenParty.Restore(Discovery, identity);
             Discovery.Boss.SonyaDefeated = sonyaDefeated;
             Discovery.Boss.RestoreChamber(Discovery, save);

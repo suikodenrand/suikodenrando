@@ -4,9 +4,8 @@ using System.Collections.Generic;
 namespace SuikodenRandomizer.Core;
 
 /// <summary>
-/// Immutable presentation-command plan for the recorded Kai recruitment.
-/// The caller must separately validate the live scene, run and native window
-/// state. Creating this plan does not establish that a native event is eligible.
+/// Identifies dialogue commands to skip during Kai's recruitment.
+/// The caller must verify the live scene, run and window state.
 /// </summary>
 public sealed class KaiQuickRecruitmentPlan
 {
@@ -33,8 +32,7 @@ public sealed class KaiQuickRecruitmentPlan
     }
 
     // GoEventCommand consumes the opcode before calling eventCommandFunction.
-    // Operand counts come from the supplied native handlers, not a guessed
-    // byte scan. The sound command deliberately remains in the native stream.
+    // Operand counts follow the native handlers. The game still plays the sound at offset 11.
     private static readonly Instruction[] Instructions =
     {
         new Instruction(0, 0x0B, 1, true),  // MWINOP: main dialogue window
@@ -59,13 +57,9 @@ public sealed class KaiQuickRecruitmentPlan
     public int SuppressedCommandCount => Instructions.Length - 1;
 
     /// <summary>
-    /// Requires the existing captured script ranges and a runtime-validated
-    /// presentation-only opening. Bytes 0..4 and 21 were absent from the trace:
-    /// accepting their decoded structure is not a claim they were observed.
-    /// The opening's layout operand is arbitrary presentation data. Bytes 45..48
-    /// are also unspecified at admission, but all 49 bytes are captured for
-    /// subsequent mutation checks. Native conditions, grants and cleanup remain
-    /// outside this plan.
+    /// Checks the recorded ranges and validates the window and speaker commands
+    /// missing from the trace (bytes 0–4 and 21). The layout byte at 1 and bytes
+    /// 45–48 can vary. <see cref="MatchesScript"/> compares all 49 bytes afterward.
     /// </summary>
     public static bool TryCreate(IReadOnlyList<byte>? script,
         out KaiQuickRecruitmentPlan? plan, out string reason)
@@ -81,9 +75,7 @@ public sealed class KaiQuickRecruitmentPlan
         var captured = new byte[KaiSceneContract.ScriptLength];
         for (int index = 0; index < captured.Length; index++) captured[index] = script[index];
 
-        // Reuse the unchanged partial-byte contract. The metadata arguments
-        // here are its reference values; actual native identity is the caller's
-        // independent responsibility, not something this script-only API reads.
+        // Use reference metadata here because the caller checks the live actor separately.
         if (!KaiSceneContract.MatchesEventDefinition(KaiSceneContract.EventRecordIndex,
             KaiSceneContract.SourceId, 54, 12, 3, captured))
         {
@@ -111,10 +103,8 @@ public sealed class KaiQuickRecruitmentPlan
     }
 
     /// <summary>
-    /// Resolves only an exact presentation dispatch after its opcode has been
-    /// consumed. On success nextIndex is the first byte after its operands.
-    /// Sound, choices, branches, grants and every other command return false.
-    /// The caller must additionally enforce session sequencing and live guards.
+    /// After the game reads a skippable opcode, sets <paramref name="nextIndex"/>
+    /// past its operands. The caller must check the command sequence.
     /// </summary>
     public bool TryGetSuppressedCommand(int operandIndex, int opcode, out int nextIndex)
     {
@@ -132,9 +122,8 @@ public sealed class KaiQuickRecruitmentPlan
     }
 
     /// <summary>
-    /// Describes the entire expected path, including the native sound at 11.
-    /// EndOffset signals that suppression is finished before the first grant.
-    /// This method is a description, not an instruction to skip a native step.
+    /// Describes the expected sequence, including the sound at offset 11.
+    /// Stop skipping commands at <see cref="EndOffset"/>, before the first grant.
     /// </summary>
     public bool TryGetExpectedNextOpcodeOffset(int currentOpcodeOffset, out int nextOffset)
     {

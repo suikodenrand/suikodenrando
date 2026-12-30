@@ -78,6 +78,8 @@ internal sealed partial class EditorForm : Form
         BuildLayout();
 
         _search.TextChanged += (_, _) => Rebuild();
+        // Let the player finish editing even if a change removes the matching phrase.
+        _search.Enter += (_, _) => { if (_search.TextLength > 0) Rebuild(); };
         _custom.CheckedChanged += (_, _) => Rebuild();
         _list.SelectedIndexChanged += (_, _) => ShowEntry();
         _list.DoubleClick += (_, _) => _input.Focus();
@@ -149,7 +151,7 @@ internal sealed partial class EditorForm : Form
             var entry = Selected;
             _group.Text = entry?.Category.ToUpperInvariant() ?? "FILTERS";
             _title.Text = entry?.Name ?? "No matching dialogue";
-            _hint.Text = entry?.Hint ?? "Try another name, choose All dialogue or clear Customized only.";
+            _hint.Text = entry?.Hint ?? "Try another name or phrase, choose All dialogue or clear Customized only.";
             _input.Enabled = entry != null;
             string text = entry == null ? "" : _session.TextFor(entry);
             if (_shown != entry || _input.Text != text)

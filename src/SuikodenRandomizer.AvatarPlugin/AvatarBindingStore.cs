@@ -1,4 +1,5 @@
 using SuikodenRandomizer.Core.Avatars;
+using SuikodenRandomizer.Core.Discovery;
 using SuikodenRandomizer.Serialization;
 using System;
 using System.IO;
@@ -9,22 +10,18 @@ internal static class AvatarBindingStore
 {
     private static string Build => global::SuikodenRandomizer.Plugin.BuildCompatibility.GameAssemblySha256;
     private static string Folder => Path.Combine(AvatarRuntime.Folder, "save-bindings");
+
     internal static AvatarShuffleCampaignState? Read(string identity)
     {
-        string path = PathFor(identity);
-        if (!File.Exists(path)) return null;
-        if (new FileInfo(path).Length > AvatarShuffleBindingJson.MaximumPayloadBytes) throw new InvalidDataException("Shuffle binding exceeds its size bound.");
-        return AvatarShuffleBindingJson.Deserialize(File.ReadAllText(path), identity, Build);
+        using var file = CampaignBindingFiles.OpenReadIfPresent(PathFor(identity));
+        if (file is null) return null;
+        if (file.Length > AvatarShuffleBindingJson.MaximumPayloadBytes)
+            throw new InvalidDataException("Shuffle binding exceeds its size bound.");
+        using var reader = new StreamReader(file);
+        return AvatarShuffleBindingJson.Deserialize(reader.ReadToEnd(), identity, Build);
     }
 
-    internal static void CheckWritable()
-    {
-        Directory.CreateDirectory(Folder);
-        string path = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".probe");
-        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-        { file.WriteByte(0); file.Flush(true); }
-        File.Delete(path);
-    }
+    internal static void CheckWritable() => BindingDirectory.CheckWritable(Folder);
 
     internal static void Write(AvatarShuffleProfile profile, AvatarShuffleCampaignState state, string identity)
     {

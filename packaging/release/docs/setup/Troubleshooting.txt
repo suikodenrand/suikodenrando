@@ -8,140 +8,146 @@ Repair if offered. Keep your backups and existing campaign profiles.
 SETUP CANNOT FIND THE GAME
 In Steam, right-click the game > Manage > Browse local files. Select that
 folder in setup. It must contain Suikoden I and II HD Remaster.exe and
-GameAssembly.dll. The NSIS setup EXE contains the components; no old bundle
-or separately installed .NET runtime is needed.
+GameAssembly.dll. Setup includes the loader and .NET runtime.
 
 GAME OR LAUNCHER RUNNING / ACCESS DENIED
-Close both programs before installation or restore. Setup does not close
-them for you. Wait for Steam to report that the game has stopped. If Windows
-permissions protect the game folder, run setup as administrator after
-checking its destination. The installer reports a blocked write rather than
-silently accepting a partial installation.
+Close the game, launcher and editors. Wait until Steam shows the game has
+stopped. If Windows still won't let Setup write to that folder, check that
+you chose the right folder and have permission to change its files.
 
 UNSUPPORTED GAME BUILD
-Setup verifies GameAssembly.dll against the supported SHA-256 recorded in
-the package manifest. Preserve any previous patch's backup, then verify the
-game through Steam. If the verified game still differs, report its hash to
-the package sender. Do not bypass the build check or replace game binaries
-with files from another user.
+Setup checks GameAssembly.dll against the supported version in Build
+information.txt. Keep any backups from previous patches and verify your game
+files in Steam. If the error persists, include the file's SHA-256 hash in
+your bug report. Don't bypass the check or copy game files from another
+player.
 
 DIFFERENT BEPINEX LOADER
-This bundle uses Unity IL2CPP Windows x64 BepInEx build 697. Setup accepts
-matching loader files and fills in missing files, but stops on differing
-ones. Close the game and keep a paired backup of Save and BepInEx/config.
-Keep the previous loader, runtime and plugins together in a backup outside
-the game directory before replacing a conflicting loader. Do not merge an
-old core/runtime into the new one. Preserve campaign configs and bindings;
-ask the package sender for help if you cannot identify a conflicting file.
+Setup uses BepInEx 6 Unity IL2CPP Windows x64 build 697. It replaces missing
+files but stops if an existing loader file differs. Back up the entire
+profile first, including Save and BepInEx/config. Keep the old loader,
+runtime and plugins together in a backup outside the game folder. If another
+mod needs a different version, check compatibility before replacing
+anything.
 
 DUPLICATE RANDOMIZER OR FIX
-The four combined randomizer DLLs belong together in
-BepInEx/plugins/SuikodenRandomizer. Keep only one Suikoden_Fix
-DLL in the plugins tree. A renamed folder under plugins still loads DLLs.
-Move duplicate copies outside plugins. Old Fix builds with an embedded
-randomizer conflict with the standalone combined host. Setup reports known
-conflicts before changing files; unrelated plugins are not removed.
+Keep the four randomizer DLLs together in BepInEx/plugins/SuikodenRandomizer
+and only one Suikoden_Fix.dll under plugins. Move any duplicates outside
+BepInEx/plugins. Renaming the folder won't stop BepInEx from loading them.
+Older versions of Suikoden Fix that include a randomizer can also conflict.
+Setup checks for known conflicts and leaves unrelated plugins alone.
 
 FIRST LAUNCH TAKES A LONG TIME
-Keep Steam and the game open with internet access while BepInEx downloads
-Unity reference libraries and generates interop. Wait for the title screen.
+Keep Steam and the game open. Stay online while BepInEx downloads the
+files it needs. Wait for the title screen.
 BepInEx/LogOutput.log records progress and errors. Check access to
 unity.bepinex.dev if a reference download fails. Do not install extra loaders
 or delete campaign settings to address a reference download error.
 
 NO F6 PANEL
-This is the fresh default. Focus the game and press F6 to display
-the text panel. Further presses cycle Full, Compact and Hidden. Visible text
-has no black background. F6 changes are for this session. To choose a startup
-view, change Interface/ViewMode in the launcher with the game closed.
-If F6 never responds, check BepInEx/LogOutput.log for Stars of Destiny 1.1.0
-and errors. Verify winhttp.dll, doorstop_config.ini and BepInEx are beside
-the game executable and that the randomizer is enabled in the launcher.
+Click back into the game and press F6. The panel starts hidden. Press F6
+again to cycle through Full, Compact and Hidden. With the game closed,
+choose Dialogue & UI > Initial F6 panel to change the starting view.
 
-SEED, PARTY OR QUICK START DID NOT CHANGE
-Those settings apply to new campaigns. Bound saves restore their original
-seed, mapping and start progress. Check the active seed in the Full F6 view.
-Keep native saves and BepInEx/config paired. S1 unbound ordinary saves remain
-read-only while randomization is active; S2 unbound ordinary saves remain
-vanilla. Restore missing bindings from their matching backup rather than
-treating an existing randomized save as a new campaign.
+If nothing happens, look for Stars of Destiny 1.1.0 and any errors in
+BepInEx/LogOutput.log. Check that the randomizer is enabled in the launcher.
+Look for winhttp.dll, doorstop_config.ini and BepInEx next to the game EXE.
 
-JOINING WEAPONS DID NOT CHANGE IN AN EXISTING SAVE
-The weapon policy applies to a new campaign and the replacement's first
-joining assignment. Saved campaigns retain their policy and earned upgrades.
-Old saves without policy metadata retain prior behavior. Do not delete
-campaign bindings to force an update. S1 offers TirVariance, MatchRole and
-Level1; S2 offers RiouVariance (Riou's current weapon level +/-3), MatchRole
-and Level1. RiouVariance remains the fresh default; an upgrade preserves
-an existing config, so choose it in the S2 launcher settings for new campaigns
-if MatchRole or Level1 was already saved there. Natural S2 weapons remain
-level 0. Existing campaign policies and earned sharpening stay unchanged.
+I CHANGED THE SEED. WHY DO I STILL HAVE THE SAME PARTY?
+Check the seed in the Full F6 panel. Loading a save restores the original
+seed, cast and progress. Start a new game to use a different seed or quick
+start. To try new settings on a copy, see Features and defaults.txt.
 
-JOINING INVENTORY DID NOT CHANGE / EQUIPMENT LOOKS DIFFERENT
-Joining inventory & equipment in Characters applies to NEW campaigns and
-first joins. Original role's starting inventory (MatchRole) uses the original
-role's full starting items, with comparable wearable substitutes for
-incompatible armor/accessories. Replacement's starting inventory (Donor)
-keeps legacy behavior. Weapon-level settings are independent.
-Saved campaigns keep their policy, acquired items and first-join history.
-Campaigns predating this feature keep Donor; they are not retrofitted. Do not
-delete sidecars to force a new policy, or repeatedly recruit to reset items.
-For unexpected gear, tell us the game, mode, original role, replacement and
-items you saw. This feature requires the combined 1.1.0 plugin. Launcher
-1.1.0 manages the option. You can also edit the CFG by hand.
+If you can't find your save, check the game and mode in the launcher.
+Shuffle and Permanent Death use separate saves. For ordinary Steam saves,
+choose Vanilla or Plugins Only. If the game can't find the matching campaign
+files, restore the whole profile from a backup. Keep Save and BepInEx/config
+together. Never delete campaign files to force a new shuffle.
 
-SHUFFLED UNITES ARE MISSING
-Check the Battle tab for the chosen profile. Enable shuffled-character
-Unite attacks, save and relaunch. Check the actual fighters in your party.
+THE SAVE EDITOR CAN'T OPEN MY CAMPAIGN
+Keep the original filenames and folders. Check that you selected the right
+game's Shuffle profile. If you copied just the save, go back to your backup
+and copy the whole profile into a separate folder. Keep a copy of your
+current files before restoring anything. If you see Show technical details,
+open it for the original error.
 
-CHESTS STILL HAVE ORIGINAL REWARDS
-Chest shuffle is off by default. Select Randomization > Shuffle treasure
-chests and Apply before starting a new game. Existing saves keep their
-stored policy. On Apply, the launcher lifts the older S1 global pause so
-saved shuffles can resume. Protected and special rewards stay original.
+WHY DID MY RECRUIT START WITH A DIFFERENT WEAPON LEVEL?
+If Randomization > Starting weapon levels is on, the seed picks a level from
+1 to 16. Turn it off for a new Shuffle to use Characters > Joining weapon
+level. By default, recruits start within three weapon levels of Tir or Riou.
+You can also choose Match original character or Level 1.
 
-DIALOGUE IS UNCHANGED OR WRAPS BADLY
-Only admitted English messages are rewritten. Ambiguous names, unsupported
-messages and other languages stay original. For an incorrect line, tell us
-the original role, replacement and scene. To disable replacement, turn
-off Replace character mentions in Dialogue & UI, apply and relaunch.
+This only happens the first time someone joins. Changing the setting won't
+undo previous sharpening or change your current campaign. Some story battles
+set the weapon level. Natural weapons in Suikoden II stay at level 0.
+
+WHY DID MY RECRUIT BRING DIFFERENT GEAR?
+Check Characters > Joining inventory & equipment before starting a new
+Shuffle. By default, recruits get the original character's items. If the
+armor or accessories don't fit, they get something similar they can wear.
+Choose Replacement's starting inventory to give them their own items. Saves
+from before 0.14.4 still use the replacement's items.
+
+A fighter who returns keeps what you gave them. If the gear looks wrong,
+tell us which game and mode you picked, who joined in whose place and which
+items you saw.
+
+I CAN'T USE A UNITE ATTACK
+Check who's actually in the active party. You need the fighters who perform
+that attack, even if they joined in different roles. In Battle, check Enable
+shuffled-character Unite attacks. Apply settings and relaunch the game.
+
+CHESTS STILL HAVE THE SAME REWARDS
+Before starting a new game, turn on Randomization > Shuffle treasure chests
+and choose Apply settings. Existing saves keep their original choice. In
+Suikoden I, applying settings also resumes an older chest shuffle if it was
+paused. Some rewards, including the Blinking Mirror, always stay in place.
+
+DIALOGUE STILL USES THE OLD NAME OR WRAPS BADLY
+Check Dialogue & UI > Use shuffled character names in supported dialogue.
+Some names are ambiguous and some scenes still use the original text. This
+setting only affects English. To report a line, include the scene and who
+replaced whom. To turn it off, clear the checkbox, apply settings and
+relaunch.
 
 LAUNCHER WILL NOT OPEN
-Open StarsOfDestiny.Launcher.exe beside the game EXE on Windows x64.
-It bundles its Windows Desktop runtime and language resources. Check that
-the user's temporary directory is writable and has room for the .NET cache.
-If Windows blocked a downloaded file, verify its sender/checksum before
-using Properties > Unblock. Re-run setup if required launcher files are
-missing. Keep StarsOfDestiny Launcher for the dialogue editor and preferences.
+Run StarsOfDestiny.Launcher.exe beside the game EXE. It includes .NET. Check
+that your Windows temporary folder has free space and you can write to it.
+If Windows blocks the file, verify the download and its checksum before
+unblocking it. Choose Repair in Setup if files are missing. Keep the
+StarsOfDestiny Launcher folder for the dialogue editor and preferences.
 
-UPGRADE FROM AN EARLIER LAUNCHER
-Setup backs up old launcher runtime files when their paths and hashes match
-a completed setup receipt or the previous manual package manifest. Files
-with no matching record stay in place, including separate tools and settings.
-If you restore a transaction that reinstates the old launcher, open its EXE
-from StarsOfDestiny Launcher and update any shortcut you use.
+I STILL HAVE THE OLD LAUNCHER
+Setup backs up old launcher files that match its installation records or the
+previous manual package's file list and checksums. It leaves files it can't
+identify in place. If you restore an older version, you may need to open the
+EXE inside StarsOfDestiny Launcher and update your shortcut.
 
-UNDO THIS INSTALLATION
-Close the game and launcher. Open the Start Menu support folder shortcut or
-<game>/StarsOfDestiny Setup, then run Restore.cmd. Supply the FullPreview-*
-transaction backup path printed by setup under <game>/SRR-Backups. Restore
-checks the transaction and current files before restoring. If files changed
-afterward, undo later transactions first or follow the conflict message.
-You can also select the transaction folder left by an interrupted installation.
-Restore checks each file and its backup to recover any completed or partial moves.
-If a restore is interrupted, recover its newly printed transaction first and then
-retry the original restore. Each new transaction includes a standalone Recover.ps1
-and setup prints its command before changing files.
-After a game update it removes matching installed files and keeps previous
-plugin and loader binaries in the transaction backup for their original game build.
-The restore tool does not rewind save progress or undo later settings edits.
-Restore a whole campaign only from a paired Save and BepInEx/config backup,
-keeping a backup of the current folders first. Start Menu shortcuts may be
-removed manually when no longer needed.
+UNDO ONE INSTALLATION
+1. Close the game, launcher and editors. Open the support folder from the
+   Start menu or open StarsOfDestiny Setup in the game folder.
+2. Run Restore.cmd. Select the FullPreview-* folder Setup showed you under
+   SRR-Backups. You can also choose the backup from an interrupted
+   installation.
+3. Restore checks the installed files and their backups. If you've installed
+   a later version, undo that installation first. If Restore itself stops
+   partway through, recover the newest backup it printed before retrying the
+   earlier one. Each new backup includes Recover.ps1. Setup prints the
+   command before it changes files.
 
-For a command-line restore, Restore.cmd accepts -GamePath "<game folder>"
-and -TransactionPath "<full FullPreview backup folder>". The installed tool
-can infer its game folder; omit -TransactionPath to be prompted for it.
+If Steam updated the game, Restore removes matching installed files and
+keeps the previous plugins and loader in the backup for the older game
+version.
+
+Restore won't rewind gameplay or later settings changes. To recover a
+campaign, back up your current profile, then restore Save and BepInEx/config
+together from the same backup. You can remove unused Start menu shortcuts
+yourself.
+
+From a command prompt, you can use Restore.cmd -GamePath "<game folder>"
+-TransactionPath "<full FullPreview backup folder>". The installed tool can
+find its game folder and prompts for the backup if you omit
+-TransactionPath.
 
 UNDO A LAUNCHER SETTINGS CHANGE
 For each configuration file the launcher edits, its previous version is in

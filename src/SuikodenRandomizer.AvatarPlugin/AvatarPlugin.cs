@@ -3,6 +3,7 @@ using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using System;
+using SuikodenRandomizer.Core.Avatars;
 
 namespace SuikodenRandomizer.AvatarPlugin;
 
@@ -13,7 +14,7 @@ public sealed class AvatarPlugin : BasePlugin
     internal const string DisplayName = "Stars of Destiny - Character Randomizer";
     internal const string Version = "0.8.7";
     internal static ManualLogSource PluginLog { get; private set; } = null!;
-    internal static string ConfiguredSeed { get; private set; } = "agilen-080";
+    internal static string ConfiguredSeed { get; private set; } = AvatarShuffleProfile.DefaultSeed;
     internal static string ConfiguredMode { get; private set; } = "Shuffle";
     internal static string ConfiguredCompanions { get; private set; } = "";
     internal static string ConfiguredJoiningWeaponLevel { get; private set; } = "TirVariance";
@@ -31,7 +32,7 @@ public sealed class AvatarPlugin : BasePlugin
         {
             S1QualityOfLife.Configure(Config);
             EquipmentOptimizer.Configure(Config);
-            var seed = Config.Bind("Shuffle", "Seed", "agilen-080",
+            var seed = Config.Bind("Shuffle", "Seed", AvatarShuffleProfile.DefaultSeed,
                 "Seed for future NEW GAME campaigns (1 to 128 characters). Saved campaigns retain their complete mapping.");
             ConfiguredSeed = seed.Value;
             AvatarTalismanPreview.Configure(Config.Bind("Battle", "ShuffledTalismanPreview", false,

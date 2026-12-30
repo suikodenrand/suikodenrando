@@ -31,11 +31,13 @@ internal static class StoryRosterChecks
         }
         NewShuffle();
         runtime.SaveStory("ordinary-s1");
+        CampaignRecordChecks.CheckStatus(runtime.CampaignRules, permanent: false);
         Require(runtime.Profile.IncludesTir && ToranOpenParty.Current is null, "Ordinary Shuffle did not honor Include Tir or enabled permanent losses.");
         OriginalSceneLookup();
         configured = new(OpenWorldFeatures.None, true, 1, 1, false);
         NewShuffle();
         Require(!runtime.Profile.IncludesTir && runtime.Profile.GetDonor(tir) == tir, "Permanent Death shuffled Tir.");
+        CampaignRecordChecks.CheckStatus(runtime.CampaignRules, permanent: true);
         string lossFingerprint = runtime.Profile.Fingerprint;
         var roster = ToranOpenParty.Current!;
         var game = OldSrcBase.game_work;
@@ -111,7 +113,9 @@ internal static class StoryRosterChecks
         ForcedRejoin(false);
         runtime.Profile = AvatarShuffleProfile.Create(seed);
         Require(runtime.Profile.Fingerprint == lossFingerprint, "The fixed-Tir binding differs from legacy Nuzlocke.");
+        CampaignRecordChecks.Check(1, "one", runtime.LoadStory, AvatarRuntime.CheckUnbound);
         runtime.LoadStory("one");
+        CampaignRecordChecks.CheckStatus(runtime.CampaignRules, permanent: true);
         Require(ToranOpenParty.IsLost(2) && !ToranOpenParty.IsLost(10), "Reload with Permanent Death off lost the saved casualty ledger.");
         ForcedRejoin(true);
         runtime.SaveStory("legacy-resaved-s1");

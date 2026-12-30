@@ -95,8 +95,7 @@ internal sealed class RunRecorder : ILogListener
         lock (Gate)
         {
             if (_run == null || _run.Id != id || _run.Seed != null) return;
-            _run.Mode = mode;
-            _run.Seed = seed;
+            _run.IdentifyCampaign(mode, seed);
             Save();
         }
     }
@@ -106,7 +105,7 @@ internal sealed class RunRecorder : ILogListener
         lock (Gate)
         {
             if (_run == null || _run.Id != id || _run.Seed == null) return;
-            _run.Settings = Options(options) + details;
+            _run.CaptureSettings(options.RecruitmentMode == OpenWorldRecruitmentMode.Nuzlocke, Options(options) + details);
             Save();
         }
     }
@@ -208,6 +207,7 @@ internal sealed class RunRecorder : ILogListener
                 _dirty = true;
             }
         }
+        // Logging a recorder error here would call this listener again.
         catch { }
     }
 

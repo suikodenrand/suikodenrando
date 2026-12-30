@@ -50,8 +50,8 @@ internal static class Program
         => Check(!result.Native && !result.Value && result.Callbacks.SequenceEqual(new[] { false }), message);
     private static void RefusedS2(Result result, string message)
     {
-        Refused(result,message);
-        Check(!result.Mirror,message+"; rejected mirror write also blocked");
+        Refused(result, message);
+        Check(!result.Mirror, message + "; rejected mirror write also blocked");
     }
 
     private static void Main()
@@ -115,7 +115,15 @@ internal static class Program
             RefusedS2(Store(firstS1, stop), "Faulted owned camp scope became ready after a retry");
             Check(!s2Scope.Ready && two.Bindings.IsEmpty, "Faulted retry produced a false ready state");
             two = new Gsd2Runtime(); Gsd2Runtime.Current = two;
-            s2Scope = new Gsd2SaveScope { Runtime = two, BindCampaign = true, InitializeCampPosition = true };
+            s2Scope = new Gsd2SaveScope
+            {
+                Runtime = two,
+                BindCampaign = true,
+                InitializeCampPosition = true,
+                CampSnapshot = new IntPtr(1),
+                CampPositionPrepared = true,
+                CampPositionFailure = null
+            };
             Gsd2SaveScope.Current = s2Scope;
             Saved(Store(firstS1, stop), "Valid initial camp save was blocked");
             Check(two.CampBindings == 1 && two.Bindings.Count == 1, "Initial camp save did not bind exactly once");
@@ -156,10 +164,17 @@ internal static class Program
             // Nested logical contexts keep the outer stale scope neutral while
             // the new current owner saves; scopes are explicitly unwound by host.
             (one, two) = Setup("GSD1", 10);
-            var outer = new AvatarSaveCall { Runtime = one, ExecutionEpoch = 10, BindingFailed = true };
+            var outer = new AvatarSaveCall
+            {
+                Previous = AvatarSaveCall.Current,
+                Runtime = one,
+                ExecutionEpoch = 10,
+                NativePassthrough = false,
+                BindingFailed = true
+            };
             AvatarSaveCall.Current = outer; Owner.Game = "GSD2"; Owner.Epoch = 11;
             two = new Gsd2Runtime(); Gsd2Runtime.Current = two;
-            var inner = new Gsd2SaveScope { Runtime = two, BindCampaign = true };
+            var inner = new Gsd2SaveScope { Previous = Gsd2SaveScope.Current, Runtime = two, BindCampaign = true };
             Gsd2SaveScope.Current = inner;
             Saved(Store(firstS1, stop), "Nested foreign failed outer scope blocked current owner");
             Check(ReferenceEquals(AvatarSaveCall.Current, outer) && ReferenceEquals(Gsd2SaveScope.Current, inner), "Storage guards changed scope stack ownership");
@@ -185,7 +200,8 @@ internal static class Program
                 AvatarSaveCall.Current = null; Gsd2SaveScope.Current = null;
             }
             catch (Exception ex) { Interlocked.CompareExchange(ref error, ex, null); }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         var a = ThreadFor("GSD1", false); var b = ThreadFor("GSD2", true); a.Start(); b.Start();
         Check(a.Join(TimeSpan.FromSeconds(10)) && b.Join(TimeSpan.FromSeconds(10)), "Thread scope test did not complete");
         if (error is not null) throw error;

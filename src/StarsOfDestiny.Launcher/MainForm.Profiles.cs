@@ -203,7 +203,7 @@ internal sealed partial class MainForm
         location.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         location.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         location.Controls.Add(_installation, 0, 0);
-        location.Controls.Add(Tip(_excludeReportSeed, "Applies to all ZIPs created by Report a Bug. Older ZIPs may contain unfiltered logs and seeds."), 1, 0);
+        location.Controls.Add(Tip(_excludeReportSeed, "Leave this checked to omit your seed from every new report ZIP. Older ZIPs can still contain seeds and raw logs."), 1, 0);
         footer.Controls.Add(location, 0, 1);
         footer.SetColumnSpan(location, 2);
         footer.Controls.Add(_status, 0, 2);
@@ -216,7 +216,9 @@ internal sealed partial class MainForm
         var panel = SettingsGrid(1, 2);
         var description = SettingsNote(Mode == PlayMode.PluginsOnly
             ? "The game uses normal Steam saves. Select your plugins here or unlock equipment and runes under Quality of Life."
-            : $"These choices apply to {GameName} · {Profile!.Label}. New plugins start enabled. Other profiles keep their own selections.", 790);
+            : Mode == PlayMode.Shuffle && !_legacyNuzlocke
+                ? $"Shuffle and Permanent Death share these plugin choices for {GameName}. Their saves stay separate. New plugins start enabled."
+                : $"Choose plugins for {GameName} · {Profile!.Label}. New plugins start enabled.", 790);
         panel.Controls.Add(description, 0, 0);
         var list = SettingsGrid(1, _plugins!.Choices.Count * 2);
         foreach (var item in _plugins!.Choices)

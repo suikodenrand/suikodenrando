@@ -1,5 +1,5 @@
 {
-  "path": "G:\\SteamLibrary\\steamapps\\common\\Suikoden I and II HD Remaster\\BepInEx\\interop\\GSD2.dll",
+  "path": "BepInEx/interop/GSD2.dll",
   "sha256": "8a63846ccc60be5e4255401d135d1f710b2b9349746f71b4cc54c7e6751d2d3d",
   "mvid": "a4c7937a-ffeb-4b92-8990-3bb1a12f3d92",
   "mode": "metadata-only; no assembly execution",

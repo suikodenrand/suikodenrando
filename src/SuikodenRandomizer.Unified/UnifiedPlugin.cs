@@ -35,9 +35,12 @@ public sealed class UnifiedPlugin : BasePlugin
     public override void Load()
     {
         HostLog = Log;
-        RunRecorder.Start();
+        // If the profile marker cannot be read, the game cannot safely pick a save folder.
+        bool protectSaves = true;
         try
         {
+            protectSaves = ProfileSaveDirectory.Active;
+            RunRecorder.Start();
             if (ProfileSaveDirectory.PluginsOnly)
             {
                 S1ShopEquipment.InstallIfEnabled(Log, CharacterEquipmentLocks.InstallIfEnabled(Log));
@@ -63,6 +66,8 @@ public sealed class UnifiedPlugin : BasePlugin
             bool buildVerified = CharacterEquipmentLocks.InstallIfEnabled(Log);
             if (!Config.Bind("General", "Enabled", true, "Enable the Stars of Destiny randomizer and its in-game interface.").Value)
             {
+                if (protectSaves)
+                    throw new InvalidOperationException("Enable Stars of Destiny in the launcher before opening campaign saves.");
                 Log.LogInfo("Stars of Destiny is disabled in the launcher settings.");
                 return;
             }
@@ -94,6 +99,7 @@ public sealed class UnifiedPlugin : BasePlugin
                 Gsd2Runtime.Current = Gsd2Plugin.NativeCheckpointCapture ? null : new Gsd2Runtime();
                 return new S2Backend();
             }, "SuikodenRandomizer.Suikoden2Plugin");
+            protectSaves = false; // Both games now have their save hooks.
             DialogueNative.Install(Config);
             SaveSeedMenu.Install();
             InstallEnemyDisplay();
@@ -106,7 +112,16 @@ public sealed class UnifiedPlugin : BasePlugin
             Log.LogInfo("Private playtest P1. Local build based on " + Version + ".");
 #endif
         }
-        catch (Exception error) { RunRecorder.Fault(error); Log.LogError(error); }
+        catch (Exception error)
+        {
+            if (protectSaves)
+            {
+                Log.LogError("The game will close to protect campaign saves. " + error.GetBaseException().Message);
+                UnityEngine.Application.Quit(1);
+            }
+            RunRecorder.Fault(error);
+            Log.LogError(error);
+        }
     }
 
     private static ConfigFile LegacyConfig(ActiveGame game) => new(Path.Combine(Paths.ConfigPath,
@@ -132,6 +147,7 @@ public sealed class UnifiedPlugin : BasePlugin
             try { harmony.UnpatchSelf(); } catch { }
             if (game == ActiveGame.Gsd1) AvatarRuntime.Current = null;
             else Gsd2Runtime.Current = null;
+            if (ProfileSaveDirectory.Active) throw;
             Ui.Register(new FailedBackend(game, name, error.Message));
             RunRecorder.Fault(error);
             HostLog.LogError(name + " engine disabled: " + error);
@@ -211,20 +227,11 @@ public sealed class UnifiedPlugin : BasePlugin
         finally { _observing = false; }
     }
 
-    private static string CampaignSummary(string mode, string seed)
-    {
-        string label = mode.ToUpperInvariant() switch
-        {
-            "FIXEDCHOSEN" => "Fixed Roster (Chosen)",
-            "FIXEDRANDOM" => "Fixed Roster (Random)",
-            "FIXED ROSTER" => "Fixed Roster",
-            _ => mode
-        };
-        return label + " | Seed: " + (string.IsNullOrWhiteSpace(seed) ? "Unavailable" : seed.Replace('\r', ' ').Replace('\n', ' '));
-    }
-
     private static EngineStatus UnboundCampaign() => new(
-        "No randomized campaign loaded.\nStart a new game or load a bound save.");
+        "No randomized campaign loaded.\nStart a new game or load a save from this campaign mode.");
+
+    private static EngineStatus SaveBlocked(string reason) => new(
+        "Saving is blocked. Close the game and open Log in the launcher before reloading your save.\n" + reason, true);
 
     private sealed class S1Backend : IGameUiBackend
     {
@@ -234,25 +241,16 @@ public sealed class UnifiedPlugin : BasePlugin
         {
             var runtime = AvatarRuntime.Current;
             if (runtime?.OwnsExecution != true) return new EngineStatus("Waiting for Suikoden I's title or campaign.");
-            if (runtime.FaultReason is { } reason) return new EngineStatus(reason, true);
+            if (runtime.FaultReason is { } reason) return SaveBlocked(reason);
             if (runtime.IsAdmitted && runtime.Discovery is { } world)
-            {
-                string partyMode = world.Options.RecruitmentMode switch
-                {
-                    SuikodenRandomizer.Core.Discovery.OpenWorldRecruitmentMode.FieldExchange => "Field exchange",
-                    SuikodenRandomizer.Core.Discovery.OpenWorldRecruitmentMode.Roster => "Recruited roster",
-                    _ => "Nuzlocke roster"
-                };
-                return new EngineStatus(CampaignSummary("Open World", runtime.Profile.Seed) +
-                    $"\n{partyMode} | {world.Options.ExperienceMultiplier}× battle XP");
-            }
+                return new EngineStatus(CampaignStatus.SevenSeals(runtime.Profile.Seed, world.Options));
             if (runtime.FixedRosterIdentity is { } roster)
-                return new EngineStatus(CampaignSummary(roster.Mode, roster.Seed) + "\n"
-                    + (runtime.IsActive ? "Tir and five companions." : "Preparing the native roster.")
+                return new EngineStatus(CampaignStatus.Summary(roster.Mode, roster.Seed, runtime.CampaignRules) + "\n"
+                    + (runtime.IsActive ? "Tir and five companions." : "Getting your party ready.")
                     + (runtime.TreasureActive ? "\nChests shuffled." : ""));
             if (!runtime.IsAdmitted) return UnboundCampaign();
-            return new EngineStatus(CampaignSummary("Shuffle", runtime.Profile.Seed) + "\n"
-                + (runtime.IsActive ? runtime.Profile.RoleIds.Count + " combat roles. Story IDs retained." : runtime.Status)
+            return new EngineStatus(CampaignStatus.Summary("Shuffle", runtime.Profile.Seed, runtime.CampaignRules) + "\n"
+                + (runtime.IsActive ? runtime.Profile.RoleIds.Count + " roles in the shuffle." : "Loading your party.")
                 + (runtime.TreasureActive ? "\nChests shuffled." : ""));
         }
         public void Tick(GameOwnershipToken token)
@@ -283,12 +281,12 @@ public sealed class UnifiedPlugin : BasePlugin
             if (Gsd2Plugin.NativeCheckpointCapture) return new EngineStatus("Native checkpoint capture mode");
             var runtime = Gsd2Runtime.Current;
             if (runtime?.HasAdmittedCampaignBeforeSuspend == true)
-                return new EngineStatus("Suikoden II campaign suspended after a game-context change. Load a bound save or start a new game. Saving is blocked until the campaign is restored.", true);
+                return new EngineStatus("Saving is blocked. Load your Suikoden II campaign again or start a new game.", true);
             if (runtime?.OwnsExecution != true) return new EngineStatus("Waiting for Suikoden II's title or campaign.");
-            if (runtime.FaultReason is { } reason) return new EngineStatus(reason, true);
+            if (runtime.FaultReason is { } reason) return SaveBlocked(reason);
             if (!runtime.IsAdmitted) return UnboundCampaign();
-            return new EngineStatus(CampaignSummary(runtime.Profile.Mode, runtime.Profile.Seed) + "\n"
-                + (runtime.IsActive ? "Character replacements ready." : "Preparing original character resources."));
+            return new EngineStatus(CampaignStatus.Summary(runtime.Profile.Mode, runtime.Profile.Seed, runtime.CampaignRules) + "\n"
+                + (runtime.IsActive ? "Character replacements ready." : "Loading your party."));
         }
         public void Tick(GameOwnershipToken token)
         {

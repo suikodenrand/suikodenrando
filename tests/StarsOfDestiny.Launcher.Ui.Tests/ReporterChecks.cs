@@ -56,8 +56,12 @@ internal static partial class Program
         run.LoaderOffset = Encoding.UTF8.GetByteCount(startup);
         run.ShufflerOffset = Encoding.UTF8.GetByteCount(prior);
         string unity = Path.Combine(game, "Player.log");
+        RunSnapshot.MarkUnity(run, Path.Combine(game, "missing", "Player.log"));
+        Check(run.UnityLogPath == null && run.UnityLogCreatedUtcTicks == 0, "A missing log blocked a retry.");
         File.WriteAllText(unity, "Unity native stack details\nEngine initialized");
         RunSnapshot.MarkUnity(run, unity);
+        Check(run.UnityLogPath == unity && run.UnityLogCreatedUtcTicks == File.GetCreationTimeUtc(unity).Ticks,
+            "The recorder missed Player.log on retry.");
         run.Save(folder);
         var original = RunHistory.Read(loader).Single();
         Check(original.Pending, "A confirmed failure was lost.");

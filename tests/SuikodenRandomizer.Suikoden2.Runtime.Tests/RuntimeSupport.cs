@@ -35,7 +35,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
     internal sealed class Gsd2CampStart
     {
         internal const string Point = "ViktorCamp";
-        internal static Action<GAME_WORK>? BeforeApply;
+        internal static Action<GAME_WORK>? BeforeApply = null;
         internal static int Applications;
         private bool _armed;
         internal bool IsApplied { get; private set; }
@@ -49,7 +49,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
     }
     internal static class Gsd2CampNativeGuard
     {
-        internal static bool PlayerReady = true, RejectFresh, RejectMap, RejectPlayer;
+        internal static bool PlayerReady = true, RejectFresh = false, RejectMap = false, RejectPlayer = false;
         internal static int FreshChecks, MapChecks, PlayerChecks;
         internal static void ValidateFresh(GAME_WORK game) { FreshChecks++; if (RejectFresh) throw new InvalidOperationException("injected existing field"); }
         internal static void ValidateInitialMap(MACHICON map) { MapChecks++; if (RejectMap) throw new InvalidOperationException("injected map mismatch"); }
@@ -59,7 +59,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
     {
         internal const string Status = "Managed-test mirror protection collaborator";
         internal static int EnsureCalls;
-        internal static bool RejectEnsure;
+        internal static bool RejectEnsure = false;
         internal static void Ensure() { EnsureCalls++; if (RejectEnsure) throw new InvalidOperationException("injected unprotected Fix mirror"); }
     }
 }

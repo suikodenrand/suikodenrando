@@ -71,7 +71,7 @@ public static class ShuffleSpoilerSource
         BindingJson.PlainPath(rulesPath, false);
         if (File.Exists(rulesPath) && new FileInfo(rulesPath).Length > 65536)
             throw new InvalidDataException("The saved Shuffle settings file is too large.");
-        var rules = StoryRandomizerRules.Load(root, identity, profile.Fingerprint, profile.Seed);
+        var rules = StoryRandomizerRules.Load(root, identity, profile.Fingerprint, profile.Seed, campaign.PermanentDeath);
         if (campaign.Game == 2)
             return new(2, false, identity, profile, rules, rules.ShuffleChests, null,
                 main["JoiningWeaponLevel"]?.GetValue<string>() ?? "Donor",

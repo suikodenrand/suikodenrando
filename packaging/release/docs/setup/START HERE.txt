@@ -1,157 +1,89 @@
 STARS OF DESTINY 1.1.0 - FULL WINDOWS RELEASE
 Suikoden I & II HD Remaster | Steam | Windows x64
 Launcher 1.1.0
-Choose Discord in the launcher to open the community server invite.
 
-Shuffle Animations 0.4.2 is included for both games. Select Shuffle and
-open Plugins to change the setting for the selected game. New Shuffle
-profiles have it enabled by default.
+BEFORE YOU CHANGE ANY FILES
+Close the game and editors. For an existing randomized campaign, select
+your game and mode in the launcher and open Profile folder. Close the launcher
+before copying the whole profile outside the game folder. Keep Save and
+BepInEx/config together. Repeat for each randomized profile, including
+Permanent Death. Back up custom files and ordinary Steam saves separately.
+
+INSTALL OR UPDATE
+Setup includes BepInEx, Suikoden Fix, the randomizer and the launcher. You
+don't need to install .NET separately.
+
+1. In Steam, right-click the game and choose Manage > Browse local files.
+   Look for Suikoden I and II HD Remaster.exe and GameAssembly.dll.
+2. Run Stars of Destiny 1.1.0 Setup and select that folder. If you're
+   updating an existing Setup installation, choose Repair. Setup keeps your
+   profiles and settings.
+3. Keep the backup path Setup shows you. Open Stars of Destiny from the
+   Start menu or run StarsOfDestiny.Launcher.exe beside the game EXE.
+
+START PLAYING
+1. Pick Suikoden I or II. Choose Shuffle to play the story with a different
+   cast. Suikoden I also has Open World - Seven Seals. Permanent Death in
+   Shuffle uses separate saves. Turn it off to see your regular Shuffle
+   saves again.
+2. For a new campaign, enter a seed and choose your settings. With the game
+   closed, choose Save & launch game. To save settings without starting the
+   game, choose Apply settings.
+3. The launcher uses Steam by default. To choose the game yourself,
+   select Launch EXE… and open Suikoden I and II HD Remaster.exe.
+   If the launcher can't find Steam, it asks you to select the game.
+4. Keep Steam open and stay online the first time you play. BepInEx
+   downloads the files it needs. It can take several minutes to reach the
+   title screen. You can check progress in BepInEx/LogOutput.log.
+5. Choose New Game to use your new seed. This can replace your autosave.
+   Loading an existing save brings back its own cast, seed and progress.
+
+WHAT'S ON WHEN I START?
+Both games start at the opening in a new Shuffle profile. Tir and Riou keep
+their roles. Shuffle Animations 0.4.2, shuffled Unite attacks and name
+changes in supported English dialogue start on. Chest shuffle starts off.
+Press F6 to cycle through Full, Compact and Hidden. The panel starts hidden.
+
+See Features and defaults.txt for quick starts, recruit equipment, extra
+runes and Seven Seals. You can change Shuffle Animations under Plugins for
+each game.
+
+EDIT SEVEN SEALS DIALOGUE
+Close the game. Open the StarsOfDestiny Launcher folder and run
+StarsOfDestiny.DialogueEditor.exe to edit recruitment lines, seal messages
+and the ten arrows. Save your edits before relaunching. Back up this file
+if you want to keep your custom dialogue when you move to another PC.
+
+StarsOfDestiny/Suikoden I/Open World/Dialogue.json
 
 UPDATES
-If you have 1.0.1 or earlier, install this version using the instructions
-below. Open Updates in the new launcher to check GitHub for later releases.
-In official builds, clear Check GitHub daily to turn off background checks.
-For an existing Setup installation, run the new installer in the same game
-folder and choose Repair. After the update, reopen the launcher from the
-finish page to check the installed files.
-Keep each campaign's Save and BepInEx/config folders together. Back up
-external profiles and custom files separately before changing versions.
+If you're on 1.0.1 or earlier, install this update using the steps above.
+For later releases, open Updates in the launcher. To turn off automatic
+checks, clear Check GitHub daily when I open the launcher.
 
-INSTALL
-1. Close the game, launcher and editors. Keep a paired backup
-   of the game's Save and BepInEx/config folders outside the game directory
-   if you already have a campaign. Starting New Game may replace autosave.
-2. Run the Stars of Destiny 1.1.0 setup EXE. Select the folder containing
-   Suikoden I and II HD Remaster.exe and GameAssembly.dll.
-3. The combined randomizer, launcher, BepInEx and Suikoden Fix are included.
-4. Complete setup. Open the launcher from the current user's Start Menu:
-   Stars of Destiny. You can also run
-   <game>/StarsOfDestiny.Launcher.exe.
-5. Choose Suikoden I or II, a seed, and your options. Steam is the default. Use Launch EXE... to choose the Suikoden I and II HD Remaster executable directly. If Steam is not found, the main launch button opens the same picker.
+REPAIR, UNINSTALL OR UNDO AN INSTALLATION
+Run Setup again and select your existing game folder. Choose Repair to
+replace missing or damaged files. Repair can reset a damaged or disabled
+Doorstop configuration for the bundled loader.
 
-With the game closed,
-   use Apply settings or Save & launch game. The launcher has its own .NET
-   runtime; you do not need an SDK or a separately installed .NET runtime.
-6. Keep Steam and an internet connection available on the first modded
-   launch. BepInEx downloads Unity reference libraries and generates its
-   interop files. This can take several minutes. Wait for the title screen.
-7. Start New Game for a new randomized campaign. Existing randomized saves
-   restore their own seed and mapping. The F6 panel starts hidden; press F6
-   to show its text. F6 cycles Full, Compact and Hidden for that session.
+If you choose Uninstall and plan to play again, leave Keep configuration and
+campaign bindings checked. Clearing it permanently removes the settings and
+campaign files you need to resume those saves. Setup asks before removing
+files.
 
-OPEN WORLD DIALOGUE
-Open StarsOfDestiny Launcher/StarsOfDestiny.DialogueEditor.exe to edit
-Suikoden I Open World recruitment lines, seal messages and 10 arrows.
-Save your edits and relaunch the game. Back up your custom text in
-StarsOfDestiny/Suikoden I/Open World/Dialogue.json.
+Uninstall leaves your Save folder, editable save copies and recovery folders
+in place. It keeps the loader if other BepInEx plugins or patchers use it.
 
-WHAT IS INCLUDED
-- Combined Suikoden I / II randomizer 1.1.0, with separate game settings.
-- Shuffle for both games with quick starts and optional Permanent Death.
-- Suikoden I Open World - Seven Seals.
-- Supported English dialogue-name replacement in both games.
-- Native shuffled-character Unite previews for both games.
-- Suikoden I seeded chest shuffle, off until you enable it.
-- Windows launcher 1.1.0, preset import/export and configuration backups.
-- BepInEx 6 IL2CPP x64 build 697 and its private loader runtime.
-- Suikoden Fix 1.5.2b and its launcher settings.
-- Repair and uninstall in the setup executable, plus transaction restore tools.
+To undo one installation, close the game and launcher. Open the support
+folder from the Start menu or go to StarsOfDestiny Setup in the game folder.
+Run Restore.cmd and choose the backup Setup showed you under SRR-Backups.
+This won't roll back gameplay or later settings changes.
 
-REPAIR OR UNINSTALL
+HELP
+Open StarsOfDestiny Setup for Troubleshooting.txt, Release notes.md and the
+Licenses folder. The source files are under Licenses/Source. Choose Discord
+in the launcher to open the community invite.
 
-Run the same setup executable again and select the existing game folder.
-Choose Repair to replace missing or damaged package files. Existing
-settings, campaign bindings and profiles are kept.
-A damaged or disabled Doorstop configuration for the bundled loader can
-be replaced with the stock configuration.
-
-Choose Uninstall to remove the packaged mod and launcher files. Leave
-Keep configuration and campaign bindings checked if you plan to resume
-an existing randomized save. Uncheck it for clean settings on the next
-installation. Uninstall asks you to confirm before deleting files.
-
-Uninstall removes the bundled BepInEx loader and its generated files when
-the game has no other BepInEx plugins or patchers. Shared loaders and their
-settings are retained. The native Save folder, editable save mirrors and
-existing installer recovery folders stay in place. Configuration removal
-is permanent. Keep a copy of your bindings yourself if you need them.
-
-FRESH DEFAULTS AND UPGRADES
-Fresh installations use character Shuffle, the normal opening in both games,
-English dialogue-name replacement, and shuffled Unites. Protagonist shuffle
-and chest shuffle are off. F6 starts Hidden and uses text without a black box.
-Suikoden I joining weapons use Tir's current weapon level with seeded +/-3
-variance. Suikoden II now uses Riou's current weapon level with the same
-seeded +/-3 variance, including a possible exact match, at first join.
-Match original character and Level1 remain available for both games.
-Existing settings, saved campaign bindings, saves and unrelated plugins are
-preserved. Upgrades therefore retain previous settings rather than imposing
-the fresh defaults. Choose Riou's weapon level +/-3 in the updated launcher's
-S2 joining-weapon list for new campaigns if an older setting is retained.
-Existing campaigns keep their saved policy and earned sharpening.
-
-SETTINGS AND SAVES
-Close the game before applying settings. S1 and S2 seeds, rosters and starts
-are separate. Seed, roster, quick-start, joining-weapon and inventory choices
-apply to new campaigns. Saved campaigns retain their mapping and policies.
-Do not delete its configuration sidecars to force new settings onto it.
-Keep Save and BepInEx/config together when backing up or sharing a campaign.
-
-JOINING INVENTORY AND EQUIPMENT (INTRODUCED IN 0.14.4)
-Fresh default for both games: Shuffle/JoiningEquipment=MatchRole. In the
-launcher, choose Original role's starting inventory under Characters.
-At the replacement's first party join, it receives the original story role's
-full starting inventory, including consumables such as Medicine and equipped
-items. Incompatible armor and accessories use comparable equipment the
-replacement can wear. The replacement keeps its own weapon identity and
-rune setup. Joining weapon-level choices remain separate.
-This applies to Shuffle, including campaigns with Permanent Death.
-Replacement's starting inventory (Donor) preserves the previous behavior.
-The policy and first-join history are saved with the campaign. Acquired
-items, consumption and equipment changes survive later joins and reloads.
-Existing campaigns without this feature's saved metadata keep Donor behavior;
-upgrading does not retrofit their inventory. Changing the launcher affects
-new campaigns rather than rewriting saved inventory. Keep Save and all
-BepInEx/config campaign sidecars together. An S1 native test checked Meg
-replacing Viktor at first join and a subsequent native save. Reload was not
-observed in that test. Broader S1/S2 join, compatibility and rejoin coverage
-remains limited; managed tests cover saved-policy persistence.
-
-OPTIONAL CHEST SHUFFLE
-In Randomization, tick "Shuffle treasure chests" and Apply settings before
-starting a new campaign. Existing saves keep their stored chest policy.
-In Suikoden I, Apply also lifts an older global chest-shuffle pause.
-
-SUIKODEN I QUALITY OF LIFE
-The four options start enabled. In the launcher, open Suikoden I > Quality of
-Life to switch any option off or disable the group.
-- Warehouse access adds Roc's Warehouse after Party Items once recruited.
-- Shared battle items let each living active fighter use another living
-  fighter's carried item. The charge comes from the owner's stack.
-- Optimize equips one fighter from loose active-party gear and, after Roc
-  joins, warehouse stock. Select either source or both in the launcher.
-  Other fighters keep the gear they are wearing.
-- The Viktor quick start matches starting companions to Tir's level with
-  each companion's own stat growth.
-
-CAMPAIGNS
-Choose Shuffle for either game. Enable Permanent Death to keep the hero
-in the original role and record permanent losses. Use Legacy Nuzlocke
-saves for an existing separate profile. Suikoden I also offers Open
-World - Seven Seals with its own saves and settings.
-Vanilla and Plugins Only use the ordinary Steam saves.
-
-SUPPORT AND RESTORE
-Setup prints a transaction backup path under <game>/SRR-Backups/FullPreview-*.
-Keep that path. The Start Menu support shortcut opens StarsOfDestiny Setup in
-the game directory. Read Troubleshooting.txt there, or run Restore.cmd to
-undo one installation transaction while the game and launcher are closed.
-Restore does not rewind gameplay or undo later changes to settings.
-License notices and complete extracted upstream sources are bundled inside
-the installer and installed in <game>/StarsOfDestiny Setup/Licenses, with
-sources under Source. The outer download omits duplicate support files.
-
-TEST COVERAGE AND LIMITS
-See the release notes for test coverage. Playtesting across all campaigns,
-Unite recipes and scripted encounters remains incomplete. Suikoden I chest
-shuffle remains experimental.
+Suikoden I chest shuffle is experimental. Some campaign routes, Unite
+attacks and scripted encounters still need playtesting. See Features and
+defaults.txt for the limits on recruit and weapon testing.

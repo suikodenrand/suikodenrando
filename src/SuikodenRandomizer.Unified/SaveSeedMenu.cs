@@ -156,7 +156,7 @@ internal static class SaveSeedMenu
         {
             badge.color = status.Unavailable ? new Color32(74, 52, 27, 240) : new Color32(40, 45, 54, 235);
             label.color = status.Unavailable ? new Color32(255, 223, 169, 255) : new Color32(224, 229, 235, 255);
-            label.text = status.Unavailable ? "Seed unavailable" : "No seed binding";
+            label.text = status.Unavailable ? "Seed unavailable" : "No seed saved";
         }
         badge.gameObject.SetActive(true);
     }

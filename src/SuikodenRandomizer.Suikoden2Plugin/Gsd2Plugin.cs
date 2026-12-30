@@ -1,4 +1,5 @@
 using System;
+using SuikodenRandomizer.Core.Suikoden2;
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
@@ -12,7 +13,7 @@ public sealed class Gsd2Plugin : BasePlugin
 {
     public const string PluginGuid = "agilen.suikoden2.recruitment_randomizer";
     internal static ManualLogSource PluginLog { get; private set; } = null!;
-    internal static string Seed { get; private set; } = "agilen-080";
+    internal static string Seed { get; private set; } = Gsd2AvatarProfile.DefaultSeed;
     internal static string Mode { get; private set; } = "Shuffle";
     internal static string Companions { get; private set; } = "";
     internal static string JoiningWeaponLevel { get; private set; } = "RiouVariance";
@@ -31,7 +32,7 @@ public sealed class Gsd2Plugin : BasePlugin
                 "Experimental native Suikoden II unites for the actual displayed fighters. Requires normal turn-based battles and the verified native resource/playback hooks.").Value);
             string target = Config.Bind("Game", "Target", "GSD2", "This separate plugin config targets Suikoden II.").Value.Trim();
             if (!string.Equals(target, "GSD2", StringComparison.Ordinal)) throw new InvalidOperationException("Suikoden II config target must be GSD2.");
-            Seed = Config.Bind("Shuffle", "Seed", "agilen-080", "Seed for new Suikoden II campaigns. Saved campaigns retain their mapping.").Value;
+            Seed = Config.Bind("Shuffle", "Seed", Gsd2AvatarProfile.DefaultSeed, "Seed for new Suikoden II campaigns. Saved campaigns retain their mapping.").Value;
             Mode = Config.Bind("Shuffle", "Mode", "Shuffle", "Shuffle, FixedChosen, or FixedRandom. Nuzlocke is unsupported.").Value.Trim();
             Companions = Config.Bind("Shuffle", "Companions", "", "Five distinct, single-cell combat companion IDs for FixedChosen.").Value;
             JoiningWeaponLevel = Config.Bind("Shuffle", "JoiningWeaponLevel", "RiouVariance",

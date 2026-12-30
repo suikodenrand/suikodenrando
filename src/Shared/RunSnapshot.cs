@@ -112,8 +112,11 @@ internal static class RunSnapshot
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || !Local(path) ||
                 !IsPlayerLog(path)) return;
+            // A path tells the recorder to stop retrying. The log can disappear after File.Exists.
+            var created = File.GetCreationTimeUtc(path);
+            if (created <= DateTime.FromFileTimeUtc(0)) return;
+            run.UnityLogCreatedUtcTicks = created.Ticks;
             run.UnityLogPath = path;
-            run.UnityLogCreatedUtcTicks = File.GetCreationTimeUtc(path).Ticks;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { }
     }

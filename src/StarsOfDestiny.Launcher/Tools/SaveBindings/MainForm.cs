@@ -30,7 +30,7 @@ internal sealed class MainForm : Form
     private readonly ComboBox _role = Choice();
     private readonly ComboBox _donor = Choice();
     private readonly ListView _pairs = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
-    private readonly TextBox _prefix = new() { Text = "binding-test", MaxLength = 80, Dock = DockStyle.Fill };
+    private readonly TextBox _prefix = new() { Text = "shuffle", MaxLength = 80, Dock = DockStyle.Fill };
     private readonly NumericUpDown _start = Number(0, 9_999_999_999, 0);
     private readonly NumericUpDown _attempts = Number(1, 100_000_000, 500_000);
     private readonly Label _locks = Note("");
@@ -51,7 +51,7 @@ internal sealed class MainForm : Form
         BorderStyle = BorderStyle.FixedSingle
     };
     private readonly TextBox _notes = new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White };
-    private readonly Label _status = Note("Edit your save bindings offline. No additional plug-in is required.");
+    private readonly Label _status = Note("Close the game before changing a save’s campaign settings.");
     private readonly Button _search = Button("Search next batch");
     private readonly Button _cancel = Button("Cancel search");
     private readonly Button _apply = Button("Rebuild save with found seed…");
@@ -68,6 +68,7 @@ internal sealed class MainForm : Form
     private BindingDocument? _document;
     private ShuffleProfile? _candidate;
     private readonly SettingsWorkspace? _workspace;
+    private readonly ProfilePlugins? _plugins;
     internal bool PresetStaged { get; private set; }
     private CancellationTokenSource? _cancellation;
     private string? _lastBackup;
@@ -77,8 +78,9 @@ internal sealed class MainForm : Form
 
     internal MainForm(string? gameFolder) : this(gameFolder, null) { }
 
-    internal MainForm(string? gameFolder, SettingsWorkspace? workspace)
+    internal MainForm(string? gameFolder, SettingsWorkspace? workspace, ProfilePlugins? plugins = null)
     {
+        _plugins = plugins;
         _workspace = workspace?.Campaign is { Mode: PlayMode.Shuffle } ? workspace : null;
         Text = "Save Binding Editor";
         Font = new Font("Segoe UI", 9F);
@@ -284,7 +286,7 @@ internal sealed class MainForm : Form
     }
 
     private ConvertedSaveForm CreateRebuildDialog(ShuffleProfile? found) =>
-        new(_folder.Text, _backupRoot, null, found?.Seed, _workspace, found?.IncludesProtagonist);
+        new(_folder.Text, _backupRoot, null, found?.Seed, _workspace, found?.IncludesProtagonist, _plugins);
 
     private void AcceptConvertedSave(ConvertedSaveForm dialog)
     {
@@ -327,7 +329,7 @@ internal sealed class MainForm : Form
             _bindings.Items.Clear();
             foreach (var item in summaries.OrderByDescending(item => item.LastWriteTimeUtc))
             {
-                var row = new ListViewItem(GameName(item.Game)) { Tag = item, ToolTipText = item.Path };
+                var row = new ListViewItem(GameName(item.Game)) { Tag = item, ToolTipText = item.Status + Environment.NewLine + item.Path };
                 row.SubItems.Add(item.Seed);
                 row.SubItems.Add(item.LastWriteTimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
                 row.SubItems.Add(item.Identity);
@@ -363,7 +365,7 @@ internal sealed class MainForm : Form
             _selected.Text = $"{GameName(_document.Game)} · Current seed: {_document.Seed}{Environment.NewLine}Save identity: {_document.SaveIdentity}";
             _selected.AccessibleDescription = _document.Path;
             _progress.Text = "Add the character pairs you want, then search. More pairs can take much longer to find.";
-            _notes.Text = _previewWarning ?? "Bindings identify save contents, not slot numbers. Identical copied saves share a binding. Existing saved stats, gear, runes and progress are retained.";
+            _notes.Text = _previewWarning ?? "Identical copies of a save share the same campaign settings, even in different slots. Previewing a cast leaves your save alone.";
             PopulateMap(null);
             _status.Text = "Loaded " + _document.Path;
         }
@@ -444,7 +446,7 @@ internal sealed class MainForm : Form
             if (result.Profile is null)
             {
                 _progress.Text = $"No match in {result.Attempts:N0} attempts. Search again for the next batch.";
-                _status.Text = "No files changed. A larger search may find a match; the batch limit is not proof that the pairs are impossible.";
+                _status.Text = "No files changed. You can keep searching with the same pairs.";
                 return;
             }
             // The search offers a separate rebuilt copy, never an in-place edit.
@@ -460,9 +462,9 @@ internal sealed class MainForm : Form
                 return;
             }
             int changes = _candidate.Assignments.Count(pair => document.OriginalProfile.Assignments[pair.Key] != pair.Value);
-            _notes.Text = $"{changes} assignment(s) change. Rebuild the matching native checkpoint to give replacements their own stats at the saved role levels."
-                + Environment.NewLine + "Choose a destination slot in the rebuild window. Review its stats and any backed-up replacement before writing files.";
-            _status.Text = "Review the cast, then rebuild a native checkpoint with the found seed. The original snapshot and binding are kept.";
+            _notes.Text = $"Changed roles: {changes}. Rebuild a copy of the matching save to try the new cast at your current levels."
+                + Environment.NewLine + "Choose another slot, then preview the stats and weapons. Check which save you’ll replace if the slot is occupied.";
+            _status.Text = "Review the cast before rebuilding. Your original save keeps its seed and party.";
         }
         catch (OperationCanceledException) { if (!_closing) _progress.Text = "Search canceled. No files changed."; }
         catch (Exception error) { if (!_closing) ShowError(error); }
@@ -489,7 +491,7 @@ internal sealed class MainForm : Form
     private void ClearCandidate()
     {
         _candidate = null; _foundSeed.Clear(); PopulateMap(null);
-        _notes.Text = _previewWarning ?? (_document is null ? "" : "Search for a matching seed to preview changes. Existing saved progress is retained; other shuffle assignments may change.");
+        _notes.Text = _previewWarning ?? (_document is null ? "" : "Search for a seed to preview the cast. Other roles may change too. Your progress stays intact.");
     }
 
     private void ApplyCandidate()
@@ -506,7 +508,7 @@ internal sealed class MainForm : Form
             }
             using var dialog = CreateRebuildDialog(_candidate);
             dialog.RequireSourceIdentity(_document.SaveIdentity);
-            dialog.SetSourceHint("Select the native checkpoint matching this binding: " + _document.SaveIdentity);
+            dialog.SetSourceHint("Choose the save that matches this campaign ID: " + _document.SaveIdentity);
             if (dialog.ShowDialog(this) == DialogResult.OK) AcceptConvertedSave(dialog);
         }
         catch (Exception error) { ShowError(error); }
@@ -515,7 +517,7 @@ internal sealed class MainForm : Form
 
     private void RestoreBackup()
     {
-        using var dialog = new OpenFileDialog { Filter = "Backup manifest (*.json)|*.json", Title = "Restore a binding-editor backup" };
+        using var dialog = new OpenFileDialog { Filter = "Backup files (*.json)|*.json", Title = "Choose backup-manifest.json from the backup folder" };
         if (_lastBackup is not null && File.Exists(_lastBackup)) { dialog.InitialDirectory = Path.GetDirectoryName(_lastBackup); dialog.FileName = Path.GetFileName(_lastBackup); }
         else if (Directory.Exists(_backupRoot)) dialog.InitialDirectory = _backupRoot;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -526,7 +528,9 @@ internal sealed class MainForm : Form
             string? selectedPath = _document?.Path;
             Discover();
             if (selectedPath is not null && File.Exists(selectedPath)) LoadBinding(selectedPath);
-            _status.Text = $"Restored {result.FilesChanged} file(s) from the reviewed backup. Receipt: {result.BackupManifestPath}";
+            _status.Text = result.FilesChanged == 0
+                ? "The files already match that backup. Nothing changed."
+                : $"Restore complete. Files changed: {result.FilesChanged}. Backup: {result.BackupManifestPath}";
         }
         catch (Exception error) { ShowError(error); }
         RefreshState();
@@ -572,8 +576,31 @@ internal sealed class MainForm : Form
 
     private void ShowError(Exception error)
     {
-        _status.Text = error.Message;
-        MessageBox.Show(this, error.Message, "Save Binding Seed Editor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        _status.Text = BindingErrors.ForPlayer(error);
+        ShowBindingError(this, Text, error);
+    }
+
+    internal static void ShowBindingError(Form owner, string title, Exception error)
+    {
+        string message = BindingErrors.ForPlayer(error);
+        if (message == error.Message)
+        {
+            MessageBox.Show(owner, message, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        TaskDialog.ShowDialog(owner, new TaskDialogPage
+        {
+            Caption = title,
+            Text = message,
+            Icon = TaskDialogIcon.Warning,
+            Buttons = { TaskDialogButton.OK },
+            Expander = new TaskDialogExpander
+            {
+                CollapsedButtonText = "Show technical details",
+                ExpandedButtonText = "Hide technical details",
+                Text = error.Message
+            }
+        });
     }
 
     internal void RenderPreview(string directory)

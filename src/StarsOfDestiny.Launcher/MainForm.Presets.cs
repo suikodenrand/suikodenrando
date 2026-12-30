@@ -101,18 +101,64 @@ internal sealed partial class MainForm
         return page;
     }
 
+    internal static (string Json, string FileName)? ChoosePresetExport(SettingsWorkspace workspace,
+        Func<TaskDialogPage, TaskDialogButton> choose)
+    {
+        var share = new TaskDialogCommandLinkButton("Share without seed", "Each player keeps their own seed.");
+        var seeded = new TaskDialogCommandLinkButton("Share with seed", "Anyone with the file can see and use your seed.");
+        var copy = new TaskDialogCommandLinkButton("Private settings copy",
+            "Keep this file private. It may contain seeds, comments and extra settings.");
+        var choice = choose(new TaskDialogPage
+        {
+            Caption = "Save settings",
+            Heading = "What would you like to save?",
+            Text = "Shared presets include only settings the launcher recognizes for this game and mode. Saved games stay separate.",
+            Buttons = { share, seeded, copy, TaskDialogButton.Cancel },
+            DefaultButton = share,
+            AllowCancel = true
+        });
+        if (choice == share) return (workspace.ExportPreset(), "StarsOfDestiny-settings.json");
+        if (choice == seeded) return (workspace.ExportPreset(includeSeed: true), "StarsOfDestiny-settings-with-seed.json");
+        if (choice == copy) return (workspace.ExportConfiguration(), "StarsOfDestiny-private-settings.json");
+        return null;
+    }
+
+    internal static bool TryStagePreset(SettingsWorkspace workspace, string json, Func<TaskDialogPage, TaskDialogButton> choose)
+    {
+        bool useSeed = false;
+        if (workspace.PresetContainsSeed(json))
+        {
+            var keep = new TaskDialogCommandLinkButton("Keep current seed", "Load the other settings only.");
+            var use = new TaskDialogCommandLinkButton("Use file seed", "Replace your current seed for the next new game.");
+            var choice = choose(new TaskDialogPage
+            {
+                Caption = "Load settings",
+                Heading = "This file includes a seed for this game.",
+                Text = "You can review the settings before applying them. Existing saves stay unchanged.",
+                Buttons = { keep, use, TaskDialogButton.Cancel },
+                DefaultButton = keep,
+                AllowCancel = true
+            });
+            if (choice != keep && choice != use) return false;
+            useSeed = choice == use;
+        }
+        workspace.StagePreset(json, useSeed);
+        return true;
+    }
+
     private void ExportPreset()
     {
         if (_workspace is null) return;
-        using var dialog = new SaveFileDialog { Filter = "Stars of Destiny settings (*.json)|*.json", FileName = "StarsOfDestiny-settings.json" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try
         {
             _advanced?.EndEdit();
             var errors = _workspace.Validate();
             if (errors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
-            File.WriteAllText(dialog.FileName, _workspace.ExportPreset());
-            _status.Text = "Settings preset saved to " + dialog.FileName;
+            if (ChoosePresetExport(_workspace, page => TaskDialog.ShowDialog(this, page)) is not { } export) return;
+            using var dialog = new SaveFileDialog { Filter = "Stars of Destiny settings (*.json)|*.json", FileName = export.FileName };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(dialog.FileName, export.Json);
+            _status.Text = "Settings saved to " + dialog.FileName;
         }
         catch (Exception error) { ShowError(error); }
     }
@@ -125,9 +171,10 @@ internal sealed partial class MainForm
         try
         {
             if (new FileInfo(dialog.FileName).Length > 1024 * 1024) throw new InvalidDataException("The settings preset is too large.");
-            _workspace.StagePreset(File.ReadAllText(dialog.FileName));
+            string json = File.ReadAllText(dialog.FileName);
+            if (!TryStagePreset(_workspace, json, page => TaskDialog.ShowDialog(this, page))) return;
             RebuildPages();
-            _status.Text = "Preset loaded into the launcher. Apply settings to write it to the game.";
+            _status.Text = "Review your changes, then choose Apply settings. Existing saves stay unchanged.";
         }
         catch (Exception error) { ShowError(error); }
     }

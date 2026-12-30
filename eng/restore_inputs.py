@@ -1,4 +1,4 @@
-"""Prepare reviewed v1.0.1 inputs offline from the supported game and included MIT assets."""
+"""Prepare the local build inputs from the supported game and included MIT assets."""
 import argparse
 from hashlib import sha256
 import json
@@ -96,7 +96,7 @@ def catalog(game):
 def tracker(resources):
     import PIL
     if sys.version_info[:3] != (3, 13, 7) or PIL.__version__ != '11.0.0':
-        raise ValueError('Use CPython 3.13.7 and Pillow 11.0.0 for pack 1.4.1')
+        raise ValueError('Use CPython 3.13.7 and Pillow 11.0.0 to build the PopTracker pack')
     # Build in a new root with no previous tracker or image cache.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -116,7 +116,7 @@ def tracker(resources):
 
 
 PROJECT = ROOT / 'assets/project'
-ANNOTATIONS = 'd9fe8107d8b99eec2787af4b56c11cccbf32fa1407813bc59012608f1e563eb3'
+ANNOTATIONS = 'f5ab8a6ad6013029178b62df709b156add65a230312b2a32719e16d449ed0780'
 
 
 def soundtrack(gallery, catalog, annotations):

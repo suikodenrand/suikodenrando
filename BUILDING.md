@@ -87,13 +87,24 @@ The launcher in this checkout offers Shuffle with optional Permanent Death for b
 
 ## Run checks
 
-Run the managed check from a checkout with Git, PowerShell 7, the pinned SDK and Python 3.12 or newer. Public CI uses `-PublicChecks` to run the tests that work without a game copy. The full local run also checks the generated input hashes, desktop applications and their tests.
+Use Git, PowerShell 7, the pinned SDK and Python 3.12 or newer on Windows. Both commands check whitespace in changed C# files, build the CTB editor, run managed tests and run the Python packaging tests.
+
+**Without a game installation**, run the same checks as public CI. These use [synthetic combat tables](#public-combat-tests) and skip the launcher and dialogue editor builds and their tests.
 
 ```powershell
+pwsh -File eng/Check-Quality.ps1 -PublicChecks
+```
+
+**For the full local run**, [generate the local inputs](#generate-the-local-inputs) first. The script verifies their hashes, builds the launcher and dialogue editor and includes their tests. The launcher UI checks require a Windows desktop.
+
+Set `$game` to your game folder as above. The installer test that distinguishes a renamed plugin from a dependency uses the copy of Mono.Cecil bundled with BepInEx. Both commands skip that test when `STARS_TEST_CECIL` is unset.
+
+```powershell
+$env:STARS_TEST_CECIL = Join-Path $game 'BepInEx/core/Mono.Cecil.dll'
 pwsh -File eng/Check-Quality.ps1
 ```
 
-This verifies whitespace in new and edited C# files, builds the launcher and CTB editor with the shared .NET analyzer policy, runs the managed test executables and runs the Python packaging tests. These checks use repository fixtures and run on Windows without game files. The formatting check compares the working tree to `HEAD` by default. For committed changes, pass the intended comparison commit with `-BaseRef`, for example `pwsh -File eng/Check-Quality.ps1 -BaseRef origin/main`. Use `-FormatOnly` to check formatting by itself.
+The formatting check compares the working tree to `HEAD` by default. For committed changes, pass the intended comparison commit with `-BaseRef`, for example `pwsh -File eng/Check-Quality.ps1 -BaseRef origin/main`. Use `-FormatOnly` to check formatting by itself.
 
 The specialist tests for native signatures, real dialogue data or built release DLLs have separate inputs. Use the commands below and the individual test instructions when working on those boundaries. Native gameplay verification uses your own installation.
 

@@ -1,3 +1,4 @@
+using SuikodenRandomizer.Core.Discovery;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -28,9 +29,9 @@ internal static class JoiningWeaponBindingStore
 
     internal static JoiningWeaponBinding? Read(string identity, string campaignFingerprint, string seed)
     {
-        try
+        using (var file = CampaignBindingFiles.OpenReadIfPresent(PathFor(identity)))
         {
-            using var file = new FileStream(PathFor(identity), FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file is null) return null;
             if (file.Length > MaximumPayloadBytes) throw new InvalidDataException("Joining weapon binding exceeds its size bound.");
             using var document = JsonDocument.Parse(file, new JsonDocumentOptions { MaxDepth = 3 });
             var root = document.RootElement;
@@ -75,21 +76,9 @@ internal static class JoiningWeaponBindingStore
             }
             return new JoiningWeaponBinding(policy, ids, roles);
         }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
     }
 
-    internal static void CheckWritable()
-    {
-        Directory.CreateDirectory(Folder);
-        string path = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".probe");
-        try
-        {
-            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            file.WriteByte(0); file.Flush(true);
-        }
-        finally { if (File.Exists(path)) File.Delete(path); }
-    }
+    internal static void CheckWritable() => BindingDirectory.CheckWritable(Folder);
 
     internal static void Write(string identity, string campaignFingerprint, string seed, JoiningWeaponBinding binding)
     {

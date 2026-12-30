@@ -18,7 +18,7 @@ internal sealed partial class MainForm
             {
                 case DialogResult.OK:
                     RebuildPages();
-                    _status.Text = "Preset staged. Review the settings and choose Apply settings to save them.";
+                    _status.Text = "Preset selected. Review your changes, then choose Apply settings.";
                     break;
                 case DialogResult.Yes: ImportPreset(); break;
                 case DialogResult.No: ExportPreset(); break;
@@ -50,7 +50,7 @@ internal sealed partial class MainForm
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         dialog.Controls.Add(layout);
-        var heading = TextLabel("Choose a preset for your next game. Your seed and existing saves stay unchanged.");
+        var heading = TextLabel("Presets in this list keep your seed. Imported files may offer a seed. Existing saves stay unchanged.");
         layout.Controls.Add(heading, 0, 0);
         layout.SetColumnSpan(heading, 2);
 
@@ -115,7 +115,7 @@ internal sealed partial class MainForm
         manage.Controls.Add(Buttons(save, update, delete), 0, 1);
         layout.Controls.Add(manage, 0, 2);
         var status = TextLabel(library.Skipped > 0 ? $"Skipped {library.Skipped} unreadable presets." :
-            "Save your current launcher settings here. Use a preset to stage its changes for review.");
+            "Select a preset to see what would change. Choose Use preset to try those settings.");
         status.UseMnemonic = false;
         layout.Controls.Add(status, 1, 2);
 

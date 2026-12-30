@@ -8,8 +8,8 @@ using System.Text;
 namespace SuikodenRandomizer.Core.Avatars;
 
 /// <summary>
-/// A single canonical role receiving donor templates. This is a separate pilot
-/// profile, not a source/reward permutation and not an ordinary seed manifest.
+/// The pilot gives one story role another character’s templates.
+/// Keep this profile separate from reward shuffles and regular seed manifests.
 /// </summary>
 public sealed class RoleAvatarProfile
 {

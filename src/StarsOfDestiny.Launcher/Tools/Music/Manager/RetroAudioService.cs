@@ -208,7 +208,7 @@ internal static class RetroAudioService
             Kill(process);
             await SettleAsync(stdout, stderr).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            throw new TimeoutException("The retro music decoder took too long and was stopped. Try a shorter render length.");
+            throw new TimeoutException("The retro music decoder took too long. Try a shorter render length.");
         }
         catch
         {
@@ -247,10 +247,18 @@ internal static class RetroAudioService
         try
         {
             using var document = JsonDocument.Parse(error);
-            if (document.RootElement.TryGetProperty("error", out var message)) return message.GetString() ?? error.Trim();
+            if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("error", out var message) &&
+                message.ValueKind == JsonValueKind.String && message.GetString() is string detail &&
+                !string.IsNullOrWhiteSpace(detail))
+                error = detail;
         }
-        catch (JsonException) { }
-        return error.Trim().Length > 3000 ? error.Trim()[^3000..] : error.Trim();
+        catch (JsonException)
+        {
+            // Some decoders write plain text to stderr.
+        }
+        error = error.Trim();
+        return error.Length > 3000 ? error[^3000..] : error;
     }
 
     private static void ValidateWave(string output, double maximumDuration)

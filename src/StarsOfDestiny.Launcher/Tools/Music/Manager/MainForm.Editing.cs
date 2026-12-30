@@ -483,7 +483,7 @@ internal sealed partial class MainForm
     {
         StopPreview(showStatus: false);
         SetDraft(new MusicProgram(), changed: true, profileName: null);
-        SetStatus("Reset staged for both games. Apply Changes makes it active.");
+        SetStatus("Choose Apply Changes to reset the music in both games.");
     }
 
     private void PickProfileToLoad()
@@ -540,7 +540,7 @@ internal sealed partial class MainForm
             MusicLibrary.AssertGameClosed();
             string installed = Path.Combine(library.GameDirectory, "BepInEx", "plugins", "StarsOfDestinyMusic", "StarsOfDestiny.Music.Plugin.dll");
             if (File.Exists(installed) && Version.TryParse(FileVersionInfo.GetVersionInfo(installed).FileVersion, out var version) && version < new Version(0, 1, 6))
-                throw new IOException("Install the game runtime from the Music Manager 0.1.7 package before applying playlists.");
+                throw new IOException("Update the Stars of Destiny Music plugin to version 0.1.6 or later before applying playlists.");
         }
 
         StopPreview(showStatus: false);
@@ -590,7 +590,7 @@ internal sealed partial class MainForm
             SetDraft(saved, changed: profile != null, profileName: profile == null ? _profileName : Path.GetFileName(profile)[..^ProfileExtension.Length]);
             SavePreferences();
             SetStatus(profile == null ? $"Applied {saved.Playlists.Count} cue playlists. Launch or restart the game to use them."
-                : $"Saved {_profileName}. Apply Changes activates this profile.");
+                : $"Saved {_profileName}. Select Apply Changes to use it in the game.");
         }
         finally
         {

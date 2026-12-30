@@ -9,172 +9,217 @@ BepInEx                   6.0.0-be.697, Unity IL2CPP Windows x64
 Loader .NET runtime      6.0.7, private to the game loader
 Launcher .NET runtime    10.0.14, private Windows Desktop runtime
 
-SUIKODEN I QUALITY OF LIFE
-The four options start enabled. In the launcher, open Suikoden I > Quality of
-Life to switch any option off or disable the group.
-- Warehouse access adds Roc's Warehouse after Party Items once recruited.
-- Shared battle items let each living active fighter use another living
-  fighter's carried item. The charge comes from the owner's stack.
-- Optimize equips one fighter from loose active-party gear and, after Roc
-  joins, warehouse stock. Select either source or both in the launcher.
-  Other fighters keep the gear they are wearing.
-- The Viktor quick start matches starting companions to Tir's level with
-  each companion's own stat growth.
+HOW DO I START A DIFFERENT SHUFFLE?
+New Game can overwrite your autosave. Make a manual save before you start.
 
-CAMPAIGNS
-Choose Shuffle for either game. Enable Permanent Death to keep the hero
-in the original role and record permanent losses. Use Legacy Nuzlocke
-saves for an existing separate profile. Suikoden I also offers Open
-World - Seven Seals with its own saves and settings.
-Permanent Death has its own saves in each game. Turn the option off to
-see old Shuffle saves. Existing saves keep their recorded losses.
-In Suikoden I, a new Permanent Death game begins after the Zombie Dragon
-with headquarters named Toran, six level 18 fighters, level 5 weapons,
-armor, Medicine and 5,000 potch. Nobody starts Fallen. Suikoden II keeps
-the selected start. Seven Seals has its own rules.
-Vanilla and Plugins Only use the ordinary Steam saves.
+Pick Suikoden I or II, choose Shuffle and enter a seed. Open Presets to try
+a built-in setup or save your own. Choose Save & launch game, then New Game.
 
-SHUFFLE
-Use Presets to choose a built-in setup or save your own. Characters only
-keeps native enemy stats and rewards with optional modifiers off. Choose
-endgame scaling separately. Targets show levels and current/maximum HP.
-In Suikoden I, the local s1-combat.log includes opening party gear and
-stats. Review diagnostic files before sharing them. Attachments are optional.
+Loading a save brings back the cast and seed you started with. To try a
+different Shuffle without starting over, use Save bindings > Import /
+rebuild save… and pick an empty slot for the copy. Remove any rune in the
+protagonist's extra slot at a Rune Master and save again before you rebuild.
+You can't rebuild a campaign that already records permanent losses.
 
-SEVEN SEALS DIFFICULTY
-Start a new campaign for these rules. Saved campaigns keep their own rules.
-Original is the default. Hard and Expert increase enemy stats. Custom
-opens the earlier presets and advanced sliders. Enemy and boss shuffling
-are separate choices. Shuffled foes keep their own STR and MAG, so an
-early encounter can be dangerous. The game keeps its own difficulty setting.
+Close the game before backing up. Open Profile folder in the launcher and
+copy the whole folder somewhere outside the game directory. Keep Save and
+BepInEx/config together. Back up each profile separately.
 
-New profiles start at 1x XP with Graduated XP ceiling on. This limits
-individual battle awards against higher-level opponents early on. The
-limit ends at party median level 30. Switch it off for native awards.
-Above a living party median of 60, a boss or guardian can have up to
-30,000 base HP on Original, 35,400 on Hard and 39,000 on Expert.
-Leave Suikoden Fix Enemy HP at 1x for the full difference.
+HOW DO I SHARE MY SETTINGS?
+In Shuffle, use Export current… or Import file… under Presets.
+In Seven Seals, use Save settings… or Load settings… under Presets.
 
-SEVEN SEALS BATTLE VARIETY
-New games default to Expanded boss pool under Randomization > Battles.
-The seven seals use seven distinct native forms; shuffled ordinary boss
-slots use a separate seven-form order. The optional rewardless fortress
-repeats one form. Enemies retain native actions and controllers.
-New Progressive Travel campaigns have broader, reachable travel key pools.
-The reusable Escape Talisman can be found in a chest anywhere along the
-reviewed pre-finale journey. Earlier campaigns keep their locations.
+Share without seed is the default. Share with seed lets the other player
+see and use your seed. Both leave out comments, unknown settings and local
+tracker preferences. Keep older exports and Private settings copy files
+to yourself. They can contain seeds and extra settings.
 
-SEVEN SEALS AIRSHIP
-Under Open World, Airship map defaults to Continuous world. Both older
-Continuous choices now use the sharper wrapping map in HD. Choosing
-Original overworld keeps the game's regional maps.
-A saved continuous flight keeps its map and position until landing.
-The setting works with either travel progression option.
+If the file contains a seed, choose Keep current seed or Use file seed.
+Check the settings before applying them. Loading a preset leaves your
+saves alone.
 
-BOTH GAMES
-Both games support seeded character shuffling, optional protagonist
-shuffling in Shuffle mode, quick starts and per-campaign settings.
-Recruitment requirements and story roles remain native. Names, portraits,
-party and combat appearances follow replacement characters. Some custom
-scene animations retain native handling. Saved campaigns retain their own
-seed and mapping even if the launcher is changed to a different seed.
+WHICH SAVES WILL I SEE?
+- Shuffle has separate saves for each game. Turn off Permanent Death to see
+  your regular Shuffle saves again.
+- Permanent Death keeps the hero in the original role. Fallen recruits stay
+  out of your party. Loading a save keeps the losses recorded in it.
+- Open World · Seven Seals has its own saves in Suikoden I.
+- Choose Legacy Nuzlocke saves if you played on that older profile.
+- Vanilla and Plugins Only both use your usual Steam saves.
 
-ENGLISH DIALOGUE
-Supported dialogue mentions use shuffled character names. Native custom-name
-tokens and event commands are preserved. This is a curated message system,
-not a blanket substitution in every string. Ambiguous references, unsupported
-messages and other languages retain the original text. Fresh default: on.
+WHERE DOES THE GAME START?
+Shuffle starts at the beginning of the game. To skip the opening, go to
+Characters > New game starts.
+- In Suikoden I, choose Before meeting Viktor to start in Gregminster.
+- In Suikoden II, choose Viktor’s camp to start in the storage room before
+  Pohl's chores.
 
-SHUFFLED UNITES
-Native Unite eligibility follows the actual displayed fighters, including
-characters occupying unrelated story roles. The implementation covers 32 S1
-and 50 S2 recipe records, including alternate groups and native conditions;
-those counts are recipe records, not distinct attack names. Native targeting,
-animations, damage/effects and participant action use are retained. Both
-games' shuffled Unite previews are enabled by the fresh package defaults.
-Both games use standard turn-based battles.
+With Permanent Death on, Suikoden I starts after the Zombie Dragon fight.
+Your headquarters is called Toran. All six fighters are alive at level 18
+with level 5 weapons, armor, Medicine and 5,000 potch to spend. Suikoden II
+uses the start you picked.
 
-JOINING WEAPONS
-S1 fresh default: TirVariance. Each eligible replacement's first joining
-weapon level follows Tir's current weapon level with a seeded -3 to +3 offset,
-including a possible exact match, clamped to the legal weapon-level range.
-S1 also offers MatchRole and Level1.
-S2 fresh default: RiouVariance. Each eligible replacement's first joining
-weapon level follows Riou's current weapon level with the same seeded -3 to
-+3 offset, including a possible exact match, clamped to the legal range.
-S2 also offers MatchRole (the original story role's joining level) and Level1.
-The replacement retains its own weapon identity. Adjustment happens once;
-later rejoining and saved games retain earned sharpening. Policies are bound
-to the campaign; changing the launcher does not downgrade old saves. Old
-campaigns without policy metadata retain their previous behavior. Protected
-story combat setups keep native handling; S2 natural weapons remain level 0.
-These options do not alter character level, armor, growth or runes.
-RiouVariance was introduced in 0.14.3. Managed tests cover the new policy; native
-first-join playtesting of this option is pending. Existing campaign policies
-are never silently replaced by the new default.
+WHO JOINS MY PARTY?
+Shuffle changes who you recruit. You still have to meet the usual
+recruitment requirements. Tir and Riou keep their places unless you include
+them in the shuffle under Characters. Leave Permanent Death off to do that.
 
-JOINING INVENTORY AND EQUIPMENT (INTRODUCED IN 0.14.4)
-Fresh default for both games: Shuffle/JoiningEquipment=MatchRole. In the
-launcher, choose Original role's starting inventory under Characters.
-At the replacement's first party join, it receives the original story role's
-full starting inventory, including consumables such as Medicine and equipped
-items. Incompatible armor and accessories use comparable equipment the
-replacement can wear. The replacement keeps its own weapon identity and
-rune setup. Joining weapon-level choices remain separate.
-This applies to Shuffle, including campaigns with Permanent Death.
-Replacement's starting inventory (Donor) preserves the previous behavior.
-The policy and first-join history are saved with the campaign. Acquired
-items, consumption and equipment changes survive later joins and reloads.
-Existing campaigns without this feature's saved metadata keep Donor behavior;
-upgrading does not retrofit their inventory. Changing the launcher affects
-new campaigns rather than rewriting saved inventory. Keep Save and all
-BepInEx/config campaign sidecars together. An S1 native test checked Meg
-replacing Viktor at first join and a subsequent native save. Reload was not
-observed in that test. Broader S1/S2 join, compatibility and rejoin coverage
-remains limited; managed tests cover saved-policy persistence.
+Shuffle Animations starts on in new Shuffle profiles. You can change it
+under Plugins for each game. The replacement's name, portrait and appearance
+follow them into battle and supported scenes. Some scripted movements still
+use the original character.
 
-QUICK STARTS
-Fresh default for both games: Opening.
-S1 BeforeViktor starts at the prepared Gregminster checkpoint before Viktor
-joins. S2 ViktorCamp starts at the first camp interior, before the first
-chores. These are new-campaign starts, not copies of a player's current save.
+In supported English dialogue, characters use the names of the shuffled
+cast. Your chosen name still works. If a line could refer to more than one
+character, it keeps the original name. Other languages stay the same. To
+turn this off, open Dialogue & UI and clear Use shuffled character names in
+supported dialogue.
 
-CHEST SHUFFLE
-Choose Randomization > Shuffle treasure chests for a new campaign. The seed
-determines the rewards. Existing saves keep their stored chest policy.
-In S1, the map covers 132 ordinary item locations. Potch, the Blinking
-Mirror, recruitment items and the special Dwarves\x27 Vault reward stay original.
-The launcher clears the legacy S1 Treasure/Enabled=false pause on Apply.
-Treasure/ShuffleChests starts false. Native item grants and chest flags
-are preserved.
+WHAT DOES A RECRUIT BRING?
+In Shuffle, open Characters > Joining inventory & equipment. This also
+applies with Permanent Death on.
 
-F6 AND LAUNCHER
-F6 is hidden at launch by default; visible modes use text with no black box.
-F6 cycles Full, Compact and Hidden for the current session. A configured
-startup view is respected. Fault messages can still appear as text.
-Use the launcher to manage seeds, quick starts, joining policies, presets,
-settings backups, treasure and Suikoden Fix options. The Battle tab includes
-shuffled Unites, recovery, battle speed and encounter rate controls.
-The header opens Music and Save bindings.
+- Original role's starting inventory (default) gives the recruit the items
+  the original character would have brought, including Medicine. If a piece
+  of armor or an accessory won't fit, the recruit gets comparable gear they
+  can wear.
+- Replacement's starting inventory gives the recruit their own starting
+  items. Older saves from before this option keep using the replacement's
+  items.
 
-SUIKODEN FIX
-Included unchanged with its notices. Fresh defaults use normal damage,
-experience, money, loot and encounter rates. Save Anywhere and save-slot
-settings retain upstream/default behavior. Existing Fix config is preserved.
+The choice applies the first time a fighter joins. If they leave and come
+back, they keep the gear you gave them. Used items don't come back. Changing
+the setting won't replace items in an existing save. Your choice here
+doesn't change the fighter's weapon or runes.
 
-INSTALLATION AND RESTORE
-The full NSIS installer includes the required loader and separate private
-runtimes. It verifies the supported game build and payload, backs up changed
-files transactionally, and preserves existing configs, campaign bindings,
-saves and unrelated plugins. It stops on unsupported/conflicting loader
-files or duplicate plugin copies. An unchecked optional component is not an
-instruction to remove an existing installation of that component.
-Current-user Start Menu shortcuts open the launcher and support folder.
-Restore.cmd reverses a selected installation transaction; there is no broad
-uninstaller that deletes unrelated BepInEx files. First BepInEx launch still
-needs Unity reference downloads. No compiler, SDK or package manager is
-needed to install this bundle.
+WHY DID I PICK LEVEL 1 AND GET A LEVEL 12 WEAPON?
+Check Randomization > Starting weapon levels. When it's on, the seed picks a
+level from 1 to 16 for each eligible weapon. Turn it off before starting a
+new Shuffle to use Characters > Joining weapon level.
 
-NOT INCLUDED
-Personal saves, generated interop/cache files, custom music, the separate
-Audio Redirector and extra rune slots. See the project website and GitHub release for current downloads.
+By default, new recruits start within three weapon levels of Tir in Suikoden
+I or Riou in Suikoden II. They can match the hero exactly. Match original
+character uses the level the original recruit would have had. Level 1 starts
+the weapon at its lowest level.
+
+Story battles that require a particular weapon level keep it. Natural
+weapons in Suikoden II stay at level 0. Recruits keep their own weapons and
+any sharpening you've paid for. Changing this option won't change a saved
+campaign or the fighter's character level.
+
+RUNES AND EQUIPMENT
+- In Suikoden I, visit a Rune Master to put a spell, technique or passive
+  rune in the protagonist's extra slot. Try a Water Rune alongside Soul
+  Eater to heal between battles.
+- In Suikoden II Shuffle, wait until Riou has Bright Shield. Put him in the
+  active party and equip a spell rune on his right hand at a Rune Master.
+  Outside battle, open Runes, highlight Riou and press Left or Right to
+  switch runes.
+- Unlock character equipment and runes lets you replace eligible locked gear
+  and runes. To relax class, level and affinity restrictions too, open
+  Quality of Life > Equipment and runes in Shuffle and select Unlock all
+  gear and rune slots for each game. Soul Eater, Bright Shield and Black
+  Sword stay protected.
+- Keep a backup before going back to an older release. Older versions may
+  reject a save with a passive or technique rune in the extra slot.
+
+BATTLES AND UNITE ATTACKS
+Unite attacks depend on who's actually in your party. You still need the
+right fighters and the usual conditions for the attack.
+
+Both games use turn-based battles. Open Battle to change encounter rates,
+recovery or battle speed. The option to enable shuffled-character Unite
+attacks is on by default in both games.
+
+Choose the Characters only preset to keep the usual enemy stats and rewards
+with the optional battle modifiers off. You can set endgame boss scaling
+separately. When you choose a target, you'll see its level and how much HP
+it has left.
+
+TREASURE CHESTS
+Chests keep their usual rewards by default. To shuffle them, turn on
+Randomization > Shuffle treasure chests before a new game. Existing saves
+keep their chest settings. Applying settings also lifts an old pause on
+shuffled chests in Suikoden I.
+
+In Suikoden I Shuffle, 132 ordinary item locations can change. Potch, the
+Blinking Mirror, recruitment items and the special Dwarves' Vault reward
+stay put. In Seven Seals, you can still find what you need to progress with
+chest shuffle off.
+
+SUIKODEN I - QUALITY OF LIFE
+These four options start on in Shuffle. Open Quality of Life to change them.
+- Recruit Roc to open the Warehouse from Items, below Party Items.
+- Living party members can use each other's items in battle. The item comes
+  out of the owner's stack.
+- Highlight Optimize and press Left or Right. Own pockets checks only the
+  selected fighter's inventory. Party adds loose gear from active teammates.
+  Own + Warehouse adds stored gear after Roc joins. Party + Warehouse
+  checks all three. Other fighters keep what they're wearing.
+- If you start just before you meet Viktor, your companions start at Tir's
+  level. Each keeps their own stat growth.
+
+SUIKODEN I - SEVEN SEALS
+Pick Open World · Seven Seals to start a new run. Each seal has a guardian.
+Two keepers also want a favor before you can fight their guardians. To
+recruit at level 1 instead of Tir's level, clear Join at Tir's level under
+Randomization > Recruit randomization.
+
+Original is the default difficulty. Hard and Expert raise enemy stats.
+Custom lets you adjust individual settings. The game's own difficulty still
+applies. You can shuffle regular enemies and bosses separately. Shuffled
+enemies keep their own attack and magic stats, so an early fight can be
+tough.
+
+Expanded boss pool starts on under Randomization > Battles. You'll face
+seven different seal guardians. Other shuffled bosses use a separate order.
+If the fortress has no seal, its boss repeats one of those fights. You'll
+still get the usual battle rewards.
+
+XP starts at 1x. Graduated XP ceiling limits big early rewards from
+higher-level enemies until the party's median level reaches 30. Turn it off
+for the usual XP. Above a median level of 60 for living party members,
+bosses and guardians can have up to 30,000 base HP on Original, 35,400 on
+Hard or 39,000 on Expert. Leave Enemy HP in Suikoden Fix at 1x to avoid its
+separate cap.
+
+With progressive travel, check chests for travel items. Look for the reusable
+Escape Talisman in chests along the way to the final battle.
+Older saves keep their original locations.
+
+Open World > Airship map starts on Continuous world. In HD you can fly off
+one edge of the map and come back on the other side. Both older Continuous
+choices use this map. Pick Original overworld for regional maps. If you
+saved in flight, land first for a map change to take effect. Either map
+works with both travel options.
+
+LAUNCHER SHORTCUTS AND SUIKODEN FIX
+Press F6 to cycle through Full, Compact and Hidden during play. The panel
+starts hidden. Change Dialogue & UI > Initial F6 panel to pick a different
+view at launch. Errors can still appear while the panel is hidden.
+
+Suikoden Fix starts with normal damage, XP, potch, loot and encounter rates.
+Save slots and Fullscreen mode start on Game default. Save Anywhere slot
+starts at -1, which turns the shortcut off.
+
+Music opens the editor. To hear your changes in the game, you'll need the
+separate Stars of Destiny Music plugin. This download doesn't include the
+plugin, custom music or the older Audio Redirector.
+
+WHAT STILL NEEDS TESTING?
+Suikoden I chest shuffle is experimental. Some starting gear and weapon
+combinations still need testing in both games, especially after a recruit
+leaves and comes back. In Suikoden II, that includes recruits who start
+within three weapon levels of Riou. If you run into a problem, tell us who
+joined, who they replaced and what they brought.
+
+INSTALLATION AND RECOVERY
+Setup includes BepInEx. Keep Steam open and stay online the first time you
+play so the loader can download the files it needs. If you're updating,
+select your game folder and choose Repair. Setup keeps your settings.
+Clearing an optional component won't remove a copy you installed earlier.
+
+To undo a specific installation, close the game and launcher and open
+StarsOfDestiny Setup > Restore.cmd. Use the backup path Setup gave you. For
+Repair or Uninstall, run Setup again. See Troubleshooting.txt before
+restoring files or changing a shared loader.

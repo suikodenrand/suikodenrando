@@ -234,7 +234,7 @@ internal sealed partial class MainForm
             AddOption(key, label);
         AddOption(GameId + ".chests", "Shuffle treasure chests");
         if (openWorld) AddOption("world.GasparInKaku", "Play Chinchirorin with Gaspar in Kaku");
-        stock.Controls.Add(SettingsNote("Chest shuffle applies to new campaigns. Existing saves keep their chest policy.", 385));
+        stock.Controls.Add(SettingsNote("Turn this on before starting a new campaign. It won’t change the chests in an existing save.", 385));
         shops.Controls.Add(stock);
         return shops;
 

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using SuikodenRandomizer.Core;
 
 namespace StarsOfDestiny.Launcher.Core;
@@ -53,8 +52,8 @@ public sealed class ShufflePresets
             Game == 1 && setting.Id == S1ShopEquipmentOptions.SettingId ||
             setting.FileName == SettingsCatalog.FixFile && setting.Section == "Cheat")
             .ToDictionary(setting => setting.Id, StringComparer.Ordinal);
-        Add("Characters only", "Shuffle the cast. Keep native encounters, enemy stats, rewards and treasure.", "Original");
-        Add("Treasure hunt", "Shuffle the cast, chests, drops and shops. Enemy formations and levels stay native.",
+        Add("Characters only", "Shuffle the cast. Keep the original encounters, enemy stats, rewards and treasure.", "Original");
+        Add("Treasure hunt", "Shuffle the cast, chests, drops and shops. Enemy groups and levels stay the same.",
             "Original", "chests", "story.ShuffleEnemyDrops", "story.ShuffleItemShops", "story.ShuffleEquipmentShops");
         Add("New encounters", "Shuffle ordinary formations and bosses. Keep normal rewards and skip stronger variants.",
             "Original", "story.ShuffleEnemies", "story.ShuffleBosses");
@@ -140,8 +139,6 @@ public sealed class ShufflePresets
     public IEnumerable<string> Changes(ShufflePreset preset, SaveBindingEditor.Core.RebuildPreset? excludeBound = null)
     {
         Require(preset);
-        static string Display(string text) => bool.TryParse(text, out bool enabled)
-            ? enabled ? "On" : "Off" : Regex.Replace(text, "(?<=[a-z])(?=[A-Z])", " ");
         foreach (var pair in preset.Settings)
         {
             if (excludeBound?.Contains(pair.Key) == true) continue;
@@ -150,7 +147,9 @@ public sealed class ShufflePresets
             {
                 var definition = _allowed[pair.Key];
                 string scope = definition.FileName == SettingsCatalog.FixFile ? "Fix · " : "";
-                yield return $"{scope}{Display(definition.Key)}    {Display(current)} → {Display(pair.Value)}";
+                string before = ShuffleLabels.Value(definition, current);
+                string after = ShuffleLabels.Value(definition, pair.Value);
+                yield return $"{scope}{ShuffleLabels.Setting(definition.Key)}    {before} → {after}";
             }
         }
     }

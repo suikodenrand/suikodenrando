@@ -54,16 +54,27 @@ internal static class ToranPrivateSlots
 // consumers (including the music library) must keep seeing the real game folder.
 internal static class ProfileSaveDirectory
 {
-    private static readonly string ProfileMarker = Path.Combine(Paths.BepInExRootPath, "StarsOfDestiny.profile");
-    internal static readonly bool PluginsOnly = File.Exists(ProfileMarker) && File.ReadAllText(ProfileMarker) is "s1/PluginsOnly" or "s2/PluginsOnly";
-    internal static readonly bool Active = File.Exists(ProfileMarker) && !PluginsOnly;
-    internal static readonly bool ToranStart = Active && File.ReadAllText(ProfileMarker) == "s1/PermanentDeath";
-    internal static int ShuffleGame => Active ? File.ReadAllText(ProfileMarker) switch
+    internal static readonly string? Profile;
+    internal static readonly bool PluginsOnly;
+    internal static readonly bool Active;
+    internal static readonly bool ToranStart;
+
+    // Run at first access inside the startup save guard, never before its try block.
+    static ProfileSaveDirectory()
+    {
+        Profile = CampaignProfileMarker.Read(Paths.BepInExRootPath);
+        PluginsOnly = Profile is "s1/PluginsOnly" or "s2/PluginsOnly";
+        Active = Profile != null && !PluginsOnly;
+        ToranStart = Profile == "s1/PermanentDeath";
+    }
+
+    internal static int ShuffleGame => Profile switch
     {
         "s1/Shuffle" or "s1/PermanentDeath" => 1,
         "s2/Shuffle" or "s2/PermanentDeath" => 2,
         _ => 0
-    } : 0;
+    };
+
     [ThreadStatic] internal static int Depth;
     private static string _root = "";
 

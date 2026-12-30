@@ -52,7 +52,7 @@ internal sealed partial class ConvertedSaveForm
         _presets.Items.Add("Current Shuffle settings");
         foreach (var entry in _library!.Entries) _presets.Items.Add(entry);
         _presets.SelectedIndexChanged += (_, _) => SelectPreset();
-        _stagePreset.CheckedChanged += (_, _) => InvalidatePlan();
+        _stagePreset.CheckedChanged += (_, _) => { ReadSlotLayout(); InvalidatePlan(); };
         void ChangeStats(object? sender, EventArgs args)
         {
             _preset = _preset?.WithHeroStats(_heroBase.Checked, _heroShuffle.Checked);

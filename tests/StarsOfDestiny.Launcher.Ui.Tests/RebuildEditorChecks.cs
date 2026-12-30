@@ -16,7 +16,11 @@ internal static partial class Program
         foreach (int number in new[] { 1, 2 })
         {
             string game = Path.Combine(temp, "rebuild-" + number);
-            Directory.CreateDirectory(Path.Combine(game, "BepInEx", "config"));
+            string configRoot = Directory.CreateDirectory(Path.Combine(game, "BepInEx", "config")).FullName;
+            string plugins = Directory.CreateDirectory(Path.Combine(game, "BepInEx", "plugins")).FullName;
+            const string fix = "Suikoden_Fix.dll";
+            File.WriteAllText(Path.Combine(plugins, fix), "Offline UI fixture");
+            File.WriteAllText(Path.Combine(configRoot, SettingsCatalog.FixFile), "[Misc]\nSaveSlots = 99\n");
             File.WriteAllText(Path.Combine(game, GameInstallation.GameExeName), "Offline UI fixture");
             using var launcher = (Form)Activator.CreateInstance(type, flags, null, new object?[]
             {
@@ -51,6 +55,8 @@ internal static partial class Program
             File.WriteAllBytes(input, ConvertedSavePlan.Create(seed, profile.Root, input).Files[0].Bytes);
             var original = NativeSaveDocument.Load(input);
             _ = launcher.Handle;
+            var selection = Field<ProfilePlugins>(launcher, "_plugins");
+            selection.Set(fix, false);
             var button = Field<Button>(launcher, "_bindingButton");
             Check(button.Enabled, "Save bindings unavailable in Shuffle.");
             typeof(Button).GetMethod("OnClick", flags)!.Invoke(button, new object[] { EventArgs.Empty });
@@ -74,6 +80,21 @@ internal static partial class Program
                 "Missing preset choices or active seed.");
             Call(dialog, "LoadNativeSave", input);
             Check(output.Text == RebuildFixture.Slot(profile, 1), "The editor missed the first empty manual slot.");
+            Check(Field<SaveSlotLayout>(dialog, "_saveSlots").ManualSlots == 16,
+                "The editor offered extended slots with Suikoden Fix turned off in the launcher.");
+            output.Text = RebuildFixture.Slot(profile, 17);
+            try
+            {
+                Call(dialog, "PreviewPlan");
+                throw new InvalidOperationException("The editor accepted a manually entered slot above the pending limit.");
+            }
+            catch (IOException error) when (error.Message.Contains("Data17")) { }
+            selection.Set(fix, true);
+            workspace.Set("fix.SaveSlots", "20");
+            Call(dialog, "SuggestOutput");
+            Check(Field<SaveSlotLayout>(dialog, "_saveSlots").ManualSlots == 20 && output.Text == RebuildFixture.Slot(profile, 1),
+                "The editor ignored a pending reduction to 20 slots.");
+            workspace.Set("fix.SaveSlots", "99");
             entries.SelectedIndex = entries.FindStringExact("Treasure hunt");
             string config = Path.Combine(profile.Config, SettingsCatalog.S1File);
             string? oldConfig = number == 1 && File.Exists(config) ? File.ReadAllText(config) : null;
@@ -111,6 +132,21 @@ internal static partial class Program
             Check(apply.Enabled && Field<string>(dialog, "_backupRoot") == backups, "Wrong fixture backup path.");
             var plan = Field<ConvertedSavePlan>(dialog, "_plan");
             Check(plan.OutputPath == RebuildFixture.Slot(profile, 1), "Unexpected write outside the chosen test slot.");
+            var state = Field<Label>(dialog, "_state");
+            string? warning = null;
+            dialog.GetType().GetField("_showErrorMessage", flags)!.SetValue(dialog, (Action<Exception>)(error => warning = BindingErrors.ForPlayer(error)));
+            File.WriteAllText(plan.OutputPath, "Occupied after preview");
+            Call(dialog, "Apply");
+            Call(dialog, "RefreshState");
+            Check(!string.IsNullOrEmpty(warning) && state.Text == warning && state.ForeColor != Color.DarkGreen &&
+                !apply.Enabled && dialog.DialogResult == DialogResult.None && File.ReadAllText(plan.OutputPath) == "Occupied after preview",
+                "Refreshing after a destination conflict lost the warning, allowed another write or replaced the occupied slot.");
+            File.Delete(plan.OutputPath);
+            Call(dialog, "RefreshState");
+            Check(!apply.Enabled && state.Text == warning, "An old preview became writable after a conflict.");
+            Call(dialog, "PreviewPlan");
+            Check(apply.Enabled && state.Text != warning && state.ForeColor == Color.DarkGreen, "A fresh preview kept the previous error.");
+            plan = Field<ConvertedSavePlan>(dialog, "_plan");
             if (screenshots == null) Call(dialog, "Apply");
             else
             {

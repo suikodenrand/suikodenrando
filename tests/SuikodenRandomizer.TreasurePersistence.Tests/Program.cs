@@ -48,6 +48,18 @@ internal static class Program
     {
         try
         {
+            Test("A blocked treasure folder cannot be mistaken for a missing policy", () =>
+            {
+                Directory.CreateDirectory(AvatarRuntime.Folder);
+                string folder = Path.GetDirectoryName(BindingPath(1))!;
+                File.WriteAllText(folder, "blocked");
+                Reject(() => TreasureBindingStore.Read(Identity(1), Campaign, Seed));
+                Check(File.ReadAllText(folder) == "blocked", "A failed read changed the blocked folder.");
+                File.Delete(folder);
+                Check(TreasureBindingStore.Read(Identity(1), Campaign, Seed) is null && !Directory.Exists(folder),
+                    "A missing treasure folder produced a mapping or created a directory.");
+            });
+
             Test("Enabled policy round-trips its complete seed-bound mapping", () =>
             {
                 TreasureBindingStore.CheckWritable();

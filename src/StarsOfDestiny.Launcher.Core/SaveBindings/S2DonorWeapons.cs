@@ -38,12 +38,12 @@ internal static class S2DonorWeapons
             // The existing runtime publishes donor ARMS_DATA/ckd_info. These
             // saved canonical tables must not be permuted again in the copy.
             changes.Add(new WeaponChange(role, donor, role, donor, after, RangeName(template.RangeCode),
-                "S2 IDs identify canonical/donor weapon-template owners; no weapon-ID field exists in saved character variables. "
-                + "The runtime supplies donor weapon names and S/M/L range from ARMS_DATA. "
-                + (before == after ? "Saved sharpening is kept." : template.WeaponClass == 6 ? "Natural-weapon donor uses native level 0."
-                    : before == 0 && after == 1 ? "Armed donor requires at least sharpening level 1."
+                "The two numbers identify the original character and their replacement. "
+                + "The replacement determines the weapon name and range (S, M or L). "
+                + (before == after ? "The sharpening level stays the same." : template.WeaponClass == 6 ? "Natural weapons use level 0."
+                    : before == 0 && after == 1 ? "This weapon starts at level 1."
                     : $"Starting weapon level changed from {before} to {after} for an unused recruit.")
-                + " Weapon-rune attachment and canonical static tables are kept."));
+                + " Any attached weapon rune stays in place."));
         }
         return changes.AsReadOnly();
     }

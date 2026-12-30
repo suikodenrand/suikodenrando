@@ -37,7 +37,8 @@ internal sealed class DialogueSession
             (!customOnly || IsCustom(e)) &&
             (e.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 e.Key.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                e.Category.Contains(search, StringComparison.OrdinalIgnoreCase)));
+                e.Category.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                TextFor(e).Contains(search, StringComparison.OrdinalIgnoreCase)));
     }
 
     internal void Update(DialogueEntry entry, string text)

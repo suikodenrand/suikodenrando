@@ -31,7 +31,7 @@ internal sealed partial class MainForm
     {
         var button = Button("Report a Bug");
         button.Click += (_, _) => OpenBugReport(null);
-        return Tip(button, "Open the public GitHub form and prepare an optional filtered ZIP locally. Review it before sharing. Older ZIPs may contain personal information.");
+        return Tip(button, "Open the public GitHub form. The launcher can create filtered ZIPs for several sessions, including the other game. Nothing uploads automatically. Check the game, time and contents before sharing. Older ZIPs may contain personal information.");
     }
 
     private Button FeatureRequestsButton()
@@ -64,7 +64,7 @@ internal sealed partial class MainForm
         _excludeReportSeed.Enabled = false;
         try
         {
-            _status.Text = "Preparing an optional ZIP. Review it before sharing. Older ZIPs may contain personal information.";
+            _status.Text = "Preparing local reports. You can file a bug without attaching anything.";
             var collection = CollectReport(affected);
             string? archive;
             // A control can lose keyboard focus without another window activating.
@@ -80,10 +80,10 @@ internal sealed partial class MainForm
                 if (IsDisposed || Disposing) return;
                 if (archive == null)
                 {
-                    _status.Text = "Could not prepare a filtered ZIP. You can report without one. Keep older ZIPs private.";
+                    _status.Text = "Couldn’t create a filtered ZIP. You can report the bug without one. Keep older ZIPs private.";
                     return;
                 }
-                _status.Text = "Optional ZIP ready. Review it before sharing on GitHub. Older ZIPs may contain unfiltered logs.";
+                _status.Text = "Check the game and time on the selected ZIP. Read Privacy.txt and review the files before attaching it to a public report.";
                 await handoff;
             }
             finally { Deactivate -= OnHandoff; }
@@ -178,8 +178,8 @@ internal sealed partial class MainForm
                 var pending = runs.FirstOrDefault(item => item.Pending);
                 if (pending == null || (running && !ContainsFocus)) continue;
                 var answer = MessageBox.Show(this,
-                    $"A serious problem was recorded in {pending}.\n\nOpen the public GitHub bug report and prepare an optional filtered ZIP?\n" +
-                    $"Campaign seed filtering is {(_excludeReportSeed.Checked ? "on" : "off")}. Review the ZIP before sharing. Keep older ZIPs private.",
+                    $"A serious problem was recorded in {pending}.\n\nOpen the public GitHub form and prepare diagnostic ZIPs on this computer?\n\n" +
+                    $"The launcher may also create ZIPs for earlier sessions in either game. Seed filtering is {(_excludeReportSeed.Checked ? "on" : "off")}. Nothing is uploaded automatically. Check the game, time and contents before attaching a ZIP. Keep older ZIPs private.",
                     "Stars of Destiny", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
                 pending.Dismiss();
                 if (answer == DialogResult.Yes) OpenBugReport(pending);

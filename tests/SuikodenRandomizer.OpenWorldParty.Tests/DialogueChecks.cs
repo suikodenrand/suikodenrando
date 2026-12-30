@@ -12,8 +12,17 @@ internal static class DialogueChecks
     {
         var run = new ToranCampaign();
         var keys = OpenWorldDialogue.Entries.Select(e => e.Key).ToHashSet();
+        var invitations = new HashSet<string>(StringComparer.Ordinal);
         foreach (int id in CombatCatalog.NormalCombatIds)
-            Check(keys.Contains($"recruit.{id}") && keys.Contains($"joined.{id}"), "Missing recruit text.");
+        {
+            string key = $"recruit.{id}";
+            Check(keys.Contains(key) && keys.Contains($"joined.{id}"), "Missing recruit text.");
+            string invitation = OpenWorldDialogue.Entries.Single(e => e.Key == key).DefaultText;
+            Check(invitations.Add(invitation), $"Duplicate default invitation for {CombatCatalog.GetName(id)}.");
+            Check(OpenWorldDialogue.PreviewPages(key, invitation).SequenceEqual(new[] { invitation }) &&
+                OpenWorldDialogue.NativeMessage(key, invitation) == invitation.Replace('\n', '\u2220'),
+                $"The default invitation for {CombatCatalog.GetName(id)} wrapped or used a second window.");
+        }
         foreach (var line in OpenWorldDialogue.Entries)
             Check(OpenWorldDialogue.Validate(line.Key, line.DefaultText) is null, line.Name);
         foreach (string key in new[] { "recruit.21", "joined.21", "choice.recruit", "choice.decline", "fountain.open" })

@@ -58,7 +58,7 @@ internal sealed partial class MainForm
                 Refresh();
                 using var image = new Bitmap(Width, Height);
                 DrawToBitmap(image, new Rectangle(0, 0, Width, Height));
-                // Native combo boxes omit their selected text when Windows renders WM_PRINT.
+                // WM_PRINT can omit standard combo text. Owner-drawn controls already paint their selection.
                 using (var graphics = Graphics.FromImage(image)) DrawComboText(graphics, this);
                 image.Save(Path.Combine(directory, name + ".png"), ImageFormat.Png);
             }
@@ -72,7 +72,7 @@ internal sealed partial class MainForm
         foreach (Control child in parent.Controls)
         {
             if (!child.Visible) continue;
-            if (child is ComboBox combo && combo.SelectedItem is not null)
+            if (child is ComboBox { DrawMode: DrawMode.Normal, SelectedItem: not null } combo)
             {
                 Point origin = combo.PointToScreen(Point.Empty);
                 var clip = graphics.Save();

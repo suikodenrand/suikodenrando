@@ -63,6 +63,13 @@ internal static class ShuffleSourceChecks
         {
             var rules = new StoryRandomizerRules(OpenWorldFeatures.None, false, 1, 1, false,
                 EncounterDifficulty.Enemies, EncounterDifficulty.Bosses, profile);
+            var fallback = ShuffleWorldTables.Build(2, "pass-power", rules.Options, null).ToArray();
+            foreach (string id in new[] { "battles", "bosses" })
+            {
+                var rows = fallback.Single(t => t.Id == id).Rows;
+                Check(rows.Count > 0 && rows.Any(row => row.Changed) == (profile != SevenSealsDifficulty.Original),
+                    $"S2 Changes only misreported {id} on {profile} without battle data.");
+            }
             var table = ShuffleWorldTables.Build(2, "pass-power", rules.Options, null, battles: data).Single(t => t.Id == "foes");
             var cells = table.Rows.Single().Cells;
             if (cells[2] != "3" || (cells[4] == "18") != (profile == SevenSealsDifficulty.Original) ||
@@ -71,8 +78,68 @@ internal static class ShuffleSourceChecks
         }
     }
 
+    private static void CheckLabels(string root, int game)
+    {
+        var campaign = new CampaignProfile(Path.Combine(root, "labels"), game, PlayMode.Shuffle);
+        Directory.CreateDirectory(campaign.Config);
+        File.WriteAllText(Path.Combine(campaign.Loader, CampaignProfile.Marker), campaign.Id);
+        var workspace = SettingsWorkspace.LoadProfile(campaign, () => false);
+        var presets = new ShufflePresets(workspace);
+        string prefix = $"s{game}.";
+        string hero = game == 1 ? "Tir" : "Riou";
+        string start = game == 1 ? "Before meeting Viktor" : "Viktor’s camp";
+        string weapon = $"{hero}'s current weapon level ±3";
+        if (game == 1)
+        {
+            var sources = SettingsCatalog.Find("s1.OptimizeSources");
+            Check(ShuffleLabels.Value(sources, "Personal") == "Own pockets" &&
+                ShuffleLabels.Value(sources, "Warehouse") == "Own + Warehouse" &&
+                ShuffleLabels.Value(sources, "PartyAndWarehouse") == "Party + Warehouse",
+                "Optimize sources differ from the in-game menu.");
+        }
+        var original = presets.Save("Original settings");
+        workspace.Set(prefix + "start", game == 1 ? "BeforeViktor" : "ViktorCamp");
+        workspace.Set(prefix + "joiningWeaponLevel", "Level1");
+        workspace.Set(prefix + "joiningEquipment", "Donor");
+        string changes = string.Join(Environment.NewLine, presets.Changes(original));
+        Check(changes.Contains($"{start} → Beginning of the game") && changes.Contains($"Level 1 → {weapon}") &&
+            changes.Contains("Replacement's starting inventory → Original role's starting inventory"),
+            "The personal preset comparison did not explain both sides of a change.");
+        Check(presets.Changes(presets.Entries.First()).Any(line => line.Contains("Level 1 → Match original character")),
+            "The built-in preset did not explain the original character's weapon level.");
+        var preview = ShuffleSpoilerSource.Read(workspace);
+        string report = System.Net.WebUtility.HtmlDecode(ShuffleSpoiler.Render(preview, root));
+        Check(report.Contains(start) && report.Contains(">Level 1<") && report.Contains("Replacement's starting inventory") &&
+            !report.Contains("Level1") && !report.Contains("Donor") && !report.Contains(preview.StartPoint!),
+            "Shuffle preview displayed an internal start or joining policy.");
+        presets.Stage(original);
+        var defaults = ShuffleSpoilerSource.Read(workspace);
+        report = System.Net.WebUtility.HtmlDecode(ShuffleSpoiler.Render(defaults, root));
+        string summary = ShuffleSpoiler.DescribeRebuild(defaults);
+        Check(!report.Contains("±0") && report.Contains($"Matches {hero}’s weapon level at recruitment"),
+            "A matching weapon level still displays a zero offset.");
+        Check(!report.Contains("<tr class=\"changed\"><td>Treasure chests</td><td>Original</td>") &&
+            !report.Contains($"<tr class=\"changed\"><td>Include {hero} in character shuffle</td><td>Off</td>"),
+            "Changes only included unchanged Shuffle defaults.");
+        foreach (string text in new[] { report, summary })
+            Check(!text.Contains("100–100%") && text.Contains(weapon) && text.Contains("Original role's starting inventory") &&
+                !text.Contains("MatchRole") && !text.Contains(hero + "Variance"), "Joining settings differed between views.");
+        Check(report.Contains($"Include {hero} in character shuffle") && summary.Contains($"{hero} in shuffle") &&
+            !summary.Contains("Shuffle regular enemies") && !summary.Contains("Shuffle bosses"),
+            "The rebuild summary repeated its header or used an ambiguous hero label.");
+        Check(ShuffleSpoiler.DescribeRebuild(defaults with { ShuffleChests = null }).Contains("Unresolved"),
+            "The preview presented a missing chest setting as original treasure.");
+        if (game == 1)
+            Check(ShuffleSpoiler.DescribeRebuild(defaults with { ShuffleChests = true, S1TreasurePaused = true }).Contains("Saved shuffle paused"),
+                "The preview showed a paused treasure shuffle as active.");
+        Check(report.Contains("Beginning of the game") && defaults.StartPoint == "Opening" &&
+            defaults.WeaponPolicy == hero + "Variance" && defaults.EquipmentPolicy == "MatchRole",
+            "Displaying player labels changed the stored Shuffle values.");
+    }
+
     private static void CheckGame(string root, int game)
     {
+        CheckLabels(root, game);
         var campaign = new CampaignProfile(root, game, PlayMode.Shuffle);
         Directory.CreateDirectory(campaign.Config);
         File.WriteAllText(Path.Combine(campaign.Loader, CampaignProfile.Marker), campaign.Id);

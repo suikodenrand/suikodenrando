@@ -33,6 +33,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
         internal void StartStory() { EquippedRune = 0; BeginStoryRules(); }
         internal void SaveStory(string identity) => SaveStoryRules(identity);
         internal void LoadStory(string identity) => RestoreStoryRules(identity);
+        internal static void CheckUnbound(string identity) => RequireNoOrphanedStoryRules(identity);
         internal int MapDisplayId(int role) => Profile.GetDonor(role);
         internal void Trace(string text) { }
     }
@@ -60,11 +61,13 @@ internal static class StoryRoster2Checks
         }
         NewShuffle();
         run.SaveStory("ordinary-s2");
+        CampaignRecordChecks.CheckStatus(run.CampaignRules, permanent: false);
         Require(run.Profile.IncludesProtagonist && run.StoryRoster is null, "Ordinary Shuffle did not honor Include Riou or enabled permanent losses.");
         Gsd2Plugin.StoryRules = new(OpenWorldFeatures.None, true, 1, 1, false);
         NewShuffle();
         Require(!run.Profile.IncludesProtagonist && run.Profile.GetDonor(Gsd2CharacterCatalog.ProtagonistId) == Gsd2CharacterCatalog.ProtagonistId,
             "Permanent Death shuffled Riou.");
+        CampaignRecordChecks.CheckStatus(run.CampaignRules, permanent: true);
         string lossFingerprint = run.Profile.Fingerprint;
         var game = GSD2.OldSrcBase.game_work = new();
         var battle = GSD2.BattleManager.Instance.battle_work;
@@ -139,7 +142,9 @@ internal static class StoryRoster2Checks
         ForcedRejoin(false);
         run.Profile = Gsd2AvatarProfile.Create(seed, false);
         Require(run.Profile.Fingerprint == lossFingerprint, "The fixed-Riou binding differs from legacy Nuzlocke.");
+        CampaignRecordChecks.Check(2, "two", run.LoadStory, Gsd2Runtime.CheckUnbound);
         run.LoadStory("two");
+        CampaignRecordChecks.CheckStatus(run.CampaignRules, permanent: true);
         Require(run.StoryRoster!.Lost.Contains(2), "Reload with Permanent Death off lost the saved casualty ledger.");
         ForcedRejoin(true);
         run.SaveStory("legacy-resaved-s2");

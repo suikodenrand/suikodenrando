@@ -84,6 +84,7 @@ internal static class RebuildPresetChecks
         var settings = library.ForRebuild();
         var currentPreview = DonorStatConversion.Preview(original, seed, settings);
         Safeguards(profile, currentPreview, backup);
+        SharedSaveUndo(profile, currentPreview, backup);
         RoundTrip(profile, currentPreview, ShuffleSpoilerSource.Read(workspace));
         workspace.SetBoolean(id + "includeHero", true);
         workspace.SetBoolean(story + "UseHeroBaseStats", true);
@@ -195,6 +196,8 @@ internal static class RebuildPresetChecks
                 BindingTransactions.Restore(receipt.BackupManifestPath, () => false);
                 bound.EnsureUnchanged();
             }
+            if (replace || target.PermanentDeath)
+                RejectSharedUndo(plan, result.BackupManifestPath, RebuildFixture.Slot(target, 3), bound.SourceBytes);
             var undo = BindingTransactions.Restore(result.BackupManifestPath, () => false);
             Check(plan.Files.Where(f => f.Path != output && f.Path != oldOverride).All(f => !File.Exists(f.Path)) &&
                 (replace ? File.ReadAllText(output) == "taken" && File.ReadAllText(oldOverride) == "previous override" :
@@ -216,8 +219,132 @@ internal static class RebuildPresetChecks
         }
     }
 
+    private static void SharedSaveUndo(CampaignProfile profile, StatRebuildPreview preview, string backup)
+    {
+        string output = RebuildFixture.Slot(profile, 2), copy = RebuildFixture.Slot(profile, 3);
+        var plan = ConvertedSavePlan.Create(preview, profile.Root, output);
+        var export = ConvertedSaveTransactions.Apply(plan, backup, () => false);
+        string manifest = export.BackupManifestPath;
+        var saved = NativeSaveDocument.Load(output);
+        string game = "gsd" + profile.Game;
+        string secondAccount = Path.Combine(profile.Saves, "456", game);
+        string decoded = Path.Combine(profile.Root, "SuikodenFix", "Decrypted", game);
+        Directory.CreateDirectory(secondAccount);
+        Directory.CreateDirectory(decoded);
+        RejectSharedUndo(plan, manifest, copy, saved.SourceBytes);
+        RejectSharedUndo(plan, manifest, Path.Combine(secondAccount, "Data2"), saved.SourceBytes);
+        RejectSharedUndo(plan, manifest, RebuildFixture.Slot(profile, 0), saved.SourceBytes);
+        // Identity is independent of save encoding, export indentation and S1 inventory.
+        string json = saved.Json.Insert(1, "\n  ");
+        if (profile.Game == 1) json = json.Replace("\"status\":0", "\"status\":1", StringComparison.Ordinal);
+        byte[] text = System.Text.Encoding.UTF8.GetBytes(json);
+        RejectSharedUndo(plan, manifest, copy + ".json", text);
+        RejectSharedUndo(plan, manifest, Path.Combine(decoded, "Data17.json"), text);
+
+        // A missing destination is recoverable, but its companions may still be shared.
+        File.Delete(output);
+        RejectSharedUndo(plan, manifest, copy, saved.SourceBytes);
+        File.WriteAllBytes(output, saved.SourceBytes);
+
+        // A sync tool may publish a copy after the native slot is hidden.
+        Reject(() => BindingTransactions.Restore(manifest, () =>
+        {
+            if (!File.Exists(output) && !File.Exists(copy)) File.WriteAllBytes(copy, saved.SourceBytes);
+            return false;
+        }));
+        Check(plan.Files.All(f => File.ReadAllBytes(f.Path).SequenceEqual(f.Bytes)) && File.ReadAllBytes(copy).SequenceEqual(saved.SourceBytes),
+            "A copy that arrived during undo lost its settings or prevented rollback.");
+        File.Delete(copy);
+
+        Reject(() => BindingTransactions.Restore(manifest, () =>
+        {
+            if (!File.Exists(output)) File.WriteAllBytes(output, saved.SourceBytes);
+            return false;
+        }));
+        Check(plan.Files.All(f => File.ReadAllBytes(f.Path).SequenceEqual(f.Bytes)),
+            "Undo stripped settings from a save synced back into its original slot.");
+        Reject(() => BindingTransactions.Restore(manifest, () =>
+        {
+            if (!File.Exists(plan.MainPath) && !File.Exists(copy)) File.WriteAllBytes(copy, saved.SourceBytes);
+            return false;
+        }));
+        Check(plan.Files.All(f => File.ReadAllBytes(f.Path).SequenceEqual(f.Bytes)) && File.Exists(copy),
+            "A copy arriving during campaign removal lost its settings.");
+        File.Delete(copy);
+
+        // Backups, other games, non-account folders and different saves do not share these bindings.
+        string[] unrelated = [copy + ".bak", Path.Combine(profile.Saves, "456", "gsd" + (3 - profile.Game), "Data3"),
+            Path.Combine(profile.Saves, "backup", game, "Data3")];
+        foreach (string path in unrelated)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Copy(output, path);
+        }
+        File.Copy(preview.Source.Path, copy);
+        var undo = BindingTransactions.Restore(manifest, () => false);
+        Check(plan.Files.All(f => !File.Exists(f.Path)) && unrelated.All(path => File.ReadAllBytes(path).SequenceEqual(saved.SourceBytes))
+            && File.ReadAllBytes(copy).SequenceEqual(preview.Source.SourceBytes), "Undo damaged another save or failed to remove the export.");
+        File.WriteAllBytes(copy, saved.SourceBytes);
+        var redo = BindingTransactions.Restore(undo.BackupManifestPath, () => false);
+        Check(plan.Files.All(f => File.ReadAllBytes(f.Path).SequenceEqual(f.Bytes)) && File.ReadAllBytes(copy).SequenceEqual(saved.SourceBytes),
+            "Redo did not restore the shared binding.");
+        File.Delete(copy);
+        BindingTransactions.Restore(redo.BackupManifestPath, () => false);
+        foreach (string path in unrelated) File.Delete(path);
+    }
+
+    private static void RejectSharedUndo(ConvertedSavePlan plan, string manifest, string copy, byte[] bytes)
+    {
+        File.WriteAllBytes(copy, bytes);
+        Check(NativeSaveDocument.Load(copy).SaveIdentity == Path.GetFileNameWithoutExtension(plan.MainPath), "Copy has the wrong identity.");
+        string backup = Path.GetDirectoryName(Path.GetDirectoryName(manifest)!)!;
+        var before = Directory.GetDirectories(backup).ToHashSet();
+        var files = plan.Files.Select(f => f.Path).Append(copy).Append(plan.Preview.Source.Path)
+            .Concat(Directory.GetFiles(Path.GetDirectoryName(manifest)!))
+            .ToDictionary(path => path, path => File.Exists(path) ? File.ReadAllBytes(path) : null);
+        try
+        {
+            BindingTransactions.Restore(manifest, () => false);
+            throw new InvalidOperationException("Undo removed campaign data shared with " + copy);
+        }
+        catch (IOException error) when (error.Message.Contains(Path.GetFileName(copy), StringComparison.OrdinalIgnoreCase) &&
+            error.Message.Contains("share", StringComparison.OrdinalIgnoreCase))
+        { }
+        Check(before.SetEquals(Directory.GetDirectories(backup)) && files.All(pair => pair.Value == null
+            ? !File.Exists(pair.Key) : File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value)), "Refused undo changed a save, binding or backup.");
+        File.Delete(copy);
+    }
+
     private static void VerifyRolls(int game, string seed, StatRebuildPreview defaults, StatRebuildPreview whole, StatRebuildPreview split)
     {
+        // Fixed level-one examples for 179 and dash-43. Calculated separately
+        // from the v1 shuffle domains and original tables, with HP first.
+        // S2 donor 49 also exercises the separate large-ally HP pool and a natural weapon.
+        if (game == 1)
+        {
+            Example(10, [13, 3, 7, 2, 16, 27, 6], [28, 11, 13, 5, 15, 2, 20], "Sydonia", 1);
+            Example(20, [20, 17, 25, 13, 9, 7, 15], [20, 16, 7, 7, 11, 18, 15], "Lotte", 15);
+        }
+        else
+        {
+            Example(10, [20, 12, 12, 12, 12, 13, 13, 13], [24, 14, 11, 12, 11, 13, 12, 12], "Bolgan", 13);
+            Example(49, [20, 12, 12, 12, 12, 12, 12, 13], [50, 12, 12, 12, 13, 14, 12, 12], "Oulan", 0);
+        }
+
+        void Example(int donor, int[] combinedStats, int[] splitStats, string growthSource, int weaponLevel)
+        {
+            var combinedRow = whole.Changes.Single(c => c.DonorId == donor);
+            var splitRow = split.Changes.Single(c => c.DonorId == donor);
+            string label = $"S{game} seed {seed}, donor {donor}";
+            Check(combinedRow.Level == 1 && combinedRow.NewStats.Prepend(combinedRow.NewMaxHp).SequenceEqual(combinedStats),
+                $"{label} changed whole starting stats.");
+            Check(splitRow.Level == 1 && splitRow.NewStats.Prepend(splitRow.NewMaxHp).SequenceEqual(splitStats),
+                $"{label} changed independent starting stats.");
+            Check(splitRow.Detail.Contains($"Growth from {growthSource}."), $"{label} changed growth source.");
+            Check(split.Weapons.Single(w => w.DonorId == donor).WeaponLevel == weaponLevel, $"{label} changed weapon level.");
+        }
+
+        // Also check that the rebuild applies the runtime plans across the full roster.
         var ids = game == 1 ? CombatCatalog.NormalCombatIds : Gsd2CharacterCatalog.NormalCombatIds;
         var combined = game == 1 ? OpenWorldRecruitStats.Assign(seed, true) : Gsd2RecruitRoll.StartingStats(seed, _ => 1);
         var independent = RecruitVariation.Independent(seed, game, ids);

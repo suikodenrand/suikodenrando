@@ -128,10 +128,27 @@ internal static class EditorChecks
             Check(session.FirstInvalid != null, "Multiple pages allowed in the recruit choices.");
             reset.PerformClick();
             Find<Button>("All dialogue").PerformClick();
+            search.Text = "  had MY word  ";
+            Check(list.Items.Count == 7 && list.Items.Cast<DialogueEntry>().All(e => e.Key.EndsWith(".keeper", StringComparison.Ordinal)),
+                "Searching for a phrase in the default seal dialogue missed the keepers.");
+            custom.Checked = true;
+            Check(list.Items.Count == 0, "Message search ignored Customized only.");
             search.Text = entry.Key;
             list.SelectedItem = entry;
             input.Text = "A bow, a duck,\r\nand one small favor.";
             Check(session.ChangedCount == 1 && preview.Text == input.Text && save.Enabled && reset.Enabled, "Preview out of sync.");
+            search.Text = "ONE SMALL FAVOR";
+            Check(list.Items.Count == 1 && list.SelectedItem == entry, "Search missed the unsaved second line.");
+            input.Focus();
+            input.Select(input.Text.IndexOf("small", StringComparison.Ordinal), 5);
+            input.SelectedText = "last";
+            Check(input.Focused && list.SelectedItem == entry && input.Text.EndsWith("one last favor.", StringComparison.Ordinal),
+                "Editing the matching phrase interrupted the draft.");
+            search.Focus();
+            Check(list.Items.Count == 0, "Returning to search kept a replaced phrase.");
+            search.Text = "last favor";
+            Check(list.SelectedItem == entry && input.Text == "A bow, a duck,\nand one last favor.", "Search lost the edit.");
+            custom.Checked = false;
             Check(File.ReadAllText(path) == original, "An unsaved edit leaked into the game profile.");
             search.Text = "unknown_text_32";
             Check(list.Items.Count == 0 && !input.Enabled, "Empty search still edits a hidden message.");

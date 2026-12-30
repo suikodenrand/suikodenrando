@@ -6,6 +6,8 @@ using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
 using StarsOfDestiny.Launcher.Core;
+using StarsOfDestiny.Music.Core;
+using StarsOfDestiny.Music.Manager;
 using SuikodenRandomizer.Core;
 using SuikodenRandomizer.Core.Discovery;
 
@@ -46,6 +48,12 @@ internal static partial class Program
                 return 0;
             }
             bool bindingOnly = args.FirstOrDefault() == "--binding-presets-only";
+            if (!bindingOnly)
+            {
+                CheckPresetSharing(Path.Combine(game, "Preset sharing"));
+                Passed("Preset file choices protect seeds in both Shuffle games and Seven Seals");
+                if (args.Contains("--preset-sharing")) return 0;
+            }
             CheckRebuildEditor(type, game, bindingOnly ? args.Skip(1).FirstOrDefault() : null);
             Passed("Save bindings imports a native checkpoint with a built-in or personal Shuffle preset in both games");
             if (bindingOnly) return 0;
@@ -202,8 +210,25 @@ internal static partial class Program
                             "Console format options missing.");
                         foreach (string button in new[] { "_previewOriginal", "_previewCustom", "_stopPreview" })
                             Check(Field<Button>(editor, button).Visible, "Missing preview control " + button);
+                        var grid = Field<DataGridView>(editor, "_grid");
+                        DataGridViewRow Track(string bank) => grid.Rows.Cast<DataGridViewRow>().Single(row => (string?)row.Cells["Bank"].Value == bank);
+                        Check(Track("SD_STR_CDSE20").Cells["Where / context"].Value as string == "Location unknown",
+                            "An unknown location should be clear in the music library.");
+                        var water = Track("SD_STR_CDSE2");
+                        Check(water.Cells["Where / context"].Value as string == "Possibly at headquarters" &&
+                            SoundtrackCatalog.Matches((MusicCatalogEntry)water.Tag!, "headquarters"),
+                            "The tentative music location should be searchable without presenting it as confirmed.");
+                        string details = water.Cells["Track"].ToolTipText;
+                        Check(!details.Contains("Track identification reviewed", StringComparison.Ordinal) &&
+                            !details.Contains("Where it plays:", StringComparison.Ordinal), "The tooltip repeats the music library row.");
                         var supports = type.Assembly.GetType("StarsOfDestiny.Music.Manager.RetroAudioService", true)!
                             .GetMethod("Supports", BindingFlags.NonPublic | BindingFlags.Static)!;
+                        var errorText = supports.DeclaringType!.GetMethod("ErrorText", BindingFlags.NonPublic | BindingFlags.Static)!;
+                        string DecodeError(string value) => (string)errorText.Invoke(null, new object[] { value })!;
+                        Check(DecodeError("[]") == "[]" && DecodeError("{\"error\":3}") == "{\"error\":3}" &&
+                            DecodeError("{\"error\":\"missing file\"}") == "missing file" &&
+                            DecodeError("  plain text  ") == "plain text" && DecodeError(new string('a', 3100)).Length == 3000,
+                            "The decoder lost the original error or returned too much text.");
                         foreach (string extension in new[] { "SPC", "nsf", "nsfe", "psf", "minipsf", "psf2", "minipsf2" })
                             Check((bool)supports.Invoke(null, new object[] { "track." + extension })!, "Missing console format " + extension);
                     }
@@ -272,6 +297,15 @@ internal static partial class Program
                         ChooseProfile("Original (Default)");
                         if (mode == "Shuffle")
                         {
+                            var start = Descendants<ComboBox>(settings).Single(combo => combo.AccessibleName == "New game starts");
+                            int originalStart = start.SelectedIndex;
+                            Check(start.Items[0]?.ToString() == "Beginning of the game" &&
+                                start.Items[1]?.ToString() == (gameIndex == 0 ? "Before meeting Viktor" : "Viktor’s camp"),
+                                "The start choices showed internal names.");
+                            start.SelectedIndex = 1;
+                            Check(current.Get($"s{gameIndex + 1}.start") == (gameIndex == 0 ? "BeforeViktor" : "ViktorCamp"),
+                                "The start choice changed its saved value.");
+                            start.SelectedIndex = originalStart;
                             Descendants<CheckBox>(settings).Single(box => box.Text == fullLabel).Checked = true;
                             Check(current.GetBoolean(EquipmentLockOptions.UnrestrictedId), "Full unlock did not update the selected profile.");
                             Check(Scaling().Enabled && !Scaling().Checked, "Original did not start with boss scaling off.");
@@ -294,7 +328,7 @@ internal static partial class Program
                             Check(list.Rows.Count == 19 && list.FirstDisplayedScrollingRowIndex > 0 &&
                                 ActionButton("Update selected").Enabled, "Could not save and scroll to personal presets.");
                             list.CurrentCell = list.Rows[0].Cells[0];
-                            Check(Descendants<TextBox>(picker).Single(field => field.Name == "PresetChanges").Text.Contains("Endgame Boss Scaling"),
+                            Check(Descendants<TextBox>(picker).Single(field => field.Name == "PresetChanges").Text.Contains("Endgame boss scaling    On → Off"),
                                 "Preset preview missed changed boss scaling.");
                             if (Environment.GetEnvironmentVariable("STARS_SETTINGS_PREVIEWS") is string previews)
                             {

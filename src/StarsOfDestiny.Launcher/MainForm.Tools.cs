@@ -65,7 +65,7 @@ internal sealed partial class MainForm
             Form editor = page switch
             {
                 ToolPage.Music => new Music.Manager.MainForm(profile.GameFolder, rememberPreferences: !Previewing, game: profile.Game),
-                ToolPage.Bindings => new SaveBindingEditor.App.MainForm(profile.Root, _workspace),
+                ToolPage.Bindings => new SaveBindingEditor.App.MainForm(profile.Root, _workspace, _plugins),
                 _ => throw new ArgumentOutOfRangeException(nameof(page))
             };
             var shell = Grid(1, 2);

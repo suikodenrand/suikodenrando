@@ -23,8 +23,8 @@ internal sealed class ToranSurveyPlan
 
     internal static ToranSurveyPlan Create(string seed)
     {
-        // Same canonical JSON and SHA-256 ranking as tools/s1_open_world/prototype.py.
-        // The host supplies the already validated NFC seed from the saved avatar profile.
+        // Keep the JSON format and check ID order stable so saved seeds reproduce the same layout.
+        // The host validates and normalizes the seed to NFC.
         string escaped = seed.Replace("\\", "\\\\").Replace("\"", "\\\"");
         byte[]? lowest = null;
         ToranSurveyPlan? selected = null;

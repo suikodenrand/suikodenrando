@@ -91,7 +91,7 @@ internal static class ToranSmithTests
                 changed.eventDat[index].eventCom = new(command);
                 Enter(false, changed);
             }
-            Console.WriteLine($"SOD-019 passed smith availability, five seeded starts, membership, repeated entry and mode controls ({(stock is null ? "fixture" : "original room")}).");
+            Console.WriteLine($"Smith recruitment checks passed for five seeded starts, availability, membership, repeated entry and mode controls ({(stock is null ? "fixture" : "original room")}).");
         }
         finally
         {

@@ -78,6 +78,7 @@ public static class ConvertedSaveTransactions
         bool presentBefore, bool desiredPresent, Action ensureCurrent, bool requireAbsent)
     {
         RequireStopped(running); ensureCurrent();
+        if (!desiredPresent) ConvertedSaveUndo.RequireUnshared(plan);
         string root = Path.GetFullPath(backupRoot); BindingJson.PlainPath(root, false);
         string config = plan.ConfigRoot.TrimEnd(Path.DirectorySeparatorChar);
         if (root.Equals(config, StringComparison.OrdinalIgnoreCase) || root.StartsWith(config + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -125,6 +126,8 @@ public static class ConvertedSaveTransactions
             {
                 RequireStopped(running); plan.Preview.Source.EnsureUnchanged(); CheckConflicts(plan);
                 if (requireAbsent || (desiredPresent && plan.Preview.Preset != null)) plan.EnsureConfiguredDestination();
+                if (!desiredPresent && file != plan.Files[0] && OwnedExists(plan.Files[0]))
+                    throw new IOException("The rebuilt save reappeared during undo. Pause syncing and try again.");
                 bool exists = OwnedExists(file);
                 if (requireAbsent && exists) throw new IOException("A destination appeared while exporting. Choose another unused slot.");
                 if (exists == desiredPresent) continue;
@@ -139,8 +142,21 @@ public static class ConvertedSaveTransactions
                         throw new IOException("A required campaign file disappeared during export. The new save was not created.");
                     File.Move(stage, file.Path, false);
                 }
-                else RemoveOwned(file);
+                else
+                {
+                    // Recheck at the native move and before removing the first
+                    // companion, even when recovering a partially removed bundle.
+                    if (committed.Count == 0 || committed[^1].File == plan.Files[0]) ConvertedSaveUndo.RequireUnshared(plan);
+                    RemoveOwned(file);
+                }
                 committed.Add((file, exists)); journal.Status = "Applying"; SaveJournal(journalPath, journal);
+            }
+            if (!desiredPresent)
+            {
+                CheckConflicts(plan);
+                if (OwnedExists(plan.Files[0]))
+                    throw new IOException("The rebuilt save reappeared during undo. Pause syncing and try again.");
+                ConvertedSaveUndo.RequireUnshared(plan);
             }
             journal.Status = "Complete"; SaveJournal(journalPath, journal);
             return new ApplyResult(journalPath, committed.Count);

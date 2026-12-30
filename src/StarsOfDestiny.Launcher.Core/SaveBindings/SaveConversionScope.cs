@@ -92,7 +92,7 @@ public static class SaveConversionScope
             if (!File.Exists(binding)) return;
             var profile = BindingDocument.Load(binding).OriginalProfile;
             if (StoryRandomizerRules.Load(folder, identity, profile.Fingerprint, profile.Seed).PermanentLosses)
-                throw new InvalidDataException("This save already tracks permanent losses. Its roster cannot be rebuilt from a native checkpoint.");
+                throw new InvalidDataException("This save already tracks permanent losses. You can’t rebuild its party with a new seed.");
         }
     }
 

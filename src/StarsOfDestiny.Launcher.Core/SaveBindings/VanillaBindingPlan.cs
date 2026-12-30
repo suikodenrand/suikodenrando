@@ -99,12 +99,12 @@ public sealed class VanillaBindingPlan
         ConflictingPaths = conflicts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         Notes = campaign != null ? Array.Empty<string>() : new[]
         {
-            "Keep saved stats and equipment: levels, HP, runes, items, weapon levels and story progress remain in the native save.",
-            "Shuffles cast identities and static character templates. It does not apply fresh donor starting stats or gear.",
-            "Retained gear/runes may differ from the replacement's usual permissions. Test the imported party in battle.",
-            "Existing and future joining gear/weapon policies use Donor; no retroactive balancing is attempted.",
-            save.Game == BindingGame.SuikodenI ? "Chest shuffle is explicitly disabled for this imported campaign; opened chests stay open." : "The saved position is retained; no camp quick-start is applied.",
-            "Load this exact native snapshot after applying. Identical copies share the binding. New saves made afterward retain the campaign seed."
+            "Your save keeps its levels, HP, stats, runes, items, weapon levels and story progress.",
+            "The cast changes. Replacements keep the stats and gear saved for each role.",
+            "Check your party in battle. Some fighters may have gear or runes they couldn’t normally equip.",
+            "When a new recruit joins, they bring their own gear and weapon level.",
+            save.Game == BindingGame.SuikodenI ? "Chest shuffle is off for this campaign. Opened chests stay open." : "You resume where you saved. The camp start is skipped.",
+            "Load the save you selected. Identical copies share these settings. When you save again, the campaign keeps its seed."
         };
     }
 

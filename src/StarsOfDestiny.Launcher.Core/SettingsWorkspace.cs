@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using SuikodenRandomizer.AvatarPlugin;
+using SuikodenRandomizer.Core;
 using SuikodenRandomizer.Core.Avatars;
 using SuikodenRandomizer.Core.Discovery;
 using SuikodenRandomizer.Core.Treasure;
@@ -65,10 +66,16 @@ public sealed class SettingsWorkspace
         GetBoolean($"s{story.Game}.story.{StoryRandomizerRules.PermanentLossesKey}")
         ? story.PermanentDeathProfile() : Campaign;
 
-    public ProfilePlugins SaveForPlay(ProfilePlugins plugins, Action? refreshExternalSettings = null)
+    public ProfilePlugins SaveForPlay(ProfilePlugins plugins, Action? refreshExternalSettings = null, bool launch = true)
     {
         if (Campaign is null || Campaign.Root != plugins.Profile.Root)
             throw new InvalidOperationException("Select the plugins for this profile.");
+        // Seven Seals pins Enabled when saving. Applying settings alone never starts the game.
+        if (launch && Campaign.Randomized && OpenWorld == null)
+        {
+            Campaign.RequireRandomizer(Get("shared.enabled"));
+            RequireUnchanged(SettingsCatalog.SharedFile);
+        }
         SaveChanges(refreshExternalSettings);
         plugins.Save();
         var target = PlayProfile!;
@@ -249,7 +256,54 @@ public sealed class SettingsWorkspace
     public string PresetSchema => OpenWorld is null ? "stars-of-destiny-settings-v1" :
         OpenWorld.IsLiberation ? "stars-of-destiny-liberation-settings-v1" : "stars-of-destiny-open-world-settings-v1";
 
-    public string ExportPreset()
+    private int? PresetGame => Campaign?.Game ?? (OpenWorld is null ? null : 1);
+
+    // Start with empty documents. Copying the originals would also share comments
+    // and values from plugins that the launcher knows nothing about.
+    public string ExportPreset(bool includeSeed = false)
+    {
+        var files = new Dictionary<string, IniDocument>();
+        foreach (var setting in SettingsCatalog.All)
+        {
+            if (!ShareSetting(setting, includeSeed)) continue;
+            var document = Documents[setting.FileName];
+            bool campaignFile = setting.FileName is SettingsCatalog.S1File or SettingsCatalog.S2File;
+            bool campaignRule = OpenWorld != null ? setting.CampaignRule : campaignFile;
+            if (!campaignRule && document.Get(setting.Section, setting.Key, Missing) == Missing) continue;
+
+            string value = ReadValue(setting, document);
+            _ = SettingsCatalog.Normalize(setting, value);
+            if (setting.Kind == SettingKind.Seed)
+                value = document.Get(setting.Section, setting.Key, setting.DefaultValue);
+            if (!files.TryGetValue(setting.FileName, out var target))
+                files.Add(setting.FileName, target = IniDocument.Parse(""));
+            target.Set(setting.Section, setting.Key, value);
+        }
+        return SerializePreset(files.ToDictionary(pair => pair.Key, pair => pair.Value.Render()));
+    }
+
+    private bool ShareSetting(SettingDefinition setting, bool includeSeed)
+    {
+        if (setting.Kind == SettingKind.Seed && !includeSeed) return false;
+        if (OpenWorld != null)
+            return SettingsCatalog.IsOpenWorldSetting(setting.FileName, setting.Section, setting.Key, Liberation);
+
+        if (setting.TrackerPreference || setting.Section == "OpenWorld" || setting.FileName == SettingsCatalog.AtbFile ||
+            setting is { Section: "Shuffle", Key: "Mode" or "Companions" }) return false;
+        return PresetGame switch
+        {
+            1 => setting.FileName != SettingsCatalog.S2File,
+            2 => setting.FileName != SettingsCatalog.S1File && setting.Id != S1ShopEquipmentOptions.SettingId,
+            _ => true
+        };
+    }
+
+    private string SerializePreset(Dictionary<string, string> files) =>
+        JsonSerializer.Serialize(new { schema = PresetSchema, game = PresetGame, configFiles = files },
+            new JsonSerializerOptions { WriteIndented = true });
+
+    // Keep the old settings-file format available for private use.
+    public string ExportConfiguration()
     {
         if (OpenWorld is null)
         {
@@ -268,7 +322,7 @@ public sealed class SettingsWorkspace
                     story.Set(setting.Section, setting.Key, story.Get(setting.Section, setting.Key, setting.DefaultValue));
                 standardFiles[file] = story.Render();
             }
-            return JsonSerializer.Serialize(new { schema = PresetSchema, configFiles = standardFiles }, new JsonSerializerOptions { WriteIndented = true });
+            return SerializePreset(standardFiles);
         }
         var files = new Dictionary<string, string>();
         foreach (var (name, document) in _documents)
@@ -277,20 +331,69 @@ public sealed class SettingsWorkspace
             foreach (var entry in document.Entries().Where(e => SettingsCatalog.IsOpenWorldSetting(name, e.Section, e.Key, Liberation)))
                 settings.Set(entry.Section, entry.Key, entry.Value);
             foreach (var definition in CampaignRules.Where(d => d.FileName == name))
-                settings.Set(definition.Section, definition.Key, ReadValue(definition, document));
+                settings.Set(definition.Section, definition.Key, definition.Kind == SettingKind.Seed
+                    ? document.Get(definition.Section, definition.Key, definition.DefaultValue)
+                    : ReadValue(definition, document));
             if (settings.Entries().Any()) files.Add(name, settings.Render());
         }
-        return JsonSerializer.Serialize(new { schema = PresetSchema, configFiles = files },
-            new JsonSerializerOptions { WriteIndented = true });
+        return SerializePreset(files);
     }
 
-    public void StagePreset(string json) => MergePreset(json, apply: true);
+    private static InvalidDataException InvalidPreset() =>
+        new("The launcher can’t read this settings file. Choose a JSON file made with Export current… in Shuffle or Save settings… in Seven Seals.");
+
+    private List<(string Name, IniDocument Source)> PresetFiles(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) throw InvalidPreset();
+        try
+        {
+            using var preset = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 5 });
+            var root = preset.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.String ||
+                !root.TryGetProperty("configFiles", out var files) || files.ValueKind != JsonValueKind.Object)
+                throw InvalidPreset();
+            if (schema.GetString() != PresetSchema)
+                throw new InvalidDataException("Choose a settings file saved for the selected campaign type.");
+            // Older v1 exports can contain both games and have no game number.
+            if (root.TryGetProperty("game", out var number) && number.ValueKind != JsonValueKind.Null)
+            {
+                if (number.ValueKind != JsonValueKind.Number || !number.TryGetInt32(out int game) || game is not (1 or 2))
+                    throw InvalidPreset();
+                if (PresetGame is int selected && game != selected)
+                    throw new InvalidDataException("Choose a settings file for the selected game.");
+            }
+
+            // Check every file before asking whether to use a seed, including files after it.
+            var result = new List<(string Name, IniDocument Source)>();
+            foreach (var file in files.EnumerateObject())
+            {
+                if (file.Value.ValueKind != JsonValueKind.String) throw InvalidPreset();
+                result.Add((file.Name, IniDocument.Parse(file.Value.GetString()!)));
+            }
+            return result;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
+        {
+            // JSON errors can include private file contents, including a seed.
+            throw InvalidPreset();
+        }
+    }
+
+    private bool SelectedSeed(SettingDefinition setting) =>
+        setting.Kind == SettingKind.Seed && (PresetGame is null || setting.Id == $"s{PresetGame}.seed");
+
+    public bool PresetContainsSeed(string json) => PresetFiles(json).Any(file =>
+        file.Source.Entries().Any(entry => SettingsCatalog.Find(file.Name, entry.Section, entry.Key,
+            StringComparison.OrdinalIgnoreCase) is { } setting && SelectedSeed(setting)));
+
+    public void StagePreset(string json, bool useSeed = false) => MergePreset(json, apply: true, useSeed);
 
     // Use the same migrations, mode restrictions and validation for the editor
     // as the preset picker. A preview never changes pending launcher settings.
     internal Func<string, string> PreviewPreset(string json)
     {
-        var merged = MergePreset(json, apply: false);
+        var merged = MergePreset(json, apply: false, useSeed: false);
         return id =>
         {
             var setting = SettingsCatalog.Find(id);
@@ -298,15 +401,13 @@ public sealed class SettingsWorkspace
         };
     }
 
-    private Dictionary<string, IniDocument> MergePreset(string json, bool apply)
+    private Dictionary<string, IniDocument> MergePreset(string json, bool apply, bool useSeed)
     {
-        using var preset = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 5 });
-        if (preset.RootElement.GetProperty("schema").GetString() != PresetSchema)
-            throw new InvalidDataException("Choose a settings preset for the selected campaign type.");
         var merged = new Dictionary<string, IniDocument>(_documents, StringComparer.OrdinalIgnoreCase);
         var included = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool hasSettings = false;
         bool importsWeapon = false;
-        foreach (var file in preset.RootElement.GetProperty("configFiles").EnumerateObject())
+        foreach (var file in PresetFiles(json))
         {
             if (OpenWorld is not null && !new[] { SettingsCatalog.S1File, SettingsCatalog.SharedFile, SettingsCatalog.FixFile }
                 .Contains(file.Name, StringComparer.OrdinalIgnoreCase))
@@ -316,21 +417,25 @@ public sealed class SettingsWorkspace
             if (!_documents.TryGetValue(file.Name, out var current) || !included.Add(file.Name))
                 throw new InvalidDataException("The preset contains an unknown or repeated config file.");
             var target = IniDocument.Parse(current.Render());
-            var source = IniDocument.Parse(file.Value.GetString() ?? "");
             var keys = new HashSet<(string, string)>();
-            foreach (var entry in source.Entries())
+            foreach (var entry in file.Source.Entries())
             {
                 if (SettingsCatalog.IsRetiredSetting(file.Name, entry.Section, entry.Key)) continue;
                 var known = SettingsCatalog.Find(file.Name, entry.Section, entry.Key, StringComparison.OrdinalIgnoreCase);
                 if (OpenWorld is not null && !SettingsCatalog.IsOpenWorldSetting(file.Name, entry.Section, entry.Key, Liberation))
-                    throw new InvalidDataException("This setting does not belong to an Open World preset: " + entry.Key);
+                    throw new InvalidDataException("Choose a settings file that contains only options for this Open World campaign.");
                 if (Campaign != null && known is { Section: "Shuffle", Key: "Mode" or "Companions" }) continue;
                 string section = known?.Section ?? entry.Section;
                 string key = known?.Key ?? entry.Key;
                 if (known?.Id == WeaponSetting) importsWeapon = true;
                 if (!keys.Add((section, key)))
-                    throw new InvalidDataException($"Duplicate preset setting [{entry.Section}] {entry.Key}.");
-                target.Set(section, key, entry.Value);
+                    throw new InvalidDataException("The file lists a setting twice. Save a new copy and try again.");
+                // A selected seed counts even when the player chooses to keep their current seed.
+                // Private copies may include extra plugin keys alongside recognized settings.
+                if (known != null && (Campaign == null || ShareSetting(known, includeSeed: true))) hasSettings = true;
+                if (known?.Kind == SettingKind.Seed && (!useSeed || !SelectedSeed(known))) continue;
+                try { target.Set(section, key, entry.Value); }
+                catch (ArgumentException) { throw InvalidPreset(); }
             }
             bool first = file.Name.Equals(SettingsCatalog.S1File, StringComparison.OrdinalIgnoreCase);
             if (!Liberation && (first || OpenWorld == null && file.Name.Equals(SettingsCatalog.S2File, StringComparison.OrdinalIgnoreCase)))
@@ -338,6 +443,8 @@ public sealed class SettingsWorkspace
             merged[file.Name] = target;
         }
 
+        if (!hasSettings)
+            throw new InvalidDataException("This file has no settings for this campaign. Choose a file saved for the selected game and mode.");
         if (Campaign is { World: null, Randomized: true } campaign &&
             included.Contains(campaign.Game == 1 ? SettingsCatalog.S1File : SettingsCatalog.S2File))
             campaign.PinMode(merged);

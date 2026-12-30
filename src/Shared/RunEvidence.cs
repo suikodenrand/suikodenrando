@@ -40,6 +40,23 @@ internal sealed class RunEvidence
         @"\b(NullReference|IndexOutOfRange|AccessViolation|ArgumentOutOfRange|InvalidOperation|KeyNotFound|MissingMethod|MissingField|ArgumentNull|NotSupported|FileNotFound|TypeLoad|OutOfMemory|InvalidCast|Format|IO|Overflow|DivideByZero|Argument|InvalidData|ObjectDisposed|Arithmetic|StackOverflow)Exception\b",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(40));
 
+    internal const string PendingShuffle = "Shuffle (rules unknown)";
+    internal const string PermanentDeathShuffle = "Shuffle with Permanent Death";
+
+    // The profile is available before the new or saved campaign rules are known.
+    internal void IdentifyCampaign(string mode, string seed)
+    {
+        Mode = mode == "Shuffle" ? PendingShuffle : mode;
+        Seed = seed;
+    }
+
+    internal void CaptureSettings(bool permanentLosses, string settings)
+    {
+        if (Mode == PendingShuffle)
+            Mode = permanentLosses ? PermanentDeathShuffle : "Shuffle";
+        Settings = settings;
+    }
+
     internal static void Add(List<string> log, string value)
     {
         if (log.Count > 0 && log[^1] == value) return;

@@ -55,6 +55,33 @@ internal static partial class Program
             string profile = Directory.CreateDirectory(Path.Combine(root, "ZipFixture")).FullName;
             string game = Directory.CreateDirectory(Path.Combine(root, "ArchiveUser")).FullName;
             string folder = Directory.CreateDirectory(Path.Combine(profile, RunEvidence.DirectoryName)).FullName;
+            foreach (int title in new[] { 1, 2 })
+            {
+                foreach (bool permanentLosses in new[] { false, true })
+                {
+                    var campaign = new RunEvidence { Game = title };
+                    campaign.IdentifyCampaign("Shuffle", seed);
+                    Check(BugReport.Mode(campaign) == "Shuffle (rules unknown)" && campaign.Seed == seed,
+                        "An incomplete admission guessed the campaign rules or lost the seed for filtering.");
+                    campaign.CaptureSettings(permanentLosses, "XP=2");
+                    string expectedMode = permanentLosses ? "Shuffle with Permanent Death" : "Shuffle";
+                    string archive = BugReport.Export(reports, new ReportRun(folder, campaign));
+                    var entries = Inspect(archive, true);
+                    Check(entries["Report.txt"].Contains(" | " + expectedMode + Environment.NewLine) &&
+                        Path.GetFileName(archive).Contains("-" + expectedMode.Replace(' ', '-') + "-"),
+                        $"Suikoden {title} report lost the {expectedMode} label.");
+                }
+            }
+            foreach (string mode in new[] { "Seven Seals", "Fixed roster", "FixedChosen", "FixedRandom" })
+            {
+                var campaign = new RunEvidence { Game = mode is "FixedChosen" or "FixedRandom" ? 2 : 1 };
+                campaign.IdentifyCampaign(mode, seed);
+                campaign.CaptureSettings(true, "XP=2");
+                Check(BugReport.Mode(campaign) == mode, $"Permanent losses changed the {mode} label.");
+            }
+            Check(BugReport.Mode(new RunEvidence { Mode = "Shuffle " + seed }) == "Unknown",
+                "Unrecognized campaign labels must stay out of reports and filenames.");
+
             var data = new RunEvidence
             {
                 Game = 2,

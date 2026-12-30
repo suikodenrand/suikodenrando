@@ -30,7 +30,7 @@ The loading animation keeps the game's random choice. In I, Tir and Gremio follo
 ### Movement
 
 * **I** uses three player layers each for walking and running. The private host passes detached banks only to those calls during InitPlayerSprite. Its first four rows preserve the donor's normal steps. P13–24 provide the four new diagonal directions. Runs use the 48 native timed dash slots. The NPC factory and shared player assets retain their own data. DeletePlayerSprite releases the private views.
-* **II** uses separate verified walk and dash views for the player. Ordinary walks keep their native sequence, including four-step donors. The walk bank adds four scripted patterns and four diagonal groups. Both banks have 19 rows. Illustrated diagonals run at eight ticks per step and runs use six five-tick steps per direction. This changes art timing only. Without the add-on the previous P1 movement fallback remains available. Leave **Disable diagonal movement** unchecked for eight-way input.
+* **II** uses separate verified walk and dash views for the player. Ordinary walks keep their native sequence, including four-step donors. The walk bank adds four scripted patterns and four diagonal groups. Both banks have 19 rows. Illustrated diagonals run at eight ticks per step and runs use six five-tick steps per direction. This changes art timing only. Without the add-on, a shuffled protagonist reuses walking poses when running. Leave **Disable diagonal movement** unchecked for eight-way input.
 
 ### Lead registration
 
@@ -56,11 +56,13 @@ The II counts include 67 placements for Riou in shared poses. Thirteen addresses
 
 [StoryLibrary](StoryLibrary.cs) reads a build-bound index. It lazily verifies and decompresses only the active role and actor combinations. The renderer takes one saved display assignment per story role. A self-roll leaves the role as drawn. A change of game or profile releases the old art. An unknown layout stays native. The special carry overlay is limited to the 67 identified patterns in 1561, 1562 and 1647. When Nanami changes, it composes both roles atomically even if Riou keeps his original look. With Nanami unchanged the existing lead animation owns the drawing. Other mixed scenes keep the lead and partners separate.
 
-Human and animal substitutions can differ in reach, scale, silhouette and expression. Complex contacts still need in-game review. Map backgrounds, scripted camera actions, fades, lighting and script-owned pauses are outside the local preview. The export does not establish every native branch. See Hero-Atlas/Story for the evidence, preserved aliases and held cases.
+Human and animal substitutions can differ in reach, scale, silhouette and expression. Complex contacts still need in-game review. Map backgrounds, scripted camera actions, fades, lighting and script-owned pauses are outside the local preview. The export only covers the scenes it contains.
+
+The [preparation script](prepare-story.cjs) and [renderer checks](Checks/Program.cs) are in this repository. The scene exports, alias comparisons and notes on poses that still need review are in the private Hero Atlas workspace under `Hero-Atlas/Story`. They aren't included in a source checkout or a player download.
 
 ## Rebuild for a private test
 
-Follow [BUILDING.md](../../BUILDING.md) for the project SDK, generated inputs, private game references and tracker. Use PowerShell 7, Node with the same local modules as the Hero Atlas rebuild, Python and the pinned .NET SDK. Use the completed Hero Atlas workspace with its source exports and verification reports. For the extra layers, HERO_PYTHON must point to the local Python interpreter with the atlas reader dependencies. The approved pickup media folder contains 10arrows.png and item_fanfare.wav.
+Follow [BUILDING.md](../../BUILDING.md) for the project SDK, generated inputs, private game references and tracker. Use PowerShell 7, Node with the same local modules as the Hero Atlas rebuild, Python and the pinned .NET SDK. The commands below require a completed private Hero Atlas workspace with its source exports and verification reports. For the extra layers, HERO_PYTHON must point to the local Python interpreter with the atlas reader dependencies. The approved pickup media folder contains 10arrows.png and item_fanfare.wav.
 
 From the source checkout, set $game to the game directory used for build references, $media to the pickup media folder and $destination to a new folder outside the installation and atlas.
 
@@ -71,7 +73,7 @@ pwsh -NoProfile -File eng/Check-Quality.ps1
 pwsh -NoProfile -File tools/ShuffleAnimations/Build-Preview.ps1 -GamePath $game -Atlas $atlas -ArrowMedia $media -OutputDirectory $destination
 ~~~
 
-[Build-Preview.ps1](Build-Preview.ps1) runs the private preparation, raster comparison, host and launcher builds, linked movement checks, staged profile tests, seed guide, archive allowlist, extraction and host metadata checks. It requires a new output directory, reads the reference installation and writes no files there. Check the return code and the final checks in the output folder before sharing a build for testing. The launcher retains its P1 series name. The add-on is identified by its own 0.4.0 assembly version and log entry.
+[Build-Preview.ps1](Build-Preview.ps1) runs the private preparation, raster comparison, host and launcher builds, linked movement checks, staged profile tests, seed guide, archive allowlist, extraction and host metadata checks. It requires a new output directory, reads the reference installation and writes no files there. Check the return code and the final checks in the output folder before sharing a build for testing. The Shuffle Animations assembly and its BepInEx log entry both show version 0.4.2.
 
 To regenerate only the local comparison, run the following from the checkout after a successful private build. It reads the finished payload and writes the local data folder next to the viewer. Keep the viewer, source atlas, tests and notes out of the overlay ZIP.
 

@@ -1,4 +1,6 @@
 using System;
+using SuikodenRandomizer.Core.Avatars;
+using SuikodenRandomizer.Core.Suikoden2;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 
@@ -11,7 +13,7 @@ namespace SuikodenRandomizer.AvatarPlugin
         internal const string DisplayName = "Stars of Destiny - Suikoden I";
         internal const string Version = "0.8.7";
         internal static ManualLogSource PluginLog { get; private set; } = null!;
-        internal static string ConfiguredSeed { get; private set; } = "agilen-080";
+        internal static string ConfiguredSeed { get; private set; } = AvatarShuffleProfile.DefaultSeed;
         internal static string ConfiguredMode { get; private set; } = "Shuffle";
         internal static string ConfiguredCompanions { get; private set; } = "";
         internal static string ConfiguredJoiningWeaponLevel { get; private set; } = "TirVariance";
@@ -33,7 +35,7 @@ namespace SuikodenRandomizer.AvatarPlugin
                 "Experimental native turn-based Talisman for the actual Gremio and Pahn avatars. ATB and other shuffled Unites are excluded.").Value);
             AvatarShuffledUnites.Configure(config.Bind("Battle", "ShuffledUnitesPreview", true,
                 "Experimental native turn-based support for all 32 S1 character-Unite recipes. Uses the actual displayed fighters; overrides Talisman-only mode. ATB is excluded.").Value);
-            ConfiguredSeed = config.Bind("Shuffle", "Seed", "agilen-080", "New Suikoden I campaigns; saved campaigns retain their profile.").Value;
+            ConfiguredSeed = config.Bind("Shuffle", "Seed", AvatarShuffleProfile.DefaultSeed, "New Suikoden I campaigns; saved campaigns retain their profile.").Value;
             ConfiguredMode = config.Bind("Shuffle", "Mode", "Shuffle", "Shuffle, FixedChosen or FixedRandom.").Value.Trim();
             ConfiguredCompanions = config.Bind("Shuffle", "Companions", "", "Five distinct combat companion IDs for FixedChosen.").Value;
             ConfiguredJoiningWeaponLevel = config.Bind("Shuffle", "JoiningWeaponLevel", "TirVariance",
@@ -78,7 +80,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
         public const string PluginGuid = "agilen.suikoden2.recruitment_randomizer";
         internal const string Version = "0.9.0";
         internal static ManualLogSource PluginLog { get; private set; } = null!;
-        internal static string Seed { get; private set; } = "agilen-080";
+        internal static string Seed { get; private set; } = Gsd2AvatarProfile.DefaultSeed;
         internal static string Mode { get; private set; } = "Shuffle";
         internal static string Companions { get; private set; } = "";
         internal static string JoiningWeaponLevel { get; private set; } = "RiouVariance";
@@ -99,7 +101,7 @@ namespace SuikodenRandomizer.Suikoden2Plugin
                     config.Bind("Treasure", "ShuffleChests", false, "Shuffle ordinary item chest rewards for new Suikoden II campaigns.").Value);
             Gsd2ShuffledUnites.Configure(config.Bind("Battle", "ShuffledUnitesPreview", true,
                 "Experimental native Suikoden II unites for the actual displayed fighters. Requires normal turn-based battles and the verified native resource/playback hooks.").Value);
-            Seed = config.Bind("Shuffle", "Seed", "agilen-080", "New Suikoden II campaigns; saved campaigns retain their profile.").Value;
+            Seed = config.Bind("Shuffle", "Seed", Gsd2AvatarProfile.DefaultSeed, "New Suikoden II campaigns; saved campaigns retain their profile.").Value;
             string mode = config.Bind("Shuffle", "Mode", "Shuffle", "Shuffle, FixedChosen or FixedRandom.").Value.Trim();
             Mode = MatchOption(mode, "Shuffle", "FixedChosen", "FixedRandom");
             Companions = config.Bind("Shuffle", "Companions", "", "Five distinct single-cell companions for FixedChosen.").Value;
@@ -123,6 +125,12 @@ namespace SuikodenRandomizer.Suikoden2Plugin
             StartPoint = MatchOption(start, "Opening", Gsd2CampStart.Point);
             if (StartPoint != "Opening" && StartPoint != Gsd2CampStart.Point) throw new InvalidOperationException("Unknown S2 start point.");
             NativeCheckpointCapture = config.Bind("Diagnostics", "NativeCheckpointCapture", false, "Opt-in native checkpoint research; disables S2 randomization.").Value;
+            if (NativeCheckpointCapture && AvatarPlugin.ProfileSaveDirectory.Active)
+            {
+                // Capture bypasses campaign load and save validation. Keep it available only outside launcher campaigns.
+                log.LogWarning("Ignoring NativeCheckpointCapture in a campaign profile.");
+                NativeCheckpointCapture = false;
+            }
             NativeCheckpointExportDirectory = config.Bind("Diagnostics", "NativeCheckpointExportDirectory", "", "Absolute output folder for native checkpoint research.").Value.Trim();
             if (NativeCheckpointCapture && (StartPoint != "Opening" || !System.IO.Path.IsPathFullyQualified(NativeCheckpointExportDirectory)))
                 throw new InvalidOperationException("Native checkpoint capture requires Opening and an absolute export folder.");
