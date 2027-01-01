@@ -241,7 +241,7 @@ internal static partial class Gsd2StoryEncounters
     // Unity's object copy can share managed children, so replace the entire list
     // and clone every modified move before publishing the encounter.
     private static void ScaleMoves(GSD2.MONSTER_DATA copy, GSD2.MONSTER_DATA actor, bool boss,
-        bool scaleSpecies, ToranEncounterPlan.EnemyBoost boost)
+        bool scalePower, bool customBoss, ToranEncounterPlan.EnemyBoost boost)
     {
         if (actor.attack_data is not { Count: 4 } moves) return;
         Il2CppReferenceArray<GSD2.MONSTER_ATTACK_DATA>? result = null;
@@ -249,8 +249,11 @@ internal static partial class Gsd2StoryEncounters
         {
             var move = moves[i];
             if (move is null || move.attack == 0 || move.attack_prob == 0) continue;
-            ushort power = scaleSpecies
-                ? ToranEncounterPlan.MovePower(move.attack, actor.level, copy.level, boss, move.attack_type, move.attack_zokusei)
+            // For Custom use the damage branch of CalcMonsterDamage. Type 2 includes
+            // physical specials such as Bone Dragon's bite. Keep the native action type.
+            byte curve = customBoss ? (byte)((move.attack_zokusei & 0x10) != 0 ? 1 : 2) : move.attack_type;
+            ushort power = scalePower
+                ? ToranEncounterPlan.MovePower(move.attack, actor.level, copy.level, boss, curve, move.attack_zokusei)
                 : move.attack;
             power = boost.Move(power, copy.level, move.attack_type, move.attack_zokusei,
                 move.kaisu != 0 || (move.attack_seishitsu & 0xe00) != 0);
@@ -332,6 +335,10 @@ internal static partial class Gsd2StoryEncounters
         int area = allow ? local.Members.Min(id => (int)state.Original.monster_data[id].level) : 0;
         bool regional = state.Run.Profile.Mode == "Shuffle" && ToranEncounterPlan.RegionalShuffle(state.Rules);
         bool scaleSpecies = changed && regional;
+        // Custom rolls its own stats, but S2 also stores power on each move.
+        // Even a scripted slot that skips stat rolls can receive a higher-level boss.
+        bool customBoss = changed && !regular && state.Run.Profile.Mode == "Shuffle" &&
+            state.Rules.StoryProfiles && state.Rules.Difficulty == SevenSealsDifficulty.Custom;
         var definitions = new Il2CppReferenceArray<GSD2.MONSTER_DATA>(assets.Count);
         var difficulty = state.Difficulty;
         bool qualified = regular || IsStoryBossFormation(bank.id, incoming, state.Rules.StoryProfiles);
@@ -379,7 +386,7 @@ internal static partial class Gsd2StoryEncounters
                 for (int stat = 0; stat < values.Length; stat++)
                     values[stat] = ToranEncounterPlan.StoryStat(values[stat], range, seedRoll[stat + 2]);
             }
-            bool scaledMoves = false;
+            bool scaledMoves = customBoss && slot >= 0 && actor.level is >= 1 and <= 99 && copy.level is >= 1 and <= 99;
             if (scaleSpecies && slot >= 0 && actor.para is { Count: 7 } nativeStats && actor.level is >= 1 and <= 99)
             {
                 var scaled = ToranEncounterPlan.SpeciesStats(state.Rules, state.Seed, actor.id,
@@ -396,7 +403,7 @@ internal static partial class Gsd2StoryEncounters
             var boost = regional && vary && regular && copy.level is >= 1 and <= 99
                 ? ToranEncounterPlan.EnemyBonuses(state.Rules, state.Seed, actor.id, false, second: true) : default;
             if (boost != default) copy.hp = boost.Apply(copy.hp, values, copy.level);
-            if (scaledMoves || boost != default) ScaleMoves(copy, actor, !regular, scaledMoves, boost);
+            if (scaledMoves || boost != default) ScaleMoves(copy, actor, !regular, scaledMoves, customBoss, boost);
             if (tier != ToranEncounterPlan.Tier.Ordinary)
             {
                 state.Tiers[i] = tier;

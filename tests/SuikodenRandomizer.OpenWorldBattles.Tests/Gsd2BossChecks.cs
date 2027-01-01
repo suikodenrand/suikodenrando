@@ -150,7 +150,7 @@ internal static partial class Program
             bool wolf = source == Wolf || target == Wolf;
             run.CampaignSeed = Enumerable.Range(0, 500).Select(i => "boss-scope-" + i)
                 .First(seed => Gsd2EncounterPlan.Boss(seed, source, wolf).Bank == target);
-            string[] failures = ["pass", "asset", "wrong-bank", "row", "code", "controller", "attack", "end",
+            string[] failures = ["pass", "custom", "custom-stats", "asset", "wrong-bank", "row", "code", "controller", "attack", "end",
                 "action", "short", "art", "timeout", "cancel", "replace", "field", "no-actor", "wrong-actor"];
             if (target != Wolf) failures = [.. failures, "pack", "missing", "slot", "order", "late", "invalid", "empty-pack"];
             if (!wolf) failures = [.. failures, "legacy-stats"];
@@ -161,6 +161,19 @@ internal static partial class Program
                     new(features | (legacyStats ? OpenWorldFeatures.BossStats : OpenWorldFeatures.None));
                 var original = sys.battle_data = BossFixture(source);
                 var donor = BossFixture(target);
+                bool custom = test is "custom" or "custom-stats";
+                if (custom)
+                {
+                    run.CampaignRules = Profile(SevenSealsDifficulty.Custom, wolf ? CampaignExtras.MoreBosses : CampaignExtras.None,
+                        features: features | (test == "custom-stats" ? OpenWorldFeatures.BossStats : OpenWorldFeatures.None)).Options;
+                    var moves = donor.monster_data[1].attack_data;
+                    moves[0].attack = 120;
+                    moves[0].attack_type = 1;
+                    moves[0].attack_zokusei = 0x10;
+                    moves[1].attack = 80;
+                    moves[1].attack_type = 2;
+                    moves[1].attack_zokusei = 0x20;
+                }
                 var sourceField = original.battle_field_data;
                 var donorField = donor.battle_field_data;
                 int donorEnd = donor.monster_party[0].data.battle_end_func_index;
@@ -217,7 +230,7 @@ internal static partial class Program
                     case "invalid": effects!.Released = true; break;
                 }
                 Check(Enter(chapter), "S2 boss stayed pending after a terminal result.");
-                if (test is not ("pass" or "replace" or "legacy-stats"))
+                if (!custom && test is not ("pass" or "replace" or "legacy-stats"))
                 {
                     Check(sys.battle_data == original && handle.Released && effects?.Released != false &&
                         Override(0) is null && Enter(chapter) && sys.battle_data == original,
@@ -236,6 +249,20 @@ internal static partial class Program
                 var actor = applied.monster_data[1];
                 var local = original.monster_data[1];
                 var incoming = donor.monster_data[1];
+                if (custom)
+                {
+                    var moves = actor.attack_data;
+                    Check(moves[0].attack == ToranEncounterPlan.MovePower(120, incoming.level, actor.level, true, 1, 0x10) &&
+                        moves[1].attack == ToranEncounterPlan.MovePower(80, incoming.level, actor.level, true, 2, 0x20) &&
+                        moves[2].attack == 0 && incoming.attack_data[0].attack == 120 && incoming.attack_data[1].attack == 80 &&
+                        actor.item_data == local.item_data && actor.mochi_kin == local.mochi_kin &&
+                        (test == "custom-stats" || actor.level == local.level && actor.hp == local.hp && actor.para.ToArray().SequenceEqual(local.para.ToArray())),
+                        $"S2 {test} lost boss move scaling, Custom stats or donor ownership on {source} -> {target}.");
+                    Gsd2StoryEncounterExit.Postfix(chapter);
+                    Check(sys.battle_data == original && actor.Destroyed && handle.Released && effects?.Released != false,
+                        "S2 Custom boss data outlived the battle.");
+                    continue;
+                }
                 var row = applied.monster_party[0];
                 var controller = (wolf ? original : donor).monster_party[0].data;
                 var rolls = Gsd2EncounterPlan.Stats(run.CampaignSeed, local.id);
@@ -308,6 +335,17 @@ internal static partial class Program
             var handle = (AsyncOperationHandle<BATTLE_DATA>)Addressables.Handles["gsd2-classic-battle-battle-boss_dor"];
             var effects = (AsyncOperationHandle<OPD_RES2>)Addressables.Handles["gsd2-classic-boss_res-dor"];
             var donor = BossFixture(Dor);
+            var nativeMoves = donor.monster_data[1].attack_data;
+            ushort[] powers = [600, 220, 350, 0];
+            ushort[] flags = [16, 33, 161];
+            for (int i = 0; i < flags.Length; i++)
+            {
+                nativeMoves[i].attack = powers[i];
+                nativeMoves[i].attack_type = 2;
+                nativeMoves[i].attack_zokusei = flags[i];
+            }
+            nativeMoves[2].kaisu = 2;
+            nativeMoves[2].tech = 107;
             var art = new OPD_RES2 { name = "dor" };
             foreach (string name in BossSlots(Dor)) art.opd_tbl.Add(new() { name = name });
             Complete(handle, donor);
@@ -315,6 +353,14 @@ internal static partial class Program
             Check(Enter(chapter) && sys.battle_data!.id == Dor && sys.battle_data.battle_field_data.hd_field_id == "hd_" + Ryo &&
                 sys.battle_data.monster_party[0].data.battle_end_func_index == 1486 && Override(0) == art.opd_tbl[0],
                 $"Seed 19 lost Bone Dragon, the Sindar scene or the story end with {extras}.");
+            var dragon = sys.battle_data!.monster_data[1];
+            Check(dragon.level == 25 && dragon.hp == 2500 &&
+                dragon.attack_data.ToArray().Select(m => m.attack).SequenceEqual(new ushort[] { 90, 50, 50, 0 }) &&
+                dragon.attack_data[0] is { attack_type: 2, attack_zokusei: 16, attack_disp_func_index: 1265 } &&
+                nativeMoves.ToArray().Select(m => m.attack).SequenceEqual(powers) &&
+                dragon.attack_data[2] is { attack_func_index: 1267, tech: 107, kaisu: 2, attack_zokusei: 161, attack_prob: 30 } &&
+                Enter(chapter, state: 1) && sys.battle_data.monster_data[1] == dragon && dragon.attack_data[2].attack == 50,
+                "Seed 19 must scale Bone Dragon's moves exactly once without changing the native asset or script.");
             Gsd2StoryEncounterExit.Postfix(chapter);
             Check(sys.battle_data == original && handle.Released && effects.Released && Override(0) is null,
                 "Seed 19 did not restore the Sindar encounter.");
@@ -330,6 +376,6 @@ internal static partial class Program
             "S2 requested a boss pack with expanded bosses off.");
         Gsd2StoryEncounters.Release();
         Gsd2Runtime.Current = null;
-        Console.WriteLine("Passed 20 legacy and four Golden Wolf directed S2 exchanges, seed 19 in both pools, HD fields, donor art, story end, drops, rollback and cleanup.");
+        Console.WriteLine("Passed 20 legacy and four Golden Wolf directed S2 exchanges, Custom boss moves with and without stat rolls, seed 19 in both pools, HD fields, donor art, story end, drops, rollback and cleanup.");
     }
 }
