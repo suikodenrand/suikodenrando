@@ -15,4 +15,4 @@ Back up your saves and matching campaign profiles together, then close the game,
 - **Mod-Only** users can follow the included **MANUAL UPGRADE.txt**. Keep the existing BepInEx installation.
 - The **standalone launcher** requires matching 1.1.1 plugins. Updating just the launcher leaves the old battle code in place.
 
-Both full downloads include Shuffle Animations 0.4.2. See the [1.1.0 notes](release-1.1.0.md) for the features introduced in that release.
+Both full downloads include Shuffle Animations 0.4.2. See the [1.1.0 notes](https://github.com/suikodenrand/suikodenrando/releases/tag/v1.1.0) for the features introduced in that release.
