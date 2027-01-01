@@ -430,6 +430,15 @@ internal static partial class Gsd2StoryEncounters
                 replacement.battle_field_data = state.Original.battle_field_data;
                 replacement.is_battle_field_data = state.Original.is_battle_field_data;
             }
+            else
+            {
+                // BattleLoader has already requested the story's HD scene. BattleChapter.Start
+                // waits on this ID and GroundPreInit activates it. Keep the incoming boss's
+                // field callbacks and classic assets on a private copy for this battle only.
+                var field = state.Copy(bank.battle_field_data);
+                field.hd_field_id = state.Original.battle_field_data.hd_field_id;
+                replacement.battle_field_data = field;
+            }
         }
         state.Applied = replacement;
         state.System.battle_data = replacement;

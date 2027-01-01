@@ -136,7 +136,8 @@ internal static class Gsd2EncounterChecks
         bossHandle.IsDone = true;
         bossHandle.Status = AsyncOperationStatus.Succeeded;
         Require(Gsd2StoryEncounters.Ready(chapter) && Gsd2StoryEncounters.SupplyRow() is null &&
-            OldSrcBase.Rolls == rolls && sys.yobi[0] == 1 && sys.battle_data!.battle_field_data == loaded.battle_field_data &&
+            OldSrcBase.Rolls == rolls && sys.yobi[0] == 1 && sys.battle_data!.battle_field_data.id == loaded.battle_field_data.id &&
+            sys.battle_data.battle_field_data.hd_field_id == bank.battle_field_data.hd_field_id &&
             sys.battle_data.monster_data[1].hp == a.hp, "Boss lost its field, source difficulty or explicit story row.");
         Gsd2StoryEncounters.Release(chapter);
         Require(art.Released && bossHandle.Released, "S2 released only one of its boss assets.");
@@ -146,6 +147,7 @@ internal static class Gsd2EncounterChecks
         var timed = (AsyncOperationHandle<BATTLE_DATA>)Addressables.Handles["gsd2-classic-battle-battle-" + loaded.id];
         UnityEngine.Time.realtimeSinceStartupAsDouble += 11;
         Require(Gsd2StoryEncounters.Ready(chapter) && sys.battle_data!.id == bank.id &&
+            sys.battle_data.battle_field_data == bank.battle_field_data &&
             sys.battle_data.monster_data[1].hp == ToranEncounterPlan.Stat(a.hp, Gsd2EncounterPlan.Stats(seed, a.id)[0]),
             "Timeout lost the original boss or the independent stat setting.");
         Gsd2StoryEncounters.Release(chapter);

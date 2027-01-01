@@ -230,13 +230,18 @@ public sealed class ChapterManager
     public static ChapterManager GR1Instance = new();
     public BattleChapter activeChapter = new();
 }
+public sealed class BATTLE_FIELD_DATA : UnityEngine.Object
+{
+    public string id = "", hd_field_id = "";
+    public uint battle_field_type;
+}
 public sealed class BATTLE_DATA : UnityEngine.Object
 {
     public VIL_BATTLE_SO battle_ground = new();
     public string id = "";
     public uint monster_party_num;
     public bool is_battle_field_data;
-    public UnityEngine.Object battle_field_data = new();
+    public BATTLE_FIELD_DATA battle_field_data = new();
     public Il2CppReferenceArray<MONSTER_PARTY_DATA> monster_party = new(0);
     public Il2CppReferenceArray<MONSTER_DATA> monster_data = new(0);
 }

@@ -104,7 +104,8 @@ internal static partial class Program
             id = id,
             monster_party_num = 1,
             is_battle_field_data = true,
-            battle_field_data = new() { name = id },
+            // Distinct synthetic scene keys and field markers catch bank/scene mixups.
+            battle_field_data = new() { name = id, id = id, hd_field_id = "hd_" + id, battle_field_type = (uint)start },
             monster_party = new[] { party },
             monster_data = new[] { null!, actor }
         };
@@ -112,9 +113,9 @@ internal static partial class Program
 
     private static void CheckSecondBossAssets()
     {
-        static bool Enter(BattleChapter chapter)
+        static bool Enter(BattleChapter chapter, int state = 0)
         {
-            var start = new BattleChapter._Start_d__12 { __4__this = chapter, __2__current = new() };
+            var start = new BattleChapter._Start_d__12 { __4__this = chapter, __1__state = state, __2__current = new() };
             bool wait = false;
             bool native = Gsd2StoryEncounterStart.Prefix(start, ref wait);
             Check(native != wait && (native || start.__2__current is null), "S2 boss did not yield its pending load.");
@@ -160,6 +161,8 @@ internal static partial class Program
                     new(features | (legacyStats ? OpenWorldFeatures.BossStats : OpenWorldFeatures.None));
                 var original = sys.battle_data = BossFixture(source);
                 var donor = BossFixture(target);
+                var sourceField = original.battle_field_data;
+                var donorField = donor.battle_field_data;
                 int donorEnd = donor.monster_party[0].data.battle_end_func_index;
                 int storyEnd = original.monster_party[0].data.battle_end_func_index;
                 if (legacyStats)
@@ -223,6 +226,13 @@ internal static partial class Program
                     continue;
                 }
                 var applied = sys.battle_data!;
+                var field = applied.battle_field_data;
+                Check(applied.is_battle_field_data && !field.Destroyed && field.hd_field_id == "hd_" + source &&
+                    (wolf ? field == sourceField : field != sourceField && field != donorField &&
+                        field.id == target && field.name == target && field.battle_field_type == donorField.battle_field_type) &&
+                    original.battle_field_data == sourceField && sourceField.hd_field_id == "hd_" + source &&
+                    donor.battle_field_data == donorField && donorField.hd_field_id == "hd_" + target,
+                    $"S2 lost the preloaded HD field or changed shared field data on {source} -> {target}.");
                 var actor = applied.monster_data[1];
                 var local = original.monster_data[1];
                 var incoming = donor.monster_data[1];
@@ -245,7 +255,7 @@ internal static partial class Program
                     actor.tokitama_prob == incoming.tokitama_prob && row.item_no == original.monster_party[0].item_no &&
                     actor.para[0] == (wolf ? ToranEncounterPlan.MovePower(incoming.para[0], incoming.level, local.level, true, 1, 0x10) : legacyStats ? ToranEncounterPlan.Stat(local.para[0], rolls[1]) : local.para[0]) &&
                     (wolf || actor.hp == (legacyStats ? ToranEncounterPlan.Stat(local.hp, rolls[0]) : local.hp)) &&
-                    applied.battle_field_data == (wolf ? original : donor).battle_field_data && applied.monster_data[0] is null &&
+                    applied.monster_data[0] is null &&
                     actor.level == local.level && actor.mochi_kin == local.mochi_kin &&
                     actor.item_data == local.item_data && actor.item_prob == local.item_prob &&
                     Gsd2StoryEncounters.RewardKey(1, actor) == (wolf ? local.id : actor.id) && Gsd2StoryEncounters.RewardKey(0, actor) == actor.id,
@@ -262,7 +272,7 @@ internal static partial class Program
                 Gsd2CampaignVictoryRewards.Finalizer(drops);
                 Check(actor.item_data == local.item_data && actor.item_prob == local.item_prob, "S2 reward arrays leaked.");
                 Gsd2StoryEncounterExit.Postfix(new());
-                Check(!handle.Released && effects?.Released != true && Override(-1) is null && Override(names.Length) is null,
+                Check(!handle.Released && effects?.Released != true && !field.Destroyed && Override(-1) is null && Override(names.Length) is null,
                     "S2 closed the wrong boss or replaced an unknown effect.");
                 for (int i = 0; i < names.Length; i++)
                     Check(Override(i) == art.opd_tbl[i], "Wrong S2 boss animation slot.");
@@ -274,9 +284,44 @@ internal static partial class Program
                 if (test == "replace") Check(Override(0) is null, "S2 touched a replacement bank.");
                 Gsd2StoryEncounterExit.Postfix(chapter);
                 Check(sys.battle_data == expected && handle.Released && effects?.Released != false &&
+                    field.Destroyed == !wolf && !sourceField.Destroyed && !donorField.Destroyed &&
                     actor.Destroyed && applied.Destroyed && row.Destroyed && !local.Destroyed && !incoming.Destroyed &&
                     !art.Destroyed && Override(0) is null, "S2 boss copies, handles or effects outlived their scene.");
             }
+        }
+        run.CampaignSeed = "19";
+        foreach (var extras in new[] { CampaignExtras.None, CampaignExtras.MoreBosses })
+        {
+            var original = sys.battle_data = BossFixture(Ryo);
+            var chapter = new BattleChapter();
+            Addressables.Handles.Clear();
+            run.CampaignRules = Profile(SevenSealsDifficulty.Custom, extras,
+                features: OpenWorldFeatures.Bosses | OpenWorldFeatures.BossStats).Options;
+            Check(run.CampaignRules.MoreBosses == (extras == CampaignExtras.MoreBosses) &&
+                Enter(chapter, state: 1) && sys.battle_data == original && Addressables.Handles.Count == 0,
+                $"Seed 19 changed boss pool or intercepted a resumed coroutine with {extras}.");
+            run.IsAdmitted = false;
+            Check(Enter(chapter) && sys.battle_data == original && Addressables.Handles.Count == 0,
+                "Unadmitted Sindar battle requested a donor.");
+            run.IsAdmitted = true;
+            Check(!Enter(chapter) && sys.battle_data == original, "Seed 19 skipped the Sindar boss load.");
+            var handle = (AsyncOperationHandle<BATTLE_DATA>)Addressables.Handles["gsd2-classic-battle-battle-boss_dor"];
+            var effects = (AsyncOperationHandle<OPD_RES2>)Addressables.Handles["gsd2-classic-boss_res-dor"];
+            var donor = BossFixture(Dor);
+            var art = new OPD_RES2 { name = "dor" };
+            foreach (string name in BossSlots(Dor)) art.opd_tbl.Add(new() { name = name });
+            Complete(handle, donor);
+            Complete(effects, art);
+            Check(Enter(chapter) && sys.battle_data!.id == Dor && sys.battle_data.battle_field_data.hd_field_id == "hd_" + Ryo &&
+                sys.battle_data.monster_party[0].data.battle_end_func_index == 1486 && Override(0) == art.opd_tbl[0],
+                $"Seed 19 lost Bone Dragon, the Sindar scene or the story end with {extras}.");
+            Gsd2StoryEncounterExit.Postfix(chapter);
+            Check(sys.battle_data == original && handle.Released && effects.Released && Override(0) is null,
+                "Seed 19 did not restore the Sindar encounter.");
+            run.CampaignRules = Profile(SevenSealsDifficulty.Custom, extras).Options;
+            int before = Addressables.Count;
+            Check(Enter(chapter) && sys.battle_data == original && Addressables.Count == before,
+                "Sindar battle requested a donor with boss shuffle off.");
         }
         run.CampaignRules = Profile(SevenSealsDifficulty.Custom, features: OpenWorldFeatures.Bosses).Options;
         var native = sys.battle_data = BossFixture(Wolf);
@@ -285,6 +330,6 @@ internal static partial class Program
             "S2 requested a boss pack with expanded bosses off.");
         Gsd2StoryEncounters.Release();
         Gsd2Runtime.Current = null;
-        Console.WriteLine("Passed 20 legacy and four Golden Wolf directed S2 exchanges, donor art, story end, drops, rollback and cleanup.");
+        Console.WriteLine("Passed 20 legacy and four Golden Wolf directed S2 exchanges, seed 19 in both pools, HD fields, donor art, story end, drops, rollback and cleanup.");
     }
 }
