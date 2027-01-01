@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed a freeze after the dialogue before a shuffled boss fight in Suikoden II, including at the Sindar Ruins.
+- On Custom difficulty, shuffled bosses in Suikoden II now use attack power scaled to their level. Physical and magical attacks use separate scaling.
+- [Upgrade instructions](docs/release-1.1.1.md) for existing campaigns.
+
 ## 1.1.0
 
 - Choose a Shuffle preset or save your own. Apply a preset and seed to a separate copy of an existing save with **Save bindings**.

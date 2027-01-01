@@ -1,8 +1,8 @@
-STARS OF DESTINY 1.1.0 - TROUBLESHOOTING
+STARS OF DESTINY 1.1.1 - TROUBLESHOOTING
 
 COPY ERROR UNDER SRR-BACKUPS IN SETUP 1.0.2
 If the old installer stopped on a long path under Licenses, close the game,
-launcher and editors. Run Setup 1.1.0 in the same game folder. Choose
+launcher and editors. Run Setup 1.1.1 in the same game folder. Choose
 Repair if offered. Keep your backups and existing campaign profiles.
 
 SETUP CANNOT FIND THE GAME
@@ -49,7 +49,7 @@ Click back into the game and press F6. The panel starts hidden. Press F6
 again to cycle through Full, Compact and Hidden. With the game closed,
 choose Dialogue & UI > Initial F6 panel to change the starting view.
 
-If nothing happens, look for Stars of Destiny 1.1.0 and any errors in
+If nothing happens, look for Stars of Destiny 1.1.1 and any errors in
 BepInEx/LogOutput.log. Check that the randomizer is enabled in the launcher.
 Look for winhttp.dll, doorstop_config.ini and BepInEx next to the game EXE.
 

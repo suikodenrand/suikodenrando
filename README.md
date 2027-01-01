@@ -3,7 +3,7 @@ Disclaimer: to those that it matters. This was vibecoded by me with AI. I came u
 
 Stars of Destiny randomizes the Windows Steam edition of **Suikoden I & II HD Remaster**. Shuffle the characters in either game or explore Suikoden I in **Seven Seals**. Each campaign keeps its seed, settings and save bindings.
 
-[Windows downloads](https://github.com/suikodenrand/suikodenrando/releases/latest) · [1.1.0 changes and known issues](docs/release-1.1.0.md) · [Player wiki](https://suikodenrand.github.io/wiki/wiki-home.html) · [Changelog](CHANGELOG.md)
+[Windows downloads](https://github.com/suikodenrand/suikodenrando/releases/latest) · [1.1.1 changes and known issues](docs/release-1.1.1.md) · [Player wiki](https://suikodenrand.github.io/wiki/wiki-home.html) · [Changelog](CHANGELOG.md)
 
 ## Choose one installation path
 

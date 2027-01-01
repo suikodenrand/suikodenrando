@@ -1,4 +1,4 @@
-STARS OF DESTINY 1.1.0 - MOD-ONLY MANUAL UPGRADE
+STARS OF DESTINY 1.1.1 - MOD-ONLY MANUAL UPGRADE
 
 If you installed with Setup, run the new Setup and choose Repair. If you
 installed separate plugins through Nexus, update those through Nexus and use

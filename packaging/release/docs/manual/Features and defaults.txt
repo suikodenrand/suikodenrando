@@ -1,9 +1,9 @@
-STARS OF DESTINY 1.1.0 - MOD-ONLY PACKAGE FEATURES AND DEFAULTS
+STARS OF DESTINY 1.1.1 - MOD-ONLY PACKAGE FEATURES AND DEFAULTS
 
 COMPONENTS
-Combined randomizer       1.1.0
+Combined randomizer       1.1.1
 Shuffle Animations        0.4.2, on by default in new Shuffle profiles
-Windows launcher          1.1.0, self-contained Windows x64
+Windows launcher          1.1.1, self-contained Windows x64
 Suikoden Fix              upstream release 1.5.2b (plugin reports 1.5.2)
 BepInEx                   Install separately, 6.0.0-be.697, Unity IL2CPP x64
 Loader .NET runtime      Included in the separate BepInEx download

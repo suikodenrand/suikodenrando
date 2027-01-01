@@ -3,7 +3,7 @@ Local animation checks for Suikoden I and II HD Remaster
 
 Start here
 ----------
-This is an overlay for a working 1.1.0 test copy with its loader
+This is an overlay for a working 1.1.1 test copy with its loader
 already in place. Keep the public installation separate. Close the
 game and launcher before copying files. Use a clean test folder. A portable
 OpenWorld.profile beside an OpenWorldRuntime folder in the launcher
@@ -18,7 +18,7 @@ backups outside BepInEx, including any renamed Flik preview.
    of the test game, alongside Suikoden I and II HD Remaster.exe.
    Merge folders, replacing the matching files. Keep the other game files.
    Do not place copies inside individual campaign folders.
-3. Open that launcher. Check that its title shows 1.1.0.
+3. Open that launcher. Check that its title shows 1.1.1.
    Select the game, then Shuffle. In Plugins, enable ShuffleAnimations.
    The included launcher leaves the older FlikRunPreview out of the
    active Shuffle profile whenever ShuffleAnimations is enabled. Uncheck
@@ -135,7 +135,7 @@ and overlap. In-game playback is the remaining test.
 Rollback
 --------
 For a quick comparison turn BOTH preview plugins off in Plugins and
-relaunch through 1.1.0. To undo the overlay, close both apps, restore the
+relaunch through 1.1.1. To undo the overlay, close both apps, restore the
 backed-up launcher and four runtime DLLs together, and remove only the
 new ShuffleAnimations.dll or restore your prior copy. Leave profiles,
 configuration and saves in place. This test build is for local use only.

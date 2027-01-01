@@ -1,8 +1,8 @@
 # Shuffle Animations 0.4.2
 
-Windows Setup and the Mod-Only ZIP for Stars of Destiny 1.1.0 include this component. The matching launcher enables it by default for new Shuffle profiles. Use **Plugins → Shuffle Animations** to change the setting for the selected game. It uses Hero Atlas for protagonists and story performances in Shuffle.
+Windows Setup and the Mod-Only ZIP for Stars of Destiny 1.1.1 include this component. The matching launcher enables it by default for new Shuffle profiles. Use **Plugins → Shuffle Animations** to change the setting for the selected game. It uses Hero Atlas for protagonists and story performances in Shuffle.
 
-Release builds embed only the reviewed resources in the DLL. Follow [BUILDING.md](../../BUILDING.md#bundled-shuffle-animations) for the 1.1.0 packages. Keep source artwork, game exports, generated sheets and test archives outside the distribution. The [preview instructions](TESTING.txt) cover development builds.
+Release builds embed only the reviewed resources in the DLL. Follow [BUILDING.md](../../BUILDING.md#bundled-shuffle-animations) for the 1.1.1 packages. Keep source artwork, game exports, generated sheets and test archives outside the distribution. The [preview instructions](TESTING.txt) cover development builds.
 
 ## Which animation plays
 

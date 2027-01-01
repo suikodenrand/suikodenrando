@@ -31,7 +31,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $callerLocation = $ExecutionContext.SessionState.Path
 $game = $callerLocation.GetUnresolvedProviderPathFromPSPath($GamePath)
 if (-not $OutputDirectory) {
-    $buildFolder = 'artifacts/1.1.0'
+    $buildFolder = 'artifacts/1.1.1'
     $OutputDirectory = Join-Path $repo $buildFolder
 }
 $output = $callerLocation.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -117,7 +117,7 @@ try {
     if ((& $Dotnet --version).Trim() -ne '10.0.403') { throw 'Use the .NET SDK version pinned in global.json: 10.0.403.' }
     $common = @('-c', 'Release', '--disable-build-servers', '-m:1', '-p:BuildInParallel=false', '-p:RestoreDisableParallel=true', '-p:NuGetAudit=false')
     Invoke-Dotnet (@('build', 'src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj',
-        '-p:Version=1.1.0', "-p:GamePath=$game") + $media + $common)
+        '-p:Version=1.1.1', "-p:GamePath=$game") + $media + $common)
     foreach ($name in @('SuikodenRandomizer.dll', 'SuikodenRandomizer.Core.dll', 'SuikodenRandomizer.Suikoden2.Core.dll', 'SuikodenRandomizer.Shared.dll')) {
         Copy-Item -LiteralPath (Join-Path $repo "$runtimeBin/$name") -Destination (Join-Path $runtime $name)
     }
@@ -152,7 +152,7 @@ try {
         & $Python @arguments
         if ($LASTEXITCODE -ne 0) { throw "Release packaging failed with exit code $LASTEXITCODE." }
     }
-    $report = [ordered]@{version='1.1.0'; packageMode=$PackageMode; runtime=$runtime;
+    $report = [ordered]@{version='1.1.1'; packageMode=$PackageMode; runtime=$runtime;
         launcher=$launcher; sourceCommit=$SourceCommit; gameModified=$false; published=$false}
     if ($ShuffleAnimationArt) {
         $report['shuffleAnimations'] = '0.4.2'
@@ -163,5 +163,5 @@ try {
         $report.supportedGame = $expectedGame
     }
     [IO.File]::WriteAllText((Join-Path $output 'release-build.json'), ($report | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
-    Write-Output "Built Stars of Destiny 1.1.0 in $output"
+    Write-Output "Built Stars of Destiny 1.1.1 in $output"
 } finally { Pop-Location }

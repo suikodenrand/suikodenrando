@@ -1,6 +1,11 @@
-STARS OF DESTINY 1.1.0 - MOD-ONLY MANUAL WINDOWS PACKAGE
+STARS OF DESTINY 1.1.1 - MOD-ONLY MANUAL WINDOWS PACKAGE
 Suikoden I & II HD Remaster | Steam | Windows x64
-Launcher 1.1.0
+Launcher 1.1.1
+
+SUIKODEN II HOTFIX
+If a shuffled boss fight froze, load your existing save and enter the
+battle again. Your seed and party stay the same. Custom difficulty now
+scales shuffled boss attacks to the boss's level.
 
 BEFORE YOU CHANGE ANY FILES
 Close the game and editors. For an existing randomized campaign, select

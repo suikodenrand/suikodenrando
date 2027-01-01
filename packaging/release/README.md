@@ -1,6 +1,6 @@
 # Release packaging
 
-Stars of Destiny 1.1.0 bundles the combined runtime, matching single-file launcher and Shuffle Animations 0.4.2. Setup includes Repair and Uninstall. The Mod-Only ZIP requires BepInEx separately. Build with the approved pickup media and prepared animation atlas as documented in BUILDING.md.
+Stars of Destiny 1.1.1 bundles the combined runtime, matching single-file launcher and Shuffle Animations 0.4.2. Setup includes Repair and Uninstall. The Mod-Only ZIP requires BepInEx separately. Build with the approved pickup media and prepared animation atlas as documented in BUILDING.md.
 
 `build.py` assembles packages from already-built project binaries. It never
 installs into or launches the game. Start with the repository's
@@ -39,11 +39,11 @@ NSIS 3.11 is additionally required to compile the full setup.
 
 ```powershell
 python packaging/release/build.py --mode setup `
-  --runtime-dir artifacts/1.1.0/runtime `
-  --launcher-dir artifacts/1.1.0/launcher `
+  --runtime-dir artifacts/1.1.1/runtime `
+  --launcher-dir artifacts/1.1.1/launcher `
   --dependencies artifacts/dependencies `
   --download-dependencies `
-  --output artifacts/1.1.0/packages `
+  --output artifacts/1.1.1/packages `
   --makensis C:/Tools/NSIS/makensis.exe
 ```
 
@@ -121,7 +121,7 @@ retain Donor behavior without an inventory retrofit. Weapon-level policies
 remain separate, and optional ATB stays disabled. Run the static metadata
 checks with `python -m unittest discover -s packaging/release/tests -v`.
 
-- `Stars-of-Destiny-1.1.0-Mod-Only-Windows.zip` is an ordinary Deflate ZIP
+- `Stars-of-Destiny-1.1.1-Mod-Only-Windows.zip` is an ordinary Deflate ZIP
   with game-folder-relative paths. It has no setup executable or product
   install/restore scripts.
 - Full setup includes BepInEx and uses recoverable transactions for install and

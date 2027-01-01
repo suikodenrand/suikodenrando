@@ -40,7 +40,7 @@ body:
     attributes:
       label: Stars of Destiny version
       description: Look for the version number in the launcher title bar. Enter Unknown if you can't open the launcher.
-      placeholder: "1.1.0"
+      placeholder: "1.1.1"
     validations:
       required: true
 

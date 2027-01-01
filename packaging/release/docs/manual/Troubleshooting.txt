@@ -1,4 +1,4 @@
-STARS OF DESTINY 1.1.0 - MOD-ONLY PACKAGE TROUBLESHOOTING
+STARS OF DESTINY 1.1.1 - MOD-ONLY PACKAGE TROUBLESHOOTING
 
 WHERE DO THE FILES GO?
 In Steam, right-click the game and choose Manage > Browse local files. Look
@@ -52,7 +52,7 @@ Click back into the game and press F6. The panel starts hidden. Press F6
 again to cycle through Full, Compact and Hidden. With the game closed,
 choose Dialogue & UI > Initial F6 panel to change the starting view.
 
-If nothing happens, look for Stars of Destiny 1.1.0 and any errors in
+If nothing happens, look for Stars of Destiny 1.1.1 and any errors in
 BepInEx/LogOutput.log. Check that the randomizer is enabled in the launcher.
 Look for winhttp.dll, doorstop_config.ini and BepInEx next to the game EXE.
 If BepInEx/core or winhttp.dll is missing, check the separate BepInEx

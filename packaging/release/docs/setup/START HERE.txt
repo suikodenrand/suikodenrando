@@ -1,6 +1,11 @@
-STARS OF DESTINY 1.1.0 - FULL WINDOWS RELEASE
+STARS OF DESTINY 1.1.1 - FULL WINDOWS RELEASE
 Suikoden I & II HD Remaster | Steam | Windows x64
-Launcher 1.1.0
+Launcher 1.1.1
+
+SUIKODEN II HOTFIX
+If a shuffled boss fight froze, load your existing save and enter the
+battle again. Your seed and party stay the same. Custom difficulty now
+scales shuffled boss attacks to the boss's level.
 
 BEFORE YOU CHANGE ANY FILES
 Close the game and editors. For an existing randomized campaign, select
@@ -15,7 +20,7 @@ don't need to install .NET separately.
 
 1. In Steam, right-click the game and choose Manage > Browse local files.
    Look for Suikoden I and II HD Remaster.exe and GameAssembly.dll.
-2. Run Stars of Destiny 1.1.0 Setup and select that folder. If you're
+2. Run Stars of Destiny 1.1.1 Setup and select that folder. If you're
    updating an existing Setup installation, choose Repair. Setup keeps your
    profiles and settings.
 3. Keep the backup path Setup shows you. Open Stars of Destiny from the

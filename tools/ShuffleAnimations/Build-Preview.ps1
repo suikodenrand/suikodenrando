@@ -46,7 +46,7 @@ try {
     Invoke-PreviewCheck story-qa node @("$PSScriptRoot/Checks/verify-story.cjs",$hero,$art)
     Invoke-PreviewCheck holds node @("$PSScriptRoot/Checks/compare-holds.cjs",$hero,$art)
     Invoke-PreviewCheck runtime dotnet (@('build','src/SuikodenRandomizer.Unified/SuikodenRandomizer.Unified.csproj') + $private +
-        @("-p:GamePath=$game","-p:PublicArrowMediaDirectory=$media",'-p:Version=1.1.0'))
+        @("-p:GamePath=$game","-p:PublicArrowMediaDirectory=$media",'-p:Version=1.1.1'))
     foreach ($name in 'SuikodenRandomizer','SuikodenRandomizer.Core','SuikodenRandomizer.Shared','SuikodenRandomizer.Suikoden2.Core') {
         Copy-Item -LiteralPath "src/SuikodenRandomizer.Unified/bin/Release/public-arrow-pickup/$name.dll" -Destination $runtime
     }

@@ -74,8 +74,8 @@ class DistributionRevisionChecks(unittest.TestCase):
         revised = SimpleNamespace(package_revision='r2')
         for suffix in ('Setup.exe', 'Mod-Only-Windows.zip'):
             with self.subTest(suffix=suffix):
-                self.assertEqual('Stars-of-Destiny-1.1.0-' + suffix, release.artifact_name(base, suffix))
-                self.assertEqual('Stars-of-Destiny-1.1.0-r2-' + suffix, release.artifact_name(revised, suffix))
+                self.assertEqual('Stars-of-Destiny-1.1.1-' + suffix, release.artifact_name(base, suffix))
+                self.assertEqual('Stars-of-Destiny-1.1.1-r2-' + suffix, release.artifact_name(revised, suffix))
                 self.assertNotEqual(release.artifact_name(base, suffix), release.artifact_name(revised, suffix))
 
     def test_revisions_reject_unsafe_or_ambiguous_values(self):
@@ -92,7 +92,7 @@ class DistributionRevisionChecks(unittest.TestCase):
                                launcher_source_commit='B' * 40)
         metadata = release.distribution_metadata(args)
         self.assertEqual({'runtime': 'a' * 40, 'launcher': 'b' * 40}, metadata['binarySourceCommits'])
-        self.assertEqual('1.1.0-r2', metadata['distributionVersion'])
+        self.assertEqual('1.1.1-r2', metadata['distributionVersion'])
 
     def test_manual_archive_records_revision_and_keeps_runtime_version(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -107,8 +107,8 @@ class DistributionRevisionChecks(unittest.TestCase):
 
             with patch.object(release, 'common', fixture_common):
                 result = release.manual(args)
-            self.assertEqual('Stars-of-Destiny-1.1.0-r2-Mod-Only-Windows.zip', result['name'])
-            self.assertFalse((args.output / 'Stars-of-Destiny-1.1.0-Mod-Only-Windows.zip').exists())
+            self.assertEqual('Stars-of-Destiny-1.1.1-r2-Mod-Only-Windows.zip', result['name'])
+            self.assertFalse((args.output / 'Stars-of-Destiny-1.1.1-Mod-Only-Windows.zip').exists())
             with ZipFile(args.output / result['name']) as archive:
                 notes = (release.REPO / f'docs/release-{release.VERSION}.md').read_bytes()
                 self.assertEqual(notes, archive.read('StarsOfDestiny Manual/Release notes.md'))
@@ -122,11 +122,11 @@ class DistributionRevisionChecks(unittest.TestCase):
                         self.assertEqual(guide.read_bytes(), archive.read(prefix + guide.name))
                 verification = json.loads(archive.read('StarsOfDestiny Manual/Verification.json'))
                 for document in (manifest, verification):
-                    self.assertEqual('1.1.0', document['packageVersion'])
+                    self.assertEqual('1.1.1', document['packageVersion'])
                     self.assertEqual('r2', document['packageRevision'])
-                    self.assertEqual('1.1.0-r2', document['distributionVersion'])
+                    self.assertEqual('1.1.1-r2', document['distributionVersion'])
                     self.assertEqual({'runtime': 'a' * 40, 'launcher': 'b' * 40}, document['binarySourceCommits'])
-                self.assertEqual('1.1.0', manifest['launcherVersion'])
+                self.assertEqual('1.1.1', manifest['launcherVersion'])
             sidecar = args.output / (result['name'] + '.sha256')
             self.assertEqual(result['sha256'] + '  ' + result['name'] + '\n', sidecar.read_text(encoding='ascii'))
 
@@ -150,10 +150,10 @@ class DistributionRevisionChecks(unittest.TestCase):
             self.assertEqual(manifest['shuffleAnimations'], '0.4.2')
             self.assertIs(manifest['freshDefaults']['shuffleAnimations'], True)
             self.assertIn(b'Shuffle Animations 0.4.2', (Path(result['stage']) / 'Game Files/StarsOfDestiny Setup/Build information.txt').read_bytes())
-            self.assertEqual('1.1.0', manifest['packageVersion'])
+            self.assertEqual('1.1.1', manifest['packageVersion'])
             self.assertEqual('r2', manifest['packageRevision'])
-            self.assertEqual('1.1.0-r2', manifest['distributionVersion'])
-            self.assertEqual('1.1.0', manifest['launcherVersion'])
+            self.assertEqual('1.1.1-r2', manifest['distributionVersion'])
+            self.assertEqual('1.1.1', manifest['launcherVersion'])
             notes = (release.REPO / f'docs/release-{release.VERSION}.md').read_bytes()
             self.assertEqual(notes, (Path(result['stage']) / 'Game Files/StarsOfDestiny Setup/Release notes.md').read_bytes())
             staged_paths = {entry['path'] for entry in manifest['files']}
